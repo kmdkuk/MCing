@@ -105,6 +105,28 @@ var _ = Describe("Minecraft Webhook", func() {
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("reserved port"))
 		})
+
+		It("should fail if reserved port name minecraft is used", func() {
+			minecraft.Spec.PodTemplate.Spec.Containers[0].Ports = []corev1.ContainerPort{
+				{
+					Name: constants.ServerPortName,
+				},
+			}
+			_, err := minecraft.ValidateCreate(ctx, minecraft)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("reserved port name"))
+		})
+
+		It("should fail if reserved port name rcon is used", func() {
+			minecraft.Spec.PodTemplate.Spec.Containers[0].Ports = []corev1.ContainerPort{
+				{
+					Name: constants.RconPortName,
+				},
+			}
+			_, err := minecraft.ValidateCreate(ctx, minecraft)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("reserved port name"))
+		})
 	})
 
 	Context("ValidateUpdate", func() {
