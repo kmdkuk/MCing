@@ -1,0 +1,261 @@
+package controller
+
+import (
+	"errors"
+	"path/filepath"
+	"strconv"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+
+	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	"github.com/kmdkuk/mcing/pkg/constants"
+)
+
+const (
+	livenessInitialDelaySeconds  = 120
+	livenessPeriodSeconds        = 60
+	readinessInitialDelaySeconds = 20
+	readinessPeriodSeconds       = 10
+	readinessFailureThreshold    = 12
+	// Autopause probe constants.
+	autopauseLivenessInitialDelay      = 30
+	autopauseLivenessPeriodSeconds     = 60
+	autopauseReadinessInitialDelay     = 10
+	autopauseReadinessPeriodSeconds    = 10
+	autopauseReadinessFailureThreshold = 12
+)
+
+//nolint:funlen // container setup requires many fields
+func makeMinecraftContainer(
+	mc *mcingv1alpha1.Minecraft,
+	desired, _ []corev1.Container,
+) (corev1.Container, error) {
+	var source *corev1.Container
+	for i := range desired {
+		c := &desired[i]
+		if c.Name == constants.MinecraftContainerName {
+			source = c
+			break
+		}
+	}
+	if source == nil {
+		return corev1.Container{}, errors.New("minecraft container not found")
+	}
+
+	c := source.DeepCopy()
+	c.Stdin = true
+	c.TTY = true
+	c.LivenessProbe = &corev1.Probe{
+		ProbeHandler: corev1.ProbeHandler{
+			Exec: &corev1.ExecAction{
+				Command: []string{
+					"mc-health",
+				},
+			},
+		},
+		InitialDelaySeconds: livenessInitialDelaySeconds,
+		PeriodSeconds:       livenessPeriodSeconds,
+	}
+	c.ReadinessProbe = &corev1.Probe{
+		ProbeHandler: corev1.ProbeHandler{
+			Exec: &corev1.ExecAction{
+				Command: []string{
+					"mc-health",
+				},
+			},
+		},
+		InitialDelaySeconds: readinessInitialDelaySeconds,
+		PeriodSeconds:       readinessPeriodSeconds,
+		FailureThreshold:    readinessFailureThreshold,
+	}
+	rconSecretName := mc.RconSecretName()
+	c.Env = append(c.Env, corev1.EnvVar{
+		Name: constants.RconPasswordEnvName,
+		ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{
+					Name: rconSecretName,
+				},
+				Key: constants.RconPasswordSecretKey,
+			},
+		},
+	})
+	c.Ports = append(
+		c.Ports,
+		corev1.ContainerPort{
+			ContainerPort: constants.ServerPort,
+			Name:          constants.ServerPortName,
+			Protocol:      corev1.ProtocolTCP,
+		},
+		corev1.ContainerPort{
+			ContainerPort: constants.RconPort,
+			Name:          constants.RconPortName,
+			Protocol:      corev1.ProtocolTCP,
+		},
+	)
+	c.VolumeMounts = append(c.VolumeMounts,
+		corev1.VolumeMount{
+			MountPath: constants.DataPath,
+			Name:      constants.DataVolumeName,
+		},
+		corev1.VolumeMount{
+			MountPath: constants.ConfigPath,
+			Name:      constants.ConfigVolumeName,
+			ReadOnly:  true,
+		},
+	)
+	c.Lifecycle = &corev1.Lifecycle{
+		PreStop: &corev1.LifecycleHandler{
+			Exec: &corev1.ExecAction{
+				// '|| true' is to prevent the container from being killed if rcon-cli fails
+				Command: []string{"/bin/sh", "-c", "rcon-cli stop || true"},
+			},
+		},
+	}
+
+	if *mc.Spec.AutoPause.Enabled {
+		// Override probes to check the public port (lazymc)
+		// Use tcpSocket because lazymc accepts connections even when backend is sleeping
+		c.LivenessProbe = &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				TCPSocket: &corev1.TCPSocketAction{
+					Port: intstr.FromInt32(constants.ServerPort),
+				},
+			},
+			InitialDelaySeconds: autopauseLivenessInitialDelay,
+			PeriodSeconds:       autopauseLivenessPeriodSeconds,
+		}
+		c.ReadinessProbe = &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				TCPSocket: &corev1.TCPSocketAction{
+					Port: intstr.FromInt32(constants.ServerPort),
+				},
+			},
+			InitialDelaySeconds: autopauseReadinessInitialDelay,
+			PeriodSeconds:       autopauseReadinessPeriodSeconds,
+			FailureThreshold:    autopauseReadinessFailureThreshold,
+		}
+
+		c.Command = []string{filepath.Join(constants.LazymcPath, constants.LazymcBinName)}
+		c.Args = []string{"--config", filepath.Join(constants.LazymcPath, constants.LazymcConfigName)}
+		c.Env = setEnvVar(c.Env, corev1.EnvVar{
+			Name:  constants.ServerPortEnvName,
+			Value: strconv.Itoa(int(constants.InternalServerPort)),
+		})
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{
+			Name:      constants.LazymcVolumeName,
+			MountPath: constants.LazymcPath,
+		})
+	}
+	return *c, nil
+}
+
+// setEnvVar sets or replaces an environment variable in envs, removing duplicates.
+func setEnvVar(envs []corev1.EnvVar, env corev1.EnvVar) []corev1.EnvVar {
+	result := make([]corev1.EnvVar, 0, len(envs)+1)
+	replaced := false
+	for _, e := range envs {
+		if e.Name == env.Name {
+			if !replaced {
+				result = append(result, env)
+				replaced = true
+			}
+			continue
+		}
+		result = append(result, e)
+	}
+	if !replaced {
+		result = append(result, env)
+	}
+	return result
+}
+
+func (r *MinecraftReconciler) makeAgentContainer(mc *mcingv1alpha1.Minecraft) corev1.Container {
+	c := corev1.Container{}
+	c.Name = constants.AgentContainerName
+	c.Image = r.agentImageName
+	c.Ports = []corev1.ContainerPort{
+		{
+			ContainerPort: constants.AgentPort,
+			Name:          constants.AgentPortName,
+			Protocol:      corev1.ProtocolTCP,
+		},
+	}
+	c.VolumeMounts = append(c.VolumeMounts,
+		corev1.VolumeMount{
+			MountPath: constants.DataPath,
+			Name:      constants.DataVolumeName,
+		},
+		corev1.VolumeMount{
+			MountPath: constants.ConfigPath,
+			Name:      constants.ConfigVolumeName,
+			ReadOnly:  true,
+		},
+	)
+
+	rconSecretName := mc.RconSecretName()
+	if mc.Spec.RconPasswordSecretName != nil {
+		rconSecretName = *mc.Spec.RconPasswordSecretName
+	}
+
+	c.Env = append(c.Env, corev1.EnvVar{
+		Name: constants.RconPasswordEnvName,
+		ValueFrom: &corev1.EnvVarSource{
+			SecretKeyRef: &corev1.SecretKeySelector{
+				LocalObjectReference: corev1.LocalObjectReference{
+					Name: rconSecretName,
+				},
+				Key: constants.RconPasswordSecretKey,
+			},
+		},
+	})
+
+	return c
+}
+
+func (r *MinecraftReconciler) makeInitContainer(mc *mcingv1alpha1.Minecraft) []corev1.Container {
+	image := r.initImageName
+	c := corev1.Container{
+		Name:  constants.InitContainerName,
+		Image: image,
+		VolumeMounts: []corev1.VolumeMount{
+			{
+				MountPath: constants.ConfigPath,
+				Name:      constants.ConfigVolumeName,
+			},
+			{
+				MountPath: constants.DataPath,
+				Name:      constants.DataVolumeName,
+			},
+		},
+	}
+
+	if *mc.Spec.AutoPause.Enabled {
+		c.Args = append(c.Args, "--enable-lazymc")
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{
+			Name:      constants.LazymcVolumeName,
+			MountPath: constants.LazymcPath,
+		})
+		c.Env = append(c.Env, corev1.EnvVar{
+			Name: constants.RconPasswordEnvName,
+			ValueFrom: &corev1.EnvVarSource{
+				SecretKeyRef: &corev1.SecretKeySelector{
+					LocalObjectReference: corev1.LocalObjectReference{
+						Name: mc.RconSecretName(),
+					},
+					Key: constants.RconPasswordSecretKey,
+				},
+			},
+		})
+	}
+
+	var initContainers []corev1.Container
+	initContainers = append(initContainers, c)
+
+	for _, given := range mc.Spec.PodTemplate.Spec.InitContainers {
+		ic := given.DeepCopy()
+		initContainers = append(initContainers, *ic)
+	}
+	return initContainers
+}
