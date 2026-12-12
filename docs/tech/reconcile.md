@@ -1,0 +1,49 @@
+---
+related:
+  - internal/controller/minecraft_controller.go
+  - internal/controller/minecraft_configmap.go
+  - internal/controller/minecraft_statefulset.go
+  - internal/controller/minecraft_containers.go
+  - internal/controller/minecraft_service.go
+  - internal/controller/minecraft_secret.go
+  - api/v1alpha1/minecraft_validation.go
+  - api/v1alpha1/minecraft_webhook.go
+update_when: the order of reconciliation, created resources, watched objects, validation rules, or webhook behavior change
+---
+
+# Reconciling a Minecraft resource
+
+A `Minecraft` resource first passes the webhook (`api/v1alpha1/minecraft_webhook.go`), which rejects invalid specs. The defaulting webhook sets nothing; defaults come from `+kubebuilder:default` markers in the CRD.
+
+Validation requires:
+
+- a volume claim template named `minecraft-data`
+- a container named `minecraft` with the `EULA` environment variable
+- that the container does not use the reserved ports 25565 and 25575, or their names
+
+## Steps
+
+`Reconcile` in `internal/controller/minecraft_controller.go` runs these in order and returns on the first error.
+
+| Step | File | Result |
+| ---- | ---- | ------ |
+| 1 | `minecraft_configmap.go` | ConfigMap `mcing-<name>`. See [Config flow](config-flow.md) |
+| 2 | `minecraft_secret.go` | Secret `mcing-<name>-rcon-password`. Skipped if `rconPasswordSecretName` is set. An existing password is kept |
+| 3 | `minecraft_service.go` | Services `mcing-<name>-headless` and `mcing-<name>` |
+| 4 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica |
+| 5 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet |
+
+Steps 1 to 4 use `ctrl.CreateOrUpdate` and set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 4 log a diff of the changed spec.
+
+## Pod template
+
+The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` runs before the init containers of the user.
+
+## What triggers reconciliation
+
+- Changes of a `Minecraft` resource, or of the StatefulSet, Services and ConfigMap it owns
+- Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
+
+## Pitfall
+
+The code dereferences `spec.autoPause.enabled` without a nil check, relying on the CRD default. Set it explicitly in unit tests that do not go through the API server.

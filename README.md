@@ -74,39 +74,17 @@ data:
   pvp: "true"
   difficulty: "hard"
 EOF
-$ ../bin/kubectl --kubeconfig .kubeconfig apply -f minecraft-sample.yaml
-$ ../bin/kubectl --kubeconfig .kubeconfig port-forward svc/mcing-minecraft-sample 25565:25565
-```
-
-if you can use aqua, it can be developed as follows
-
-```sh
-$ cd MCing
-$ aqua i
-$ make start
-$ tilt up
-Tilt started on http://localhost:10350/
-v0.30.4, built 2022-06-16
-
-(space) to open the browser
-(s) to stream logs (--stream=true)
-(t) to open legacy terminal mode (--legacy=true)
-(ctrl-c) to exit
-```
-
-You can access localhost:10350 to check build and controller logs.
-
-For termination, the following
-
-```sh
-# Exit the tilt up command by typing ctrl-c
-$ tilt down
-$ make stop
+$ kubectl --kubeconfig .kubeconfig apply -f minecraft-sample.yaml
+$ kubectl --kubeconfig .kubeconfig port-forward svc/mcing-minecraft-sample 25565:25565
 ```
 
 ## Documentation
 
 See <https://kmdk.uk/MCing>
+
+## Development
+
+See [docs/README.md](docs/README.md) for the code structure, development environment, tests and release procedure.
 
 ## Docker images
 

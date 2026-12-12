@@ -107,7 +107,7 @@ generate: ## Generate code containing DeepCopy, DeepCopyInto, and DeepCopyObject
 	controller-gen object:headerFile="hack/boilerplate.go.txt" paths="./..."
 
 .PHONY: proto
-proto: pkg/proto/agentrpc.pb.go pkg/proto/agentrpc_grpc.pb.go docs/agentrpc.md ## Generate proto files
+proto: pkg/proto/agentrpc.pb.go pkg/proto/agentrpc_grpc.pb.go docs/product/agentrpc.md ## Generate proto files
 
 pkg/proto/agentrpc.pb.go: pkg/proto/agentrpc.proto
 	protoc -I=. --go_out=module=github.com/kmdkuk/mcing:. $<
@@ -115,12 +115,12 @@ pkg/proto/agentrpc.pb.go: pkg/proto/agentrpc.proto
 pkg/proto/agentrpc_grpc.pb.go: pkg/proto/agentrpc.proto
 	protoc -I=. --go-grpc_out=module=github.com/kmdkuk/mcing:. $<
 
-docs/agentrpc.md: pkg/proto/agentrpc.proto
-	protoc -I=. --doc_out=docs --doc_opt=markdown,$@ $<
+docs/product/agentrpc.md: pkg/proto/agentrpc.proto
+	protoc -I=. --doc_out=docs/product --doc_opt=markdown,agentrpc.md $<
 
 .PHONY: apidoc
 apidoc: $(wildcard api/*/*_types.go) ## Generate API docs
-	crd-to-markdown --links docs/links.csv -f api/v1alpha1/minecraft_types.go -n Minecraft > docs/crd_minecraft.md
+	crd-to-markdown --links docs/links.csv -f api/v1alpha1/minecraft_types.go -n Minecraft > docs/product/crd_minecraft.md
 
 .PHONY: book
 book: ## Generate book

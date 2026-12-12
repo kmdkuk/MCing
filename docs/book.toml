@@ -1,7 +1,7 @@
 [book]
 language = "en"
 
-src = "."
+src = "product"
 title = "MCing Documentation"
 
 [output.html]

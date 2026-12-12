@@ -1,0 +1,105 @@
+<!--
+related:
+  - config/samples/
+  - internal/controller/minecraft_statefulset.go
+  - internal/controller/minecraft_service.go
+update_when: the resources created for a server, their names, or the way to reach a server change
+-->
+
+# Usage
+
+## Starting simple server
+
+1. Apply Minecraft Custom Resource
+
+    ```console
+    $ cat <<EOF > minecraft-sample.yaml
+    apiVersion: mcing.kmdkuk.com/v1alpha1
+    kind: Minecraft
+    metadata:
+      name: minecraft-sample
+    spec:
+      podTemplate:
+        spec:
+          containers:
+            - name: minecraft
+              image: itzg/minecraft-server:java8
+              env:
+                - name: TYPE
+                  value: "SPIGOT"
+                - name: EULA
+                  value: "true"
+      serviceTemplate:
+        spec:
+          type: NodePort
+      volumeClaimTemplates:
+        - metadata:
+            name: minecraft-data
+          spec:
+            accessModes: [ "ReadWriteOnce" ]
+            storageClassName: standard
+            resources:
+              requests:
+                storage: 1Gi
+      serverPropertiesConfigMapName: mcing-server-props
+    ---
+    apiVersion: v1
+    kind: ConfigMap
+    metadata:
+      name: mcing-server-props
+    data:
+      motd: "[this is test]A Vanilla Minecraft Server powered by MCing"
+      pvp: "true"
+      difficulty: "hard"
+    EOF
+    $ kubectl apply -f minecraft-sample.yaml
+
+    # check resources
+    $ kubectl get minecrafts.mcing.kmdkuk.com minecraft-sample
+    NAME               AGE
+    minecraft-sample   2m41s
+
+    $ kubectl get statefulsets.apps mcing-minecraft-sample
+    NAME               READY   AGE
+    mcing-minecraft-sample   1/1     2m47s
+
+    $ kubectl get persistentvolumeclaims minecraft-data-mcing-minecraft-sample-0
+    NAME                                STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
+    minecraft-data-mcing-minecraft-sample-0   Bound    pvc-220c9ba1-2395-48ed-a18a-c9d3d7788a6c   1Gi        RWO            standard       3h58m
+
+    $ kubectl get service
+    NAME                              TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)                           AGE
+    kubernetes                        ClusterIP   10.96.0.1      <none>        443/TCP                           12m
+    mcing-minecraft-sample            NodePort    10.96.232.50   <none>        25565:30088/TCP,25575:30446/TCP   103s
+    mcing-minecraft-sample-headless   ClusterIP   None           <none>        25565/TCP,25575/TCP               103s
+
+    $ kubectl get configmaps
+    NAME                     DATA   AGE
+    kube-root-ca.crt         1      13m
+    mcing-minecraft-sample   2      2m47s
+    mcing-server-props       3      2m47s
+    ```
+
+    When you apply Minecraft Custom Resource, several resources will be created.
+
+2. Access the server
+
+    You can customize the Service (e.g. change type to LoadBalancer) using `ServiceTemplate` in the Minecraft Custom Resource to access the server.
+    Alternatively, you can use port-forward to verify access quickly.
+
+    ```console
+    kubectl port-forward svc/mcing-minecraft-sample 25565:25565
+    ```
+
+## Features
+
+| Page | What you can do |
+| ---- | --------------- |
+| [Server configuration](server-config.md) | Set `server.properties`, ban lists, `ops.json` and `whitelist.json` from ConfigMaps |
+| [RCON](rcon.md) | Use your own RCON password |
+| [Auto-pause](auto-pause.md) | Stop the server while nobody is playing |
+| [Operators and whitelist](players.md) | Manage operators and allowed players in the `Minecraft` resource |
+| [Backup and download](backup.md) | Download server data with the kubectl plugin |
+| [mc-router](mc-router.md) | Share one external IP between servers by hostname |
+
+See the [Minecraft custom resource](crd_minecraft.md) for every field.
