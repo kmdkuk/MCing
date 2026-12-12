@@ -252,7 +252,6 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 			mc,
 			podSpec.Containers,
 			sts.Spec.Template.Spec.Containers,
-			constants.ServerPort,
 		)
 		if err != nil {
 			return err
@@ -286,7 +285,6 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 func makeMinecraftContainer(
 	mc *mcingv1alpha1.Minecraft,
 	desired, _ []corev1.Container,
-	publicPort int32,
 ) (corev1.Container, error) {
 	var source *corev1.Container
 	for i := range desired {
@@ -377,7 +375,7 @@ func makeMinecraftContainer(
 		c.LivenessProbe = &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(publicPort),
+					Port: intstr.FromInt32(constants.ServerPort),
 				},
 			},
 			InitialDelaySeconds: autopauseLivenessInitialDelay,
@@ -386,7 +384,7 @@ func makeMinecraftContainer(
 		c.ReadinessProbe = &corev1.Probe{
 			ProbeHandler: corev1.ProbeHandler{
 				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(publicPort),
+					Port: intstr.FromInt32(constants.ServerPort),
 				},
 			},
 			InitialDelaySeconds: autopauseReadinessInitialDelay,
@@ -396,12 +394,36 @@ func makeMinecraftContainer(
 
 		c.Command = []string{filepath.Join(constants.LazymcPath, constants.LazymcBinName)}
 		c.Args = []string{"--config", filepath.Join(constants.LazymcPath, constants.LazymcConfigName)}
+		c.Env = setEnvVar(c.Env, corev1.EnvVar{
+			Name:  constants.ServerPortEnvName,
+			Value: strconv.Itoa(int(constants.InternalServerPort)),
+		})
 		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{
 			Name:      constants.LazymcVolumeName,
 			MountPath: constants.LazymcPath,
 		})
 	}
 	return *c, nil
+}
+
+// setEnvVar sets or replaces an environment variable in envs, removing duplicates.
+func setEnvVar(envs []corev1.EnvVar, env corev1.EnvVar) []corev1.EnvVar {
+	result := make([]corev1.EnvVar, 0, len(envs)+1)
+	replaced := false
+	for _, e := range envs {
+		if e.Name == env.Name {
+			if !replaced {
+				result = append(result, env)
+				replaced = true
+			}
+			continue
+		}
+		result = append(result, e)
+	}
+	if !replaced {
+		result = append(result, env)
+	}
+	return result
 }
 
 func (r *MinecraftReconciler) makeAgentContainer(mc *mcingv1alpha1.Minecraft) corev1.Container {

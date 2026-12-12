@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
+	"strings"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2" //nolint:revive // dot imports for tests
@@ -21,9 +22,65 @@ var autopauseYAML string
 //go:embed testdata/no-autopause.yaml.tmpl
 var noAutopauseYAML string
 
+const (
+	lazymcServerOnlineLog   = "Server is now online"
+	lazymcServerSleepingLog = "Server is now sleeping"
+)
+
+func waitForAutoPauseServerOnline(podName string, minOnlineCount int, requireAfterSleep bool) {
+	EventuallyWithOffset(1, func(g Gomega) {
+		stdout, _, execErr := kubectl("exec", podName, "-c", "minecraft", "--", "pgrep", "java")
+		g.Expect(execErr).ShouldNot(HaveOccurred()) // pgrep returns 0 if found
+		g.Expect(string(stdout)).ShouldNot(BeEmpty())
+
+		logs, _, logErr := kubectl("logs", podName, "-c", "minecraft")
+		g.Expect(logErr).NotTo(HaveOccurred())
+		logStr := string(logs)
+		g.Expect(strings.Count(logStr, lazymcServerOnlineLog)).Should(
+			BeNumerically(">=", minOnlineCount),
+			"lazymc has not reported server online enough times yet",
+		)
+		if requireAfterSleep {
+			lastOnline := strings.LastIndex(logStr, lazymcServerOnlineLog)
+			lastSleeping := strings.LastIndex(logStr, lazymcServerSleepingLog)
+			g.Expect(lastOnline).Should(
+				BeNumerically(">", lastSleeping),
+				"server has not transitioned from sleeping to online",
+			)
+		}
+	}).Should(Succeed())
+}
+
+func waitForAutoPauseServerPaused(podName string) {
+	EventuallyWithOffset(1, func(g Gomega) {
+		stdout, _, execErr := kubectl("exec", podName, "-c", "minecraft", "--", "pgrep", "java")
+		g.Expect(execErr).Should(HaveOccurred())
+		var exitErr *exec.ExitError
+		g.Expect(errors.As(execErr, &exitErr)).Should(BeTrue())
+		g.Expect(exitErr.ExitCode()).Should(Equal(1))
+		g.Expect(string(stdout)).Should(BeEmpty())
+
+		// https://github.com/timvisee/lazymc/blob/d058164aa6012b216eaae28e5581a6130dfeb7e6/src/server.rs#L524-L525
+		// After stopping the server, there will be a short sleep before the status is updated, so wait for that.
+		logs, _, logErr := kubectl("logs", podName, "-c", "minecraft")
+		g.Expect(logErr).NotTo(HaveOccurred())
+		logStr := string(logs)
+		lastOnline := strings.LastIndex(logStr, lazymcServerOnlineLog)
+		lastSleeping := strings.LastIndex(logStr, lazymcServerSleepingLog)
+		g.Expect(lastOnline).Should(BeNumerically(">=", 0), "server never came online")
+		g.Expect(lastSleeping).Should(
+			BeNumerically(">", lastOnline),
+			"lazymc has not finished sleeping after coming online",
+		)
+	}).Should(Succeed())
+}
+
 func testAutoPause() {
 	It("should auto-pause and auto-resume", func() {
+		const expectedResumeOnlineCount = 2
+
 		stsName := "mcing-autopause"
+		podName := stsName + "-0"
 		manifest := renderTemplate(autopauseYAML, nil)
 		kubectlSafeWithInput(manifest, "apply", "-f", "-")
 		waitStatefullSet("default", stsName, 1)
@@ -35,7 +92,7 @@ func testAutoPause() {
 		portForwardCmd, localPort, err := PortForwardCmd(
 			context.Background(),
 			"default",
-			stsName+"-0",
+			podName,
 			int(constants.ServerPort),
 		)
 		Expect(err).ShouldNot(HaveOccurred())
@@ -69,33 +126,10 @@ func testAutoPause() {
 			g.Expect(err).ShouldNot(HaveOccurred())
 		}).Should(Succeed())
 
-		Eventually(func(g Gomega) {
-			// Check logs for "Server is now online" (or check process if reliably working)
-			// But wait, initially we want to verify start. Process check is fine here as it MUST start.
-			stdout, _, execErr := kubectl("exec", stsName+"-0", "-c", "minecraft", "--", "pgrep", "java")
-			g.Expect(execErr).ShouldNot(HaveOccurred()) // pgrep returns 0 if found
-			g.Expect(string(stdout)).ShouldNot(BeEmpty())
-		}).Should(Succeed())
+		waitForAutoPauseServerOnline(podName, 1, false)
 
-		By("Waiting for auto-pause (timeout > 60s)")
-		// Sleep 70s to exceed default lazymc 60s timeout + buffer
-		time.Sleep(70 * time.Second)
-
-		By("Verifying server is paused")
-		Eventually(func(g Gomega) {
-			stdout, _, execErr := kubectl("exec", stsName+"-0", "-c", "minecraft", "--", "pgrep", "java")
-			g.Expect(execErr).Should(HaveOccurred())
-			var exitErr *exec.ExitError
-			g.Expect(errors.As(execErr, &exitErr)).Should(BeTrue())
-			g.Expect(exitErr.ExitCode()).Should(Equal(1))
-			g.Expect(string(stdout)).Should(BeEmpty())
-
-			// https://github.com/timvisee/lazymc/blob/d058164aa6012b216eaae28e5581a6130dfeb7e6/src/server.rs#L524-L525
-			// After stopping the server, there will be a short sleep before the status is updated, so wait for that.
-			logs, _, execErr := kubectl("logs", stsName+"-0", "-c", "minecraft", "--tail=50")
-			g.Expect(execErr).NotTo(HaveOccurred())
-			g.Expect(logs).To(ContainSubstring("Server is now sleeping"), "lazymc has not finished cleanup yet")
-		}).Should(Succeed())
+		By("Waiting for auto-pause and verifying server is paused")
+		waitForAutoPauseServerPaused(podName)
 
 		By("Connecting to resume server")
 		// Connect again to trigger resume
@@ -106,15 +140,15 @@ func testAutoPause() {
 		}).Should(Succeed())
 
 		By("Verifying server is running")
-		Eventually(func(g Gomega) {
-			stdout, _, execErr := kubectl("exec", stsName+"-0", "-c", "minecraft", "--", "pgrep", "java")
-			g.Expect(execErr).ShouldNot(HaveOccurred())
-			g.Expect(string(stdout)).ShouldNot(BeEmpty())
-		}).Should(Succeed())
+		waitForAutoPauseServerOnline(podName, expectedResumeOnlineCount, true)
 
-		logs, _, err := kubectl("logs", stsName+"-0", "-c", "minecraft")
+		logs, _, err := kubectl("logs", podName, "-c", "minecraft")
 		Expect(err).NotTo(HaveOccurred())
-		Expect(logs).NotTo(ContainSubstring("> Failed to RCON server to sleep: authentication failed"))
+		logStr := string(logs)
+		Expect(logStr).NotTo(ContainSubstring("> Failed to RCON server to sleep: authentication failed"))
+		Expect(logStr).NotTo(ContainSubstring("FAILED TO BIND TO PORT"))
+		Expect(logStr).NotTo(ContainSubstring("Address in use"))
+		Expect(logStr).NotTo(ContainSubstring("IllegalStateException"))
 
 		// Cleanup
 		manifest = renderTemplate(autopauseYAML, nil)

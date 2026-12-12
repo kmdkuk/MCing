@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -390,6 +391,10 @@ var _ = Describe("Minecraft controller", func() {
 		Expect(s.Spec.Template.Spec.Containers[0].Args).To(
 			Equal([]string{"--config", "/opt/lazymc/lazymc.toml"}),
 		)
+		Expect(s.Spec.Template.Spec.Containers[0].Env).To(ContainElement(corev1.EnvVar{
+			Name:  constants.ServerPortEnvName,
+			Value: strconv.Itoa(int(constants.InternalServerPort)),
+		}))
 
 		// Verify Probes use tcpSocket
 		Expect(s.Spec.Template.Spec.Containers[0].LivenessProbe.TCPSocket).NotTo(BeNil())
@@ -447,6 +452,9 @@ var _ = Describe("Minecraft controller", func() {
 		// Verify Main Container Command what don't use lazymc
 		Expect(s.Spec.Template.Spec.Containers[0].Command).To(BeEmpty())
 		Expect(s.Spec.Template.Spec.Containers[0].Args).To(BeEmpty())
+		Expect(s.Spec.Template.Spec.Containers[0].Env).NotTo(ContainElement(MatchFields(IgnoreExtras, Fields{
+			"Name": Equal(constants.ServerPortEnvName),
+		})))
 
 		// Verify Probes use mc-health
 		Expect(s.Spec.Template.Spec.Containers[0].LivenessProbe.Exec).To(PointTo(MatchFields(IgnoreExtras, Fields{
@@ -455,6 +463,183 @@ var _ = Describe("Minecraft controller", func() {
 		Expect(s.Spec.Template.Spec.Containers[0].ReadinessProbe.Exec).To(PointTo(MatchFields(IgnoreExtras, Fields{
 			"Command": Equal([]string{"mc-health"}),
 		})))
+	})
+
+	It("should override existing SERVER_PORT when auto-pause is enabled", func() {
+		// Given: A Minecraft resource with AutoPause enabled and a user-specified SERVER_PORT env var
+		mc := makeMinecraft("autopause-override-port", namespace)
+		mc.Spec.PodTemplate.Spec.Containers[0].Env = append(
+			mc.Spec.PodTemplate.Spec.Containers[0].Env,
+			corev1.EnvVar{
+				Name:  constants.ServerPortEnvName,
+				Value: strconv.Itoa(int(constants.ServerPort)),
+			},
+		)
+
+		// When: The Minecraft resource is created and reconciled
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+
+		// Then: The StatefulSet minecraft container has a single SERVER_PORT env var set to InternalServerPort
+		s := new(appsv1.StatefulSet)
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Name: mc.PrefixedName(), Namespace: namespace}, s)
+		}).Should(Succeed())
+
+		var serverPortEnvs []corev1.EnvVar
+		for _, env := range s.Spec.Template.Spec.Containers[0].Env {
+			if env.Name == constants.ServerPortEnvName {
+				serverPortEnvs = append(serverPortEnvs, env)
+			}
+		}
+		Expect(serverPortEnvs).To(Equal([]corev1.EnvVar{
+			{
+				Name:  constants.ServerPortEnvName,
+				Value: strconv.Itoa(int(constants.InternalServerPort)),
+			},
+		}))
+	})
+})
+
+var _ = Describe("makeMinecraftContainer and setEnvVar", func() {
+	internalPortStr := strconv.Itoa(int(constants.InternalServerPort))
+	serverPortStr := strconv.Itoa(int(constants.ServerPort))
+
+	Context("makeMinecraftContainer", func() {
+		It("should set SERVER_PORT to InternalServerPort when AutoPause is enabled and unset", func() {
+			// Given: AutoPause enabled and minecraft container without SERVER_PORT
+			mc := makeMinecraft("unit-autopause-unset", "default")
+			mc.Spec.AutoPause.Enabled = new(true)
+			desired := []corev1.Container{
+				{
+					Name:  constants.MinecraftContainerName,
+					Image: constants.DefaultServerImage,
+					Env: []corev1.EnvVar{
+						{Name: constants.EulaEnvName, Value: "true"},
+					},
+				},
+			}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: SERVER_PORT is set to InternalServerPort and existing env vars are preserved
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Env).To(ContainElement(corev1.EnvVar{Name: constants.EulaEnvName, Value: "true"}))
+			Expect(got.Env).To(ContainElement(corev1.EnvVar{Name: constants.ServerPortEnvName, Value: internalPortStr}))
+		})
+
+		It("should override existing SERVER_PORT ValueFrom when AutoPause is enabled", func() {
+			// Given: AutoPause enabled and SERVER_PORT specified via ValueFrom
+			mc := makeMinecraft("unit-autopause-valuefrom", "default")
+			mc.Spec.AutoPause.Enabled = new(true)
+			desired := []corev1.Container{
+				{
+					Name:  constants.MinecraftContainerName,
+					Image: constants.DefaultServerImage,
+					Env: []corev1.EnvVar{
+						{
+							Name: constants.ServerPortEnvName,
+							ValueFrom: &corev1.EnvVarSource{
+								ConfigMapKeyRef: &corev1.ConfigMapKeySelector{
+									LocalObjectReference: corev1.LocalObjectReference{Name: "custom-cm"},
+									Key:                  "port",
+								},
+							},
+						},
+					},
+				},
+			}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: SERVER_PORT is replaced with literal InternalServerPort and ValueFrom is cleared
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Env).To(ContainElement(corev1.EnvVar{
+				Name:      constants.ServerPortEnvName,
+				Value:     internalPortStr,
+				ValueFrom: nil,
+			}))
+		})
+
+		It("should preserve user-specified SERVER_PORT when AutoPause is disabled", func() {
+			// Given: AutoPause disabled and user-specified SERVER_PORT
+			mc := makeMinecraft("unit-no-autopause-preserve", "default")
+			mc.Spec.AutoPause.Enabled = new(false)
+			desired := []corev1.Container{
+				{
+					Name:  constants.MinecraftContainerName,
+					Image: constants.DefaultServerImage,
+					Env: []corev1.EnvVar{
+						{Name: constants.ServerPortEnvName, Value: serverPortStr},
+					},
+				},
+			}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: User-specified SERVER_PORT is preserved
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Env).To(ContainElement(corev1.EnvVar{
+				Name:  constants.ServerPortEnvName,
+				Value: serverPortStr,
+			}))
+		})
+
+		DescribeTable("should return error when minecraft container is missing",
+			func(autoPauseEnabled bool, desired []corev1.Container) {
+				// Given: Desired containers without the minecraft container
+				mc := makeMinecraft("unit-missing-container", "default")
+				mc.Spec.AutoPause.Enabled = new(autoPauseEnabled)
+
+				// When: makeMinecraftContainer is called
+				got, err := makeMinecraftContainer(mc, desired, nil)
+
+				// Then: Returns minecraft container not found error and zero Container
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(Equal("minecraft container not found"))
+				Expect(got).To(Equal(corev1.Container{}))
+			},
+			Entry("nil desired containers with AutoPause enabled", true, nil),
+			Entry("empty desired containers with AutoPause enabled", true, []corev1.Container{}),
+			Entry("other container only with AutoPause enabled", true, []corev1.Container{{Name: "sidecar"}}),
+			Entry("other container only with AutoPause disabled", false, []corev1.Container{{Name: "sidecar"}}),
+		)
+	})
+
+	Context("setEnvVar", func() {
+		It("should handle nil and empty slices", func() {
+			// Given: nil and empty env slices
+			target := corev1.EnvVar{Name: constants.ServerPortEnvName, Value: internalPortStr}
+
+			// When / Then: setEnvVar appends the env var cleanly
+			Expect(setEnvVar(nil, target)).To(Equal([]corev1.EnvVar{target}))
+			Expect(setEnvVar([]corev1.EnvVar{}, target)).To(Equal([]corev1.EnvVar{target}))
+		})
+
+		It("should deduplicate existing entries and not mutate input slice", func() {
+			// Given: Input slice containing duplicate SERVER_PORT entries including empty value
+			orig := []corev1.EnvVar{
+				{Name: constants.EulaEnvName, Value: "true"},
+				{Name: constants.ServerPortEnvName, Value: ""},
+				{Name: "FOO", Value: "bar"},
+				{Name: constants.ServerPortEnvName, Value: serverPortStr},
+			}
+			snapshot := make([]corev1.EnvVar, len(orig))
+			copy(snapshot, orig)
+
+			// When: setEnvVar replaces SERVER_PORT
+			got := setEnvVar(orig, corev1.EnvVar{Name: constants.ServerPortEnvName, Value: internalPortStr})
+
+			// Then: Duplicates are collapsed into one entry and original slice is untouched
+			Expect(got).To(Equal([]corev1.EnvVar{
+				{Name: constants.EulaEnvName, Value: "true"},
+				{Name: constants.ServerPortEnvName, Value: internalPortStr},
+				{Name: "FOO", Value: "bar"},
+			}))
+			Expect(orig).To(Equal(snapshot))
+		})
 	})
 })
 
