@@ -65,6 +65,8 @@ const (
 	RconPasswordEnvName = "RCON_PASSWORD"
 	// RconPasswordSecretKey is the secret key for RCON password.
 	RconPasswordSecretKey = "rcon-password"
+	// ServerPortEnvName is the environment variable name for server port.
+	ServerPortEnvName = "SERVER_PORT"
 )
 
 // server.properties.

@@ -91,6 +91,18 @@
       "matchStrings": [
         "kubernetesVersion: (?<currentValue>.*?) # renovate: kindest\\/node"
       ]
+    },
+    {
+      "customType": "regex",
+      "datasourceTemplate": "docker",
+      "depNameTemplate": "itzg/minecraft-server",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>.+)$",
+      "managerFilePatterns": [
+        "/^e2e\\/testdata\\/minecraft-container\\.yaml\\.tmpl$/"
+      ],
+      "matchStrings": [
+        "image:\\s+itzg\\/minecraft-server:(?<currentValue>\\S+)\\s+# renovate: itzg\\/minecraft-server"
+      ]
     }
   ]
 }
