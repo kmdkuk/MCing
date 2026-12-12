@@ -196,69 +196,85 @@ type ObjectMeta struct {
 func (s *MinecraftSpec) validateCreate() field.ErrorList {
 	var allErrs field.ErrorList
 
-	p := field.NewPath("spec")
+	specPath := field.NewPath("spec")
+	allErrs = append(allErrs, s.validateVolumeClaimTemplates(specPath.Child("volumeClaimTemplates"))...)
+	allErrs = append(allErrs, s.validatePodTemplate(specPath.Child("podTemplate", "spec"))...)
 
-	pp := p.Child("volumeClaimTemplates")
-	ok := false
+	return allErrs
+}
+
+func (s *MinecraftSpec) validateVolumeClaimTemplates(fldPath *field.Path) field.ErrorList {
 	for i := range s.VolumeClaimTemplates {
-		vc := &s.VolumeClaimTemplates[i]
-		if vc.Name == constants.DataVolumeName {
-			ok = true
+		if s.VolumeClaimTemplates[i].Name == constants.DataVolumeName {
+			return nil
 		}
 	}
-	if !ok {
-		allErrs = append(
-			allErrs,
-			field.Required(pp, fmt.Sprintf("required volume claim template %s is missing", constants.DataVolumeName)),
-		)
+
+	return field.ErrorList{
+		field.Required(
+			fldPath,
+			fmt.Sprintf("required volume claim template %s is missing", constants.DataVolumeName),
+		),
 	}
+}
 
-	p = p.Child("podTemplate", "spec")
-
-	pp = p.Child("containers")
+func (s *MinecraftSpec) validatePodTemplate(fldPath *field.Path) field.ErrorList {
+	containersPath := fldPath.Child("containers")
 	minecraftIndex := -1
 	for i := range s.PodTemplate.Spec.Containers {
-		c := &s.PodTemplate.Spec.Containers[i]
-		if c.Name == constants.MinecraftContainerName {
+		if s.PodTemplate.Spec.Containers[i].Name == constants.MinecraftContainerName {
 			minecraftIndex = i
 		}
 	}
 
 	if minecraftIndex == -1 {
-		allErrs = append(
-			allErrs,
-			field.Required(pp, fmt.Sprintf("required container %s is missing", constants.MinecraftContainerName)),
-		)
-	} else {
-		pp := p.Child("containers").Index(minecraftIndex).Child("ports")
-		for i := range s.PodTemplate.Spec.Containers[minecraftIndex].Ports {
-			port := &s.PodTemplate.Spec.Containers[minecraftIndex].Ports[i]
-			switch port.ContainerPort {
-			case constants.ServerPort, constants.RconPort:
-				allErrs = append(allErrs, field.Invalid(pp.Index(i), port.ContainerPort, "reserved port"))
-			}
-			switch port.Name {
-			case constants.ServerPortName, constants.RconPortName:
-				allErrs = append(allErrs, field.Invalid(pp.Index(i), port.Name, "reserved port name"))
-			}
+		return field.ErrorList{
+			field.Required(
+				containersPath,
+				fmt.Sprintf("required container %s is missing", constants.MinecraftContainerName),
+			),
 		}
+	}
 
-		pp = p.Child("containers").Index(minecraftIndex).Child("env")
-		hasEula := false
-		for i := range s.PodTemplate.Spec.Containers[minecraftIndex].Env {
-			env := &s.PodTemplate.Spec.Containers[minecraftIndex].Env[i]
-			if env.Name == constants.EulaEnvName {
-				hasEula = true
-			}
+	return validateMinecraftContainer(
+		containersPath.Index(minecraftIndex),
+		&s.PodTemplate.Spec.Containers[minecraftIndex],
+	)
+}
+
+func validateMinecraftContainer(fldPath *field.Path, container *corev1.Container) field.ErrorList {
+	var allErrs field.ErrorList
+	allErrs = append(allErrs, validateMinecraftContainerPorts(fldPath.Child("ports"), container.Ports)...)
+	allErrs = append(allErrs, validateMinecraftContainerEnv(fldPath.Child("env"), container.Env)...)
+	return allErrs
+}
+
+func validateMinecraftContainerPorts(fldPath *field.Path, ports []corev1.ContainerPort) field.ErrorList {
+	var allErrs field.ErrorList
+	for i := range ports {
+		port := &ports[i]
+		switch port.ContainerPort {
+		case constants.ServerPort, constants.RconPort:
+			allErrs = append(allErrs, field.Invalid(fldPath.Index(i), port.ContainerPort, "reserved port"))
 		}
-		if !hasEula {
-			allErrs = append(
-				allErrs,
-				field.Required(pp, "EULA is required. The server will not start unless EULA=true."),
-			)
+		switch port.Name {
+		case constants.ServerPortName, constants.RconPortName:
+			allErrs = append(allErrs, field.Invalid(fldPath.Index(i), port.Name, "reserved port name"))
 		}
 	}
 	return allErrs
+}
+
+func validateMinecraftContainerEnv(fldPath *field.Path, env []corev1.EnvVar) field.ErrorList {
+	for i := range env {
+		if env[i].Name == constants.EulaEnvName {
+			return nil
+		}
+	}
+
+	return field.ErrorList{
+		field.Required(fldPath, "EULA is required. The server will not start unless EULA=true."),
+	}
 }
 
 func (s *MinecraftSpec) validateUpdate(_ MinecraftSpec) field.ErrorList {
