@@ -31,7 +31,7 @@ golangci-lint run ./internal/controller/...
 envtest packages need the API server binaries. Use the version of `ENVTEST_K8S_VERSION` in the `Makefile`:
 
 ```sh
-export KUBEBUILDER_ASSETS="$(setup-envtest use 1.34.1 -p path)"
+export KUBEBUILDER_ASSETS="$(setup-envtest use 1.37.0 -p path)"
 go test ./internal/controller/ -ginkgo.focus 'RCON Secret'
 ```
 

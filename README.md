@@ -7,7 +7,7 @@ MCing is a Kubernetes operator for Minecraft server.
 ## Supported software
 
 - Support Server Image: [itzg/minecraft-server](https://hub.docker.com/r/itzg/minecraft-server)
-- Kubernetes: 1.32 1.33 1.34
+- Kubernetes: 1.35 1.36 1.37
 
 ## kubectl plugin installation
 
