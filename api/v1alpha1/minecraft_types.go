@@ -113,6 +113,9 @@ type PodTemplateSpec struct {
 
 	// Specification of the desired behavior of the pod.
 	// The name of the Minecraft server container in this spec must be `minecraft`.
+	// The available fields follow the latest supported Kubernetes version. The API server silently drops a field
+	// that its version does not know or whose feature gate is disabled, including security options such as
+	// `bindMountOptions`, which needs Kubernetes 1.37 and the `VolumeBindMountOptions` feature gate.
 	Spec corev1.PodSpec `json:"spec"`
 }
 
