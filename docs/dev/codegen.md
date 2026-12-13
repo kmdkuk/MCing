@@ -5,6 +5,7 @@ related:
   - api/v1alpha1/minecraft_types.go
   - pkg/proto/agentrpc.proto
   - .github/workflows/bot-autofix.yaml
+  - renovate.json
 update_when: a generated file, its source, or a generation command is added or changed
 ---
 
@@ -36,4 +37,4 @@ make manifests generate apidoc proto
 
 `make check-generate` regenerates everything and fails if `git diff` is not empty, so it always fails while you have uncommitted changes. It is meant for CI; run it locally only after committing.
 
-When Renovate updates `aqua.yaml`, `.github/workflows/bot-autofix.yaml` regenerates the files and pushes them to the PR.
+When Renovate updates `aqua.yaml`, `.github/workflows/bot-autofix.yaml` regenerates the files and pushes them to the PR. `gitIgnoredAuthors` in `renovate.json` must contain the author of that commit. Otherwise Renovate treats the PR as edited by someone else and stops rebasing and closing it.

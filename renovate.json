@@ -9,6 +9,7 @@
     "github>aquaproj/aqua-renovate-config#2.16.0"
   ],
   "postUpdateOptions": ["gomodTidy"],
+  "gitIgnoredAuthors": ["github-actions[bot]@users.noreply.github.com"],
   "packageRules": [
     {
       "description": "Separate minor and patch updates for Kubernetes packages",
