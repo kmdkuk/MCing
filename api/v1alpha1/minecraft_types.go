@@ -250,8 +250,3 @@ type MinecraftList struct {
 
 	Items []Minecraft `json:"items"`
 }
-
-//nolint:gochecknoinits // required by kubebuilder
-func init() {
-	SchemeBuilder.Register(&Minecraft{}, &MinecraftList{})
-}
