@@ -1,0 +1,22 @@
+# Summary
+
+[MCing](README.md)
+
+# User manual
+
+- [Getting started](getting_started.md)
+  - [Deploy MCing](setup.md)
+- [Usage](usage.md)
+  - [Server configuration](server-config.md)
+  - [RCON](rcon.md)
+  - [Auto-pause](auto-pause.md)
+  - [Operators and whitelist](players.md)
+  - [Backup and download](backup.md)
+  - [mc-router](mc-router.md)
+- [Architecture](architecture.md)
+
+# References
+
+- [Custom resources](crd.md)
+  - [Minecraft](crd_minecraft.md)
+- [Agent RPC](agentrpc.md)

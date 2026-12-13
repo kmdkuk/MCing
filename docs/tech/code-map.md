@@ -1,0 +1,48 @@
+---
+related:
+  - cmd/
+  - api/
+  - internal/
+  - pkg/
+  - config/
+  - e2e/
+update_when: a package or binary is added, removed, renamed, or takes on another role
+---
+
+# Code map
+
+## Binaries
+
+| Path | Runs as | Role |
+| ---- | ------- | ---- |
+| `cmd/mcing-controller` | Deployment in `mcing-system` | Operator: reconcilers, webhook, periodic sync. Flags in `cmd/root.go`, wiring in `cmd/run.go` |
+| `cmd/mcing-init` | Init container of each server Pod | Copies config files to `/data`, installs lazymc |
+| `cmd/mcing-agent` | Sidecar of each server Pod | gRPC server that talks RCON, and config file watcher |
+| `cmd/kubectl-mcing` | kubectl plugin | `download` command |
+
+## Packages
+
+| Path | Role |
+| ---- | ---- |
+| `api/v1alpha1` | `Minecraft` type (`minecraft_types.go`), validation rules (`minecraft_validation.go`), webhook (`minecraft_webhook.go`) |
+| `internal/controller` | `MinecraftReconciler` (`minecraft_*.go`, one file per resource) and `GatewayReconciler` |
+| `internal/minecraft` | `MinecraftManager`: one goroutine per server that calls the agent periodically |
+| `internal/cli/download` | Logic of `kubectl mcing download` |
+| `pkg/agent` | gRPC client for mcing-agent |
+| `pkg/server` | gRPC server implementation of mcing-agent |
+| `pkg/watcher` | Detects changes of `server.properties` in the agent |
+| `pkg/rcon` | RCON commands |
+| `pkg/config` | Generates and parses `server.properties`, renders templates |
+| `pkg/constants` | Names, ports, paths and labels shared by all binaries. Add new ones here |
+| `pkg/kube` | Port-forward and exec for the CLI |
+| `pkg/log` | Simple leveled logger used by mcing-agent |
+| `pkg/version` | Version, revision and build date, set by ldflags at build time |
+| `pkg/proto` | gRPC definition and [generated code](../dev/codegen.md) |
+
+## Others
+
+| Path | Role |
+| ---- | ---- |
+| `config/` | Kustomize manifests. `config/samples` is also used by Tilt and the e2e setup |
+| `e2e/` | [End-to-end tests](../dev/testing.md#end-to-end-tests) on kind |
+| `Dockerfile` | Images of the controller, init (with the lazymc binary) and agent |

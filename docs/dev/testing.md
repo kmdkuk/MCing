@@ -1,0 +1,64 @@
+---
+related:
+  - Makefile
+  - e2e/
+  - internal/controller/suite_test.go
+  - internal/controller/helper_test.go
+  - api/v1alpha1/webhook_suite_test.go
+  - .github/workflows/ci.yaml
+update_when: a test command, test helper, or CI job changes
+---
+
+# Testing
+
+| Level | Where | Needs |
+| ----- | ----- | ----- |
+| Unit | `*_test.go` in most packages (testify or Ginkgo) | Nothing |
+| envtest | `internal/controller`, `api/v1alpha1` (Ginkgo) | `KUBEBUILDER_ASSETS` |
+| End-to-end | `e2e/` (Ginkgo) | Docker, kind |
+
+## Commands
+
+`make test` runs code generation, `go fmt`, `go vet`, golangci-lint, then the unit and envtest tests. It may rewrite files.
+
+For a quick check while editing:
+
+```sh
+go test ./pkg/config/ -run TestParseServerProps
+golangci-lint run ./internal/controller/...
+```
+
+envtest packages need the API server binaries. Use the version of `ENVTEST_K8S_VERSION` in the `Makefile`:
+
+```sh
+export KUBEBUILDER_ASSETS="$(setup-envtest use 1.34.1 -p path)"
+go test ./internal/controller/ -ginkgo.focus 'RCON Secret'
+```
+
+## Writing tests
+
+- Cover failure cases as well as successes
+- Describe each step with `// Given:`, `// When:` and `// Then:` comments
+- Put mocks in `mock_test.go` of the package
+
+### Specs for MinecraftReconciler
+
+Call `runMinecraftController(namespace, gatewayConfig)` in the `Describe` (`internal/controller/helper_test.go`). Before each spec it creates the namespace, deletes what is left in it, and starts a manager that watches only that namespace.
+
+- Use a different namespace for each top-level `Describe`. Ginkgo does not keep the order between them
+- envtest runs no controllers of Kubernetes itself: Pods are never created, and deleting an owner does not delete what it owns
+- Test pure functions such as `makeMinecraftContainer` without the helper
+
+## End-to-end tests
+
+```sh
+cd e2e
+make start                                   # build images and create the kind cluster "mcing"
+make test                                    # all tests
+make test GINKGO_OPT="--focus autopause"     # one feature, see suite_test.go for names
+make stop
+```
+
+They start real Minecraft servers and take minutes. The number of parallel processes is derived from the CPU count and available memory; limit it with `E2E_MAX_PROCS`. `make logs` exports the cluster logs.
+
+CI runs them against three Kubernetes versions.

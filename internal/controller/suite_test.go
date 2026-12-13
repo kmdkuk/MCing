@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -86,15 +85,6 @@ var _ = AfterSuite(func() {
 	err := testEnv.Stop()
 	Expect(err).NotTo(HaveOccurred())
 })
-
-func createNamespaces(ctx context.Context, namespaces ...string) {
-	for _, n := range namespaces {
-		ns := &corev1.Namespace{}
-		ns.Name = n
-		err := k8sClient.Create(ctx, ns)
-		ExpectWithOffset(1, err).ShouldNot(HaveOccurred())
-	}
-}
 
 func makeMinecraft(name, namespace string) *mcingv1alpha1.Minecraft {
 	return &mcingv1alpha1.Minecraft{
