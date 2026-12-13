@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-50f027af.js";
+            window.path_to_searchindex_js = "searchindex-c48c5378.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2599247.js"></script>
@@ -902,7 +902,7 @@ update_when: a custom resource is added or removed
 </thead>
 <tbody>
 <tr><td>metadata</td><td>Standard object’s metadata.  The name in this metadata is ignored.</td><td><a href="#objectmeta">ObjectMeta</a></td><td>false</td></tr>
-<tr><td>spec</td><td>Specification of the desired behavior of the pod. The name of the Minecraft server container in this spec must be <code>minecraft</code>.</td><td>corev1.PodSpec</td><td>true</td></tr>
+<tr><td>spec</td><td>Specification of the desired behavior of the pod. The name of the Minecraft server container in this spec must be <code>minecraft</code>. The available fields follow the latest supported Kubernetes version. The API server silently drops a field that its version does not know or whose feature gate is disabled, including security options such as <code>bindMountOptions</code>, which needs Kubernetes 1.37 and the <code>VolumeBindMountOptions</code> feature gate.</td><td>corev1.PodSpec</td><td>true</td></tr>
 </tbody>
 </table>
 </div>
