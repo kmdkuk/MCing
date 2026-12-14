@@ -24,7 +24,7 @@ func mcConnect(host string, port int, playerName string) error {
 	client.Auth.Name = playerName
 
 	// Try to dial the server using a dialer with context
-	//nolint:exhaustruct // Only Timeout is needed
+	//nolint:exhaustruct_v5 // Only Timeout is needed
 	dialer := &net.Dialer{
 		Timeout: 5 * time.Second,
 	}
@@ -44,7 +44,7 @@ func mcConnect(host string, port int, playerName string) error {
 	}()
 
 	// Join the server (this sends the login request that triggers lazymc)
-	//nolint:exhaustruct // Only Context is needed for our use case
+	//nolint:exhaustruct_v5 // Only Context is needed for our use case
 	joinErr := client.JoinServerWithOptions(addr, bot.JoinOptions{
 		Context: ctx,
 	})
@@ -56,7 +56,7 @@ func mcConnect(host string, port int, playerName string) error {
 	}
 
 	// Register basic handlers to prevent crashes
-	//nolint:exhaustruct // Only required fields for triggering server
+	//nolint:exhaustruct_v5 // Only required fields for triggering server
 	basic.NewPlayer(client, basic.DefaultSettings, basic.EventsListener{})
 
 	return nil

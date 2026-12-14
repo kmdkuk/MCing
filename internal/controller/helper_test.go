@@ -44,7 +44,7 @@ func runMinecraftController(namespace string, gatewayConfig GatewayConfig) {
 		})
 		Expect(err).ToNot(HaveOccurred())
 
-		mockMinecraftMgr := &mockManager{ //nolint:exhaustruct // internal struct
+		mockMinecraftMgr := &mockManager{ //nolint:exhaustruct_v5 // internal struct
 			minecrafts: make(map[string]struct{}),
 		}
 

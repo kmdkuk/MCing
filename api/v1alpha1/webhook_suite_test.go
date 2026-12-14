@@ -134,14 +134,14 @@ var _ = BeforeSuite(func() {
 	}()
 
 	// wait for the webhook server to get ready
-	dialer := &net.Dialer{Timeout: time.Second} //nolint:exhaustruct // standard dialer
+	dialer := &net.Dialer{Timeout: time.Second} //nolint:exhaustruct_v5 // standard dialer
 	addrPort := fmt.Sprintf("%s:%d", webhookInstallOptions.LocalServingHost, webhookInstallOptions.LocalServingPort)
 	Eventually(func() error {
 		conn, err := tls.DialWithDialer(
 			dialer,
 			"tcp",
 			addrPort,
-			&tls.Config{InsecureSkipVerify: true}, //nolint:gosec,exhaustruct // intended for tests
+			&tls.Config{InsecureSkipVerify: true}, //nolint:gosec,exhaustruct_v5 // intended for tests
 		)
 		if err != nil {
 			return err

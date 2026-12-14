@@ -84,7 +84,7 @@ See <https://kmdk.uk/MCing>
 
 ## Development
 
-See [docs/README.md](docs/README.md) for the code structure, development environment, tests and release procedure.
+See [docs/human/README.md](docs/human/README.md) for the development environment and release procedure, and [docs/ai/README.md](docs/ai/README.md) for the code structure and tests.
 
 ## Docker images
 

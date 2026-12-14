@@ -12,36 +12,11 @@
 
 version: "2"
 
-run:
-  skip-files:
-    - "^zz_generated.*"
-
 issues:
   # Maximum count of issues with the same text.
   # Set to 0 to disable.
   # Default: 3
   max-same-issues: 50
-  exclude-rules:
-    - path: "_test\\.go|e2e/.*\\.go"
-      linters:
-        - gocyclo
-        - errcheck
-        - dupl
-        - gosec
-        - funlen
-        - gocognit
-        - cyclop
-        - maintidx
-        - forcetypeassert
-        - exhaustruct
-        - gochecknoglobals
-        - gochecknoinits
-        - bodyclose
-        - revive
-    - path: "_test\\.go|e2e/.*\\.go"
-      text: "should not use dot imports"
-      linters:
-        - revive
 
 formatters:
   enable:
@@ -151,7 +126,7 @@ linters:
     ## you may want to enable
     #- arangolint # opinionated best practices for arangodb client
     #- decorder # checks declaration order and count of types, constants, variables and functions
-    - exhaustruct # [highly recommend to enable] checks if all structure fields are initialized
+    - exhaustruct_v5 # [highly recommend to enable] checks if all structure fields are initialized
     - ginkgolinter # [if you use ginkgo/gomega] enforces standards of using ginkgo and gomega
     #- godox # detects usage of FIXME, TODO and other keywords inside comments
     #- goheader # checks is file header matches to pattern
@@ -262,9 +237,9 @@ linters:
       # Default: [ switch ]
       check:
         - switch
-        - map
+        - mapliteral
 
-    exhaustruct:
+    exhaustruct_v5:
       # List of regular expressions to match type names that should be excluded from processing.
       # Anonymous structs can be matched by '<anonymous>' alias.
       # Has precedence over `include`.
@@ -272,7 +247,7 @@ linters:
       # For example, to match type `net/http.Cookie` regular expression should be `.*/http\.Cookie`,
       # but not `http\.Cookie`.
       # Default: []
-      exclude:
+      ignore-patterns:
         # std libs
         - ^net/http.Client$
         - ^net/http.Cookie$
@@ -298,7 +273,7 @@ linters:
         - ^gopkg.in/yaml.v3.Node$
         - ^k8s\.io/api/.*$
         - ^k8s\.io/apimachinery/.*$
-        - ^sigs\.k8s\.io/controller-runtime/.*$
+        - ^sigs\.k8s\.io/controller-runtime.*$
         - ^github\.com/kmdkuk/mcing/api/v1alpha1\..*$
         - .*<anonymous>$
       # Allows empty structures in return statements.
@@ -430,6 +405,15 @@ linters:
       patterns:
         - ".*"
 
+    revive:
+      # Keep the default rules. Without this, listing a rule disables them.
+      enable-default-rules: true
+      rules:
+        # Split larger files by resource or feature within the same package.
+        - name: file-length-limit
+          arguments:
+            - max: 300
+
     rowserrcheck:
       # database/sql is always checked.
       # Default: []
@@ -488,9 +472,6 @@ linters:
     rules:
       # - source: "TODO"
       #   linters: [godot]
-      - path: "pkg/(log|version)/.*\\.go"
-        text: "avoid package names that conflict with Go standard library package names"
-        linters: [revive]
       - text: "should have a package comment"
         linters: [revive]
       - path: "_test\\.go"

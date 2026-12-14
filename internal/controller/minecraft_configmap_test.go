@@ -18,7 +18,7 @@ var _ = Describe("Minecraft controller", func() {
 	const namespace = "test-configmap"
 
 	ctx := context.Background()
-	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct // mc-router disabled
+	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
 
 	It("should update generated ConfigMap, when update specified ConfigMap", func() {
 		By("deploying ConfigMap and Minecraft resource")

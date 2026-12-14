@@ -19,7 +19,7 @@ var _ = Describe("Minecraft controller", func() {
 	const namespace = "test-controller"
 
 	ctx := context.Background()
-	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct // mc-router disabled
+	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
 
 	It("should create and delete minecrafts", func() {
 		By("deploying Minecraft resource")

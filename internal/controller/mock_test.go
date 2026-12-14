@@ -14,7 +14,7 @@ type mockManager struct {
 	minecrafts map[string]struct{}
 }
 
-var _ minecraft.MinecraftManager = &mockManager{} //nolint:exhaustruct // interface check
+var _ minecraft.MinecraftManager = &mockManager{} //nolint:exhaustruct_v5 // interface check
 
 func (m *mockManager) Update(key types.NamespacedName) error {
 	m.mu.Lock()

@@ -18,7 +18,7 @@ var _ = Describe("Minecraft controller", func() {
 	const namespace = "test-secret"
 
 	ctx := context.Background()
-	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct // mc-router disabled
+	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
 
 	Context("RCON Secret", func() {
 		It("should create default RCON secret if not specified", func() {

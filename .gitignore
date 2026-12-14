@@ -29,3 +29,6 @@ install.yaml
 minecraft-sample.yaml
 
 .kubeconfig
+
+.claude/worktrees/
+.claude/settings.local.json

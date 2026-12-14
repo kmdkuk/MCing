@@ -6,6 +6,7 @@ related:
   - pkg/
   - config/
   - e2e/
+  - hack/
 update_when: a package or binary is added, removed, renamed, or takes on another role
 ---
 
@@ -37,12 +38,14 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | `pkg/kube` | Port-forward and exec for the CLI |
 | `pkg/log` | Simple leveled logger used by mcing-agent |
 | `pkg/version` | Version, revision and build date, set by ldflags at build time |
-| `pkg/proto` | gRPC definition and [generated code](../dev/codegen.md) |
+| `pkg/proto` | gRPC definition and [generated code](codegen.md) |
 
 ## Others
 
 | Path | Role |
 | ---- | ---- |
 | `config/` | Kustomize manifests. `config/samples` is also used by Tilt and the e2e setup |
-| `e2e/` | [End-to-end tests](../dev/testing.md#end-to-end-tests) on kind |
+| `e2e/` | [End-to-end tests](testing.md#end-to-end-tests) on kind |
+| `hack/verify/` | Checks of the Markdown files: links, `related` paths and indexes |
+| `.claude/hooks/` | Hook that stops Claude Code from editing [generated files](codegen.md) |
 | `Dockerfile` | Images of the controller, init (with the lazymc binary) and agent |
