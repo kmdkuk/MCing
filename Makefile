@@ -143,6 +143,8 @@ book: ## Generate book
 
 .PHONY: check-generate
 check-generate: ## Check generated files
+	# In a fresh checkout, an output can look as new as the source and be skipped.
+	touch pkg/proto/agentrpc.proto
 	$(MAKE) manifests generate apidoc proto
 	git diff --exit-code --name-only
 

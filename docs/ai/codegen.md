@@ -23,7 +23,7 @@ Do not edit these by hand, and do not read them in full. Read the source, or sea
 | `docs/product/crd_minecraft.md` | `api/v1alpha1/minecraft_types.go` | `make apidoc` |
 | `pkg/proto/*.pb.go`, `docs/product/agentrpc.md` | `pkg/proto/agentrpc.proto` | `make proto` |
 
-Claude Code is stopped from editing these files by `.claude/hooks/block_generated.py`. Change the list there together with this table.
+`.claude/hooks/block_generated.py` stops the Edit and Write tools of Claude Code from changing these files. It does not see writes by shell commands or other tools; `make check-generate` in CI is what detects those. Change the list in the hook together with this table.
 
 ## Regenerating
 
