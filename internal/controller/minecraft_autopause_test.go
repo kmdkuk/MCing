@@ -21,7 +21,7 @@ var _ = Describe("Minecraft controller", func() {
 	const namespace = "test-autopause"
 
 	ctx := context.Background()
-	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct // mc-router disabled
+	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
 
 	It("should enable auto-pause configurations", func() {
 		By("creating ConfigMap with custom port")

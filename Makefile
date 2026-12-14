@@ -8,6 +8,9 @@ CTRL_RUNTIME_VERSION := $(shell awk '/sigs.k8s.io\/controller-runtime/ {print su
 ENVTEST_K8S_VERSION = 1.37.0
 KUBERNETES_VERSION = 1.37.0
 
+# `make test` fixes lint issues in place. CI sets LINT_TARGET=lint to only check them.
+LINT_TARGET ?= lint-fix
+
 # Image settings
 IMAGE_PREFIX :=
 IMAGE_TAG := latest
@@ -68,6 +71,13 @@ help: ## Display this help.
 
 ##@ Development
 
+.PHONY: setup
+setup: ## Install tools, Go modules, envtest binaries and Git hooks.
+	aqua i
+	go mod download
+	setup-envtest use $(ENVTEST_K8S_VERSION) -p path > /dev/null
+	lefthook install
+
 .PHONY: fmt
 fmt: ## Run go fmt against code.
 	go fmt ./...
@@ -77,15 +87,19 @@ vet: ## Run go vet against code.
 	go vet ./...
 
 .PHONY: lint
-lint: ## Run golangci-lint linter & yamllint
+lint: ## Check lint and formatting without rewriting files
+	golangci-lint config verify
 	golangci-lint run
+	golangci-lint fmt --diff
 
 .PHONY: lint-fix
 lint-fix: ## Run golangci-lint linter and perform fixes
 	golangci-lint run --fix
+	golangci-lint fmt
 
 .PHONY: test
-test: manifests generate fmt vet lint ## Run tests.
+test: manifests generate vet $(LINT_TARGET) ## Run tests.
+	go test -count=1 ./hack/verify/...
 	KUBEBUILDER_ASSETS="$(shell setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" go test ./api/... ./internal/... ./pkg/... -coverprofile cover.out
 
 .PHONY: start

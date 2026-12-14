@@ -24,3 +24,4 @@ packages:
   - name: golangci/golangci-lint@v2.16.0
   - name: clamoriniere/crd-to-markdown@v0.0.3
   - name: goreleaser/goreleaser@v2.20.6
+  - name: evilmartians/lefthook@v2.3.3

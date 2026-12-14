@@ -5,7 +5,7 @@ related:
   - .github/workflows/create-release-pr.yaml
   - .github/workflows/push-tag.yaml
   - .github/workflows/release.yaml
-update_when: the release workflow or versioning changes
+synced: 6565c29f4912c7c250c06528c4e30c224b45b2a5
 ---
 
 # Release procedure

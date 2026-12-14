@@ -109,7 +109,7 @@ func testAutoPause() {
 		// Wait for port-forward to be ready
 		By("Waiting for port-forward connection")
 		Eventually(func(g Gomega) {
-			//nolint:exhaustruct // only need timeout for test
+			//nolint:exhaustruct_v5 // only need timeout for test
 			dialer := &net.Dialer{
 				Timeout: 1 * time.Second,
 			}

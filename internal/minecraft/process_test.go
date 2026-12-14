@@ -78,10 +78,10 @@ func Test_managerProcess_sync(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := &managerProcess{ //nolint:exhaustruct // internal struct
+			p := &managerProcess{ //nolint:exhaustruct_v5 // internal struct
 				log: logr.Discard(),
 			}
-			agent := &mockAgentConn{ //nolint:exhaustruct // internal struct
+			agent := &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
 				syncWhitelistFunc: tt.syncWhitelistFunc,
 				syncOpsFunc:       tt.syncOpsFunc,
 			}

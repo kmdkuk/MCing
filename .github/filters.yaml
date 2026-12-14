@@ -19,7 +19,7 @@ src:
   - ".github/filters.yaml" # Trigger CI when filters config changes
 
 docs:
-  # docs/README.md, docs/tech and docs/dev are not part of the published book.
+  # docs/ai, docs/human and docs/adr are not part of the published book.
   - "docs/product/**"
   - "docs/book.toml"
   - "docs/theme/**"

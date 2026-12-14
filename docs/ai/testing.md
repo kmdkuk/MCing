@@ -2,6 +2,7 @@
 related:
   - Makefile
   - e2e/
+  - hack/verify/
   - internal/controller/suite_test.go
   - internal/controller/helper_test.go
   - api/v1alpha1/webhook_suite_test.go
@@ -16,15 +17,17 @@ update_when: a test command, test helper, or CI job changes
 | Unit | `*_test.go` in most packages (testify or Ginkgo) | Nothing |
 | envtest | `internal/controller`, `api/v1alpha1` (Ginkgo) | `KUBEBUILDER_ASSETS` |
 | End-to-end | `e2e/` (Ginkgo) | Docker, kind |
+| Docs | `hack/verify/` | Nothing |
 
 ## Commands
 
-`make test` runs code generation, `go fmt`, `go vet`, golangci-lint, then the unit and envtest tests. It may rewrite files.
+`make test` runs code generation, `go vet`, golangci-lint with fixes, the docs checks, then the unit and envtest tests. It rewrites files. CI runs `make test LINT_TARGET=lint`, which only checks lint and formatting. Run `make setup` once before it.
 
 For a quick check while editing:
 
 ```sh
 go test ./pkg/config/ -run TestParseServerProps
+go test -count=1 ./hack/verify/...
 golangci-lint run ./internal/controller/...
 ```
 

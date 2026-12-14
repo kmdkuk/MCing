@@ -53,8 +53,19 @@ jobs:
           aqua_version: v2.66.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - run: make test
+      # Only check lint and formatting, so that violations are not fixed silently.
+      - run: make test LINT_TARGET=lint
       - run: make check-generate
+  # Not behind the "src" filter, so that it also runs for changes of Markdown only.
+  docs-check:
+    name: Check docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -count=1 ./hack/verify/...
   e2e:
     name: End-to-End Tests
     strategy:

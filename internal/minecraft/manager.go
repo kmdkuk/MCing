@@ -22,7 +22,7 @@ type MinecraftManager interface { //nolint:revive // MinecraftManager is exporte
 
 // NewManager creates a new MinecraftManager.
 func NewManager(af agent.Factory, interval time.Duration, m manager.Manager, log logr.Logger) MinecraftManager {
-	return &minecraftManager{ //nolint:exhaustruct // internal struct initialized efficiently
+	return &minecraftManager{ //nolint:exhaustruct_v5 // internal struct initialized efficiently
 		af:        af,
 		k8sclient: m.GetClient(),
 		interval:  interval,

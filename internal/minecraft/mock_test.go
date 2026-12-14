@@ -76,4 +76,4 @@ func (m *mockAgentConn) Close() error {
 	return nil
 }
 
-var _ agent.Conn = &mockAgentConn{} //nolint:exhaustruct // interface check
+var _ agent.Conn = &mockAgentConn{} //nolint:exhaustruct_v5 // interface check

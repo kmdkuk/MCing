@@ -36,7 +36,7 @@ type agentConn struct {
 	*grpc.ClientConn
 }
 
-var _ Conn = agentConn{} //nolint:exhaustruct // interface check
+var _ Conn = agentConn{} //nolint:exhaustruct_v5 // interface check
 
 // Factory represents the interface of a factory to create Conn.
 type Factory interface {

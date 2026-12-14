@@ -1,0 +1,15 @@
+# Installed by `make setup`. Only quick checks of the staged files run here;
+# `make test` and CI do the rest.
+assert_lefthook_installed: true
+
+pre-commit:
+  piped: true
+  jobs:
+    - name: fmt
+      glob: "*.go"
+      run: golangci-lint fmt {staged_files}
+      stage_fixed: true
+    # golangci-lint needs whole packages to resolve types.
+    - name: lint
+      glob: "*.go"
+      run: golangci-lint run $(printf '%s\n' {staged_files} | xargs -n1 dirname | sort -u | sed 's|^|./|')
