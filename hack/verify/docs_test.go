@@ -39,6 +39,9 @@ func loadRepository(t *testing.T) repository {
 
 	repo := repository{root: root, pages: map[string]page{}}
 	for name := range strings.SplitSeq(strings.TrimSuffix(list, "\x00"), "\x00") {
+		if name == "" {
+			continue // no files are listed
+		}
 		content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 		if os.IsNotExist(err) {
 			continue // deleted but not staged yet

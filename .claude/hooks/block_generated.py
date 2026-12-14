@@ -45,7 +45,10 @@ def main():
     # The file, and its directory, may not exist yet.
     directory = os.path.dirname(file_path)
     while not os.path.isdir(directory):
-        directory = os.path.dirname(directory)
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return 0
+        directory = parent
 
     # Only this repository, including its other worktrees.
     common = rev_parse(directory, "--git-common-dir")
