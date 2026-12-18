@@ -8,14 +8,3 @@ scripts:
     make setup
 # Start agents only after tools and Git hooks are installed.
 setupAgentStartupPolicy: wait-for-setup
-worktree:
-  # Copy ignored local files that agents need into new worktrees.
-  include:
-    - .claude/settings.local.json
-commands:
-  - name: test
-    command: make test
-    description: Regenerate, format, lint and run tests
-  - name: book
-    command: make book
-    description: Build the mdBook docs

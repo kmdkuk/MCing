@@ -1,0 +1,2 @@
+# Ignored files that Orca copies from the primary checkout into new worktrees.
+.claude/settings.local.json
