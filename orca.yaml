@@ -1,0 +1,21 @@
+# Orca settings for this repository. See AGENTS.md for the commands.
+scripts:
+  # Orca may run this without a login shell, so set up aqua as its docs do.
+  # Go comes from the global aqua config, not from aqua.yaml.
+  setup: |
+    export PATH="${AQUA_ROOT_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/aquaproj-aqua}/bin:$PATH"
+    export AQUA_GLOBAL_CONFIG="${AQUA_GLOBAL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/aquaproj-aqua/aqua.yaml}"
+    make setup
+# Start agents only after tools and Git hooks are installed.
+setupAgentStartupPolicy: wait-for-setup
+worktree:
+  # Copy ignored local files that agents need into new worktrees.
+  include:
+    - .claude/settings.local.json
+commands:
+  - name: test
+    command: make test
+    description: Regenerate, format, lint and run tests
+  - name: book
+    command: make book
+    description: Build the mdBook docs

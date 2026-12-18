@@ -1,6 +1,6 @@
 # Setup and checks
 
-- Setup, once per clone or worktree: `make setup`
+- Setup, once per clone or worktree: `make setup`. Orca runs it for new worktrees through `orca.yaml`
 - Before finishing, always: `make test`. It regenerates code, formats, lints and tests, so it rewrites files
 - Changed `api/`, kubebuilder markers or `pkg/proto/agentrpc.proto`: `make manifests generate apidoc proto`, and include the updated files in your change. `make check-generate` is for CI; it fails whenever there are uncommitted changes, so run it locally only after committing
 - Changed `docs/product/`, `docs/book.toml` or `docs/theme/`: `make book`
