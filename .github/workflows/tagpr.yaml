@@ -12,6 +12,8 @@ on:
   push:
     branches:
       - "main"
+  # Run by hand to update the release PR after adding a tagpr:minor or tagpr:major label.
+  workflow_dispatch:
 
 permissions:
   contents: read

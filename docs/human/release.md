@@ -27,7 +27,7 @@ tagpr proposes a minor release if a PR merged since the last tag has the label `
 
 To choose another version, do one of these on the release PR before merging it:
 
-- Add the label `tagpr:minor` or `tagpr:major`. tagpr updates the PR on its next run, which happens on the next push to `main`
+- Add the label `tagpr:minor` or `tagpr:major`. tagpr updates the PR on its next run, which happens on the next push to `main`. To run it now, start the `tagpr` workflow from the Actions tab
 - Change `newTag` in `kustomization.yaml` on the release PR branch. The edited version decides the tag
 
 ## Merging the release PR
