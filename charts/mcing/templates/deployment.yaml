@@ -69,7 +69,7 @@ spec:
             {{- end }}
           ports:
             - name: webhook-server
-              containerPort: {{ .Values.webhook.port }}
+              containerPort: 9443
               protocol: TCP
             - name: health
               containerPort: {{ .Values.controller.healthProbePort }}

@@ -64,8 +64,6 @@ mcRouter:
   reconcileInterval: 3m
 
 webhook:
-  # -- Port of the admission webhook server.
-  port: 9443
   # -- Secret with `tls.crt` and `tls.key` of the webhook server. Defaults to `<fullname>-webhook-server-cert`.
   secretName: ""
   # -- Base64 encoded CA bundle of the webhook certificate. Needed when certManager.enabled is false.

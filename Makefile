@@ -153,7 +153,7 @@ helm-chart: manifests ## Copy the generated CRD, RBAC and webhook manifests from
 .PHONY: helm-lint
 helm-lint: ## Lint the Helm chart and render it with each values file in its ci/ directory.
 	helm lint --strict $(CHART_DIR)
-	for f in $(CHART_DIR)/ci/*-values.yaml; do \
+	set -e; for f in $(CHART_DIR)/ci/*-values.yaml; do \
 		helm lint --strict -f $$f $(CHART_DIR); \
 		helm template mcing $(CHART_DIR) --namespace mcing-system -f $$f > /dev/null; \
 	done

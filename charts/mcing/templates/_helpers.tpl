@@ -41,9 +41,9 @@ app.kubernetes.io/component: controller
 {{- end }}
 {{- end }}
 
-{{/* Name of the Service of the webhook server. */}}
+{{/* Name of the Service of the webhook server, within the 63 characters of a Service name. */}}
 {{- define "mcing.webhookServiceName" -}}
-{{- printf "%s-webhook-service" (include "mcing.fullname" .) }}
+{{- printf "%s-webhook-service" (include "mcing.fullname" . | trunc 47 | trimSuffix "-") }}
 {{- end }}
 
 {{/* Name of the Secret with the certificate of the webhook server. */}}

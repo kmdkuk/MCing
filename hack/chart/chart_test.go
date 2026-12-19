@@ -1,6 +1,7 @@
 package chart_test
 
 import (
+	"strings"
 	"testing"
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -173,20 +174,41 @@ func TestIssuerRef(t *testing.T) {
 func TestInvalidValues(t *testing.T) {
 	t.Parallel()
 
-	for name, set := range map[string]string{
-		"unknown service type of mc-router": "mcRouter.serviceType=ClusterIP",
-		"port out of range":                 "webhook.port=70000",
-		"flag is not a string":              "controller.leaderElect=yes",
+	for name, args := range map[string][]string{
+		"unknown service type of mc-router": {"--set", "mcRouter.serviceType=ClusterIP"},
+		"port out of range":                 {"--set", "controller.healthProbePort=70000"},
+		"port is not a number":              {"--set-string", "controller.healthProbePort=8081"},
+		"flag is not a boolean":             {"--set-string", "controller.leaderElect=yes"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			// Given: an invalid value
 			// When: the chart is rendered
-			_, err := render(t, "--set-string", set)
+			_, err := render(t, args...)
 
 			// Then: the values schema rejects it
 			require.Error(t, err)
 		})
+	}
+}
+
+func TestLongName(t *testing.T) {
+	t.Parallel()
+
+	// Given: a full name of 63 characters, the longest one
+	fullname := strings.Repeat("a", 63)
+
+	// When: the chart is rendered
+	objects := mustRender(t, "--set", "fullnameOverride="+fullname)
+
+	// Then: the name of the webhook Service fits in 63 characters, and the webhooks call it
+	name := strings.Repeat("a", 47) + "-webhook-service"
+	require.Len(t, name, 63)
+	decode[corev1.Service](t, objects, "Service/"+name)
+	mutating := decode[admissionregistrationv1.MutatingWebhookConfiguration](t, objects,
+		"MutatingWebhookConfiguration/"+fullname+"-mutating-webhook-configuration")
+	for _, w := range mutating.Webhooks {
+		require.Equal(t, name, w.ClientConfig.Service.Name)
 	}
 }

@@ -56,7 +56,6 @@
     "webhook": {
       "type": "object",
       "properties": {
-        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "secretName": { "type": "string" },
         "caBundle": { "type": "string" },
         "certManager": {
