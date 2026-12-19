@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -133,10 +134,13 @@ func (d *Downloader) performDownload(ctx context.Context, podName string, exclud
 	}
 	tarCmd = append(tarCmd, ".")
 
-	outFile, err := os.Create(d.Options.Output)
+	// Write to a temporary file next to the output and rename it on success,
+	// so that a failed download neither leaves a partial archive nor destroys an existing file.
+	outFile, err := os.CreateTemp(filepath.Dir(d.Options.Output), "."+filepath.Base(d.Options.Output)+".*.tmp")
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create a temporary file: %w", err)
 	}
+	tmpName := outFile.Name()
 
 	err = d.kubeExecutor.Exec(
 		ctx,
@@ -152,9 +156,11 @@ func (d *Downloader) performDownload(ctx context.Context, podName string, exclud
 	if err == nil {
 		err = closeErr
 	}
+	if err == nil {
+		err = os.Rename(tmpName, d.Options.Output)
+	}
 	if err != nil {
-		// Do not leave a truncated archive that looks like a valid download.
-		_ = os.Remove(d.Options.Output)
+		_ = os.Remove(tmpName)
 		return fmt.Errorf("failed to download data: %w", err)
 	}
 

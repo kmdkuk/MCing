@@ -90,6 +90,7 @@ func runDownloadCase(t *testing.T, tt downloadCase) {
 	} else {
 		require.ErrorIs(t, statErr, os.ErrNotExist, "a failed download must not leave a partial archive")
 	}
+	requireNoTempFiles(t, filepath.Dir(output), filepath.Base(output))
 
 	mockKube.AssertExpectations(t)
 	mockAgent.AssertExpectations(t)

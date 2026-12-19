@@ -19,7 +19,12 @@ import (
 
 // Executor abstracts Kubernetes operations.
 type Executor interface {
-	PortForward(namespace, podName string, remotePort int, out, errOut io.Writer) (int, chan struct{}, error)
+	PortForward(
+		ctx context.Context,
+		namespace, podName string,
+		remotePort int,
+		out, errOut io.Writer,
+	) (int, chan struct{}, error)
 	Exec(
 		ctx context.Context,
 		namespace, podName, container string,
@@ -38,7 +43,9 @@ type DefaultExecutor struct {
 // PortForward establishes a port forwarding session to a pod.
 // It returns the local port, a stop channel to close the connection, and an error.
 // The caller must close the stop channel exactly once when it no longer needs the connection.
+// If ctx is done before the connection is ready, it gives up and returns ctx.Err().
 func (e *DefaultExecutor) PortForward(
+	ctx context.Context,
 	namespace string,
 	podName string,
 	remotePort int,
@@ -95,6 +102,10 @@ func (e *DefaultExecutor) PortForward(
 
 	select {
 	case <-readyCh:
+	case <-ctx.Done():
+		// errCh is buffered, so the ForwardPorts goroutine exits without a reader.
+		close(stopCh)
+		return 0, nil, fmt.Errorf("port forwarding was cancelled: %w", ctx.Err())
 	case forwardErr := <-errCh:
 		if forwardErr == nil {
 			forwardErr = errors.New("port forwarding ended before it was ready")

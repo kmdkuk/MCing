@@ -39,7 +39,7 @@ This command:
 
 The command sends the commands to mcing-agent through a port-forward to its gRPC port (9080), so the user needs permission to create `pods/portforward` and `pods/exec`, and to get `minecrafts` and `statefulsets`.
 
-Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. If the download fails, the partial output file is removed.
+Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.
 
 If the server is paused by [auto-pause](auto-pause.md), only step 3 is executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
 

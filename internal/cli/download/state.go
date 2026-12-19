@@ -33,9 +33,13 @@ func (d *Downloader) checkSuspended(ctx context.Context, mc *mcingv1alpha1.Minec
 	}
 	if sts.Spec.Replicas != nil && *sts.Spec.Replicas == 0 {
 		return fmt.Errorf(
-			"%w: Minecraft %s/%s has no running Pod; resume it first (set spec.suspend to false), then run download again",
+			"%w: StatefulSet %s/%s of Minecraft %s has 0 replicas, so the server has no running Pod; "+
+				"resume the server first (for example with `kubectl mcing resume %s` if your version has it), "+
+				"then run download again",
 			ErrSuspended,
 			mc.Namespace,
+			mc.PrefixedName(),
+			mc.Name,
 			mc.Name,
 		)
 	}

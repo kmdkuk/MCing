@@ -25,6 +25,7 @@ func (d *Downloader) setupBackup(ctx context.Context, mc *mcingv1alpha1.Minecraf
 
 	// Port forward to agent
 	localPort, stopCh, err := d.kubeExecutor.PortForward(
+		ctx,
 		d.Options.Namespace,
 		podName,
 		int(constants.AgentPort),
