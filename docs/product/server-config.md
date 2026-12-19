@@ -51,6 +51,8 @@ data:
 
 These files are copied only when the Pod starts. Editing this ConfigMap does not reload a running server.
 
+This ConfigMap must exist. Until MCing can read it, MCing does not create or update the generated ConfigMap and the rest of the resources, and retries with backoff. MCing does not watch this ConfigMap, so creating it later takes effect only at the next retry.
+
 > [!WARNING]
 > Currently, these files are **overwritten** by the ConfigMap content on every Pod startup.
 > This means any in-game changes (e.g. `/ban`, `/op`) that are not reflected in the ConfigMap will be lost when the Pod restarts.
