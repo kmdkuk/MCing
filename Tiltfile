@@ -23,7 +23,7 @@ def controller_binary():
 local_resource(
     'make manifests', 
     manifests(), 
-    deps=["api", "controllers"], 
+    deps=["api", "internal/controller"], 
     ignore=['*/*/zz_generated.deepcopy.go']
 )
 local_resource(
