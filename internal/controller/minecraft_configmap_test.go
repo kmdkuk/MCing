@@ -13,6 +13,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kmdkuk/mcing/pkg/config"
 	"github.com/kmdkuk/mcing/pkg/constants"
@@ -128,5 +129,28 @@ var _ = Describe("Minecraft controller", func() {
 			}
 			return nil
 		}, 30*time.Second).Should(Succeed())
+
+		By("deleting the ConfigMap in otherConfigMapName")
+		Expect(k8sClient.Delete(ctx, otherCm)).To(Succeed())
+
+		By("triggering a reconcile")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)).To(Succeed())
+		if mc.Annotations == nil {
+			mc.Annotations = map[string]string{}
+		}
+		mc.Annotations["test"] = "trigger"
+		Expect(k8sClient.Update(ctx, mc)).To(Succeed())
+
+		By("checking that the generated ConfigMap keeps ops.json")
+		Consistently(func() error {
+			cm := &corev1.ConfigMap{}
+			if err := k8sClient.Get(ctx, key, cm); err != nil {
+				return err
+			}
+			if cm.Data[constants.OpsName] != otherCm.Data[constants.OpsName] {
+				return errors.New("the generated ConfigMap lost ops.json")
+			}
+			return nil
+		}, 3*time.Second).Should(Succeed())
 	})
 })
