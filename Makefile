@@ -3,10 +3,8 @@
 # ====================================================================================
 
 # Tool versions
-CTRL_RUNTIME_VERSION := $(shell awk '/sigs.k8s.io\/controller-runtime/ {print substr($$2, 2)}' go.mod)
 # ENVTEST_K8S_VERSION refers to the version of kubebuilder assets to be downloaded by envtest binary.
 ENVTEST_K8S_VERSION = 1.37.0
-KUBERNETES_VERSION = 1.37.0
 
 # `make test` fixes lint issues in place. CI sets LINT_TARGET=lint to only check them.
 LINT_TARGET ?= lint-fix
