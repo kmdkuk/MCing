@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -48,20 +49,23 @@ func (s *Stopper) Stop(ctx context.Context) error {
 	}
 }
 
+// run sends "stop" even if "save-all flush" fails, because the server also saves the world
+// while it stops. Skipping "stop" would leave the server to SIGTERM or SIGKILL instead.
 func (s *Stopper) run() {
 	defer close(s.done)
 	s.logger.Info("saving the world")
+	var saveErr error
 	if err := rcon.SaveAllFlush(s.conn); err != nil {
-		s.err = fmt.Errorf("failed to save the world: %w", err)
-		s.logger.Error("failed to save the world", zap.Error(err))
-		return
+		saveErr = fmt.Errorf("failed to save the world: %w", err)
+		s.logger.Error("failed to save the world, stopping the server anyway", zap.Error(err))
 	}
 	s.logger.Info("stopping the server")
 	if err := rcon.Stop(s.conn); err != nil {
-		s.err = fmt.Errorf("failed to stop the server: %w", err)
+		s.err = errors.Join(saveErr, fmt.Errorf("failed to stop the server: %w", err))
 		s.logger.Error("failed to stop the server", zap.Error(err))
 		return
 	}
+	s.err = saveErr
 	s.logger.Info("the server has stopped")
 }
 

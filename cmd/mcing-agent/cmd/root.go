@@ -189,8 +189,10 @@ func runAgent(f flags) error {
 		err = conn.Close()
 	}()
 
-	stopper := server.NewStopper(zapLogger, conn)
-	proto.RegisterAgentServer(grpcServer, server.NewAgentService(zapLogger, conn, stopper))
+	// gRPC handlers, the stopper and the watcher share one connection. Serialize their commands.
+	console := rcon.NewSyncConsole(conn)
+	stopper := server.NewStopper(zapLogger, console)
+	proto.RegisterAgentServer(grpcServer, server.NewAgentService(zapLogger, console, stopper))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -213,7 +215,7 @@ func runAgent(f flags) error {
 	})
 
 	wg.Go(func() {
-		err := watcher.Watch(ctx, conn, watcherInterval, watcher.NewDefaultConfig())
+		err := watcher.Watch(ctx, console, watcherInterval, watcher.NewDefaultConfig())
 		if err != nil {
 			zapLogger.Error("failed to watch", zap.Error(err))
 		}
@@ -224,20 +226,37 @@ func runAgent(f flags) error {
 }
 
 // stopServerOnSignal stops the Minecraft server on SIGTERM or an interrupt, and then calls cancel.
-// Kubernetes sends SIGTERM to this sidecar while the preStop hook of the minecraft container
-// is still calling the Stop RPC, so the agent keeps serving until the server has stopped.
 func stopServerOnSignal(
 	ctx context.Context,
 	cancel context.CancelFunc,
-	stopper *server.Stopper,
+	stopper serverStopper,
 	logger *zap.Logger,
 ) {
 	sigCtx, stopNotify := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stopNotify()
+	stopServerOnDone(ctx, sigCtx.Done(), cancel, stopper, logger)
+}
+
+// serverStopper is implemented by *server.Stopper.
+type serverStopper interface {
+	Stop(ctx context.Context) error
+}
+
+// stopServerOnDone stops the Minecraft server when sig is closed, and then calls cancel.
+// Kubernetes sends SIGTERM to this sidecar while the preStop hook of the minecraft container
+// is still calling the Stop RPC, so cancel, which stops the gRPC server, waits until the server has stopped.
+// It returns without stopping the server if ctx is done first.
+func stopServerOnDone(
+	ctx context.Context,
+	sig <-chan struct{},
+	cancel context.CancelFunc,
+	stopper serverStopper,
+	logger *zap.Logger,
+) {
 	select {
 	case <-ctx.Done():
 		return
-	case <-sigCtx.Done():
+	case <-sig:
 	}
 	logger.Info("received a termination signal, stopping the Minecraft server before exiting")
 	if err := stopper.Stop(ctx); err != nil {

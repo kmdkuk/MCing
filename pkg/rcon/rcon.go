@@ -27,6 +27,7 @@ func NewConn(hostPort, password string) (*rcon.RemoteConsole, error) {
 // edit from https://github.com/itzg/rcon-cli/blob/43ccb0311317dba9a99dd4836e4a274fbf993492/cli/entry.go#L98-L123
 
 func exec(remoteConsole Console, command ...string) (string, error) {
+	defer lock(remoteConsole)()
 	preparedCmd := strings.Join(command, " ")
 	reqID, err := remoteConsole.Write(preparedCmd)
 	if err != nil {
@@ -150,7 +151,9 @@ func SaveOn(remoteConsole Console) error {
 // Stop stops the server and waits until the server closes the rcon connection.
 // The server closes it at the end of its shutdown, after it has saved the world.
 // A read error other than a timeout is treated as the closed connection.
+// It keeps a SyncConsole locked until then, because no command can run after "stop".
 func Stop(remoteConsole Console) error {
+	defer lock(remoteConsole)()
 	if _, err := remoteConsole.Write("stop"); err != nil {
 		return fmt.Errorf("failed to send stop: %w", err)
 	}

@@ -13,10 +13,10 @@ When a server Pod is deleted, for example by `kubectl rollout restart` or a node
 
 1. The init container `mcing-install-tools` copies the `mcing-agent` binary to the `mcing-tools` volume, mounted at `/mcing-tools` in the `minecraft` container
 2. When the Pod is deleted, the `preStop` hook of the `minecraft` container runs `/mcing-tools/mcing-agent client stop`
-3. The command calls the `Stop` [RPC](agentrpc.md) of the `mcing-agent` sidecar, which runs `save-all flush` and then `stop` over RCON
+3. The command calls the `Stop` [RPC](agentrpc.md) of the `mcing-agent` sidecar, which runs `save-all flush` and then `stop` over RCON. It sends `stop` even if `save-all flush` fails, because the server also saves the world while it stops
 4. The hook returns when the server has closed the RCON connection, that is, when it has stopped. Then Kubernetes sends `SIGTERM`
 
-The `mcing-agent` sidecar also receives `SIGTERM` when the Pod is deleted. It runs the same sequence and exits only after the server has stopped, so the `Stop` call is not cut off. The sequence runs only once.
+The `mcing-agent` sidecar also receives `SIGTERM` when the Pod is deleted. It runs the same sequence and exits only after the server has stopped, so the `Stop` call is not cut off. The sequence runs only once. If the agent finishes the sequence and exits before the hook connects to it, the Pod gets a `FailedPreStopHook` event. The event is harmless, because the server has already stopped.
 
 With a vanilla server, the log of the `minecraft` container shows the steps:
 

@@ -155,11 +155,11 @@ func TestStopRPCSaveFailure(t *testing.T) {
 	// When: Stop is called
 	_, err := s.Stop(context.Background(), &proto.StopRequest{})
 
-	// Then: it returns the error and does not send "stop"
+	// Then: it still sends "stop" and returns the error of the save
 	if err == nil {
 		t.Fatal("Stop() error = nil, want an error")
 	}
-	if got, want := conn.Commands(), []string{"save-all flush"}; !slices.Equal(got, want) {
+	if got, want := conn.Commands(), []string{"save-all flush", "stop"}; !slices.Equal(got, want) {
 		t.Errorf("commands = %v, want %v", got, want)
 	}
 }

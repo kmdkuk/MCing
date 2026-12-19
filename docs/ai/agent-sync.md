@@ -32,9 +32,13 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 
 The agent reads the RCON port from `/data/server.properties` and retries the connection with increasing waits, because the server takes time to open RCON. It serves gRPC only after the connection succeeds.
 
+## RCON connection
+
+The agent opens one RCON connection and wraps it in `rcon.SyncConsole`, shared by the gRPC handlers, the stopper and the watcher. The functions in `pkg/rcon` lock it for each command and its response, so concurrent RPCs do not get each other's responses. `rcon.Stop` keeps it locked until the server closes the connection.
+
 ## Shutdown
 
-`server.Stopper` (`pkg/server/stop.go`) runs `save-all flush` and then `stop`, and waits until the server closes the RCON connection. It runs at most once; later callers wait for the same result. Two triggers share it, because Kubernetes runs the `preStop` hook of `minecraft` and sends `SIGTERM` to the agent at the same time:
+`server.Stopper` (`pkg/server/stop.go`) runs `save-all flush` and then `stop`, even if the save fails, and waits until the server closes the RCON connection. It runs at most once; later callers wait for the same result. Two triggers share it, because Kubernetes runs the `preStop` hook of `minecraft` and sends `SIGTERM` to the agent at the same time:
 
 - the `Stop` RPC, called by `mcing-agent client stop` in the `preStop` hook
 - `SIGTERM` to the agent. The agent stops serving gRPC only after the sequence ends, so the RPC is not cut off
