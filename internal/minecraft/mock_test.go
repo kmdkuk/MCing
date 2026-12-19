@@ -13,6 +13,22 @@ type mockAgentConn struct {
 	reloadFunc        func(ctx context.Context, in *proto.ReloadRequest, opts ...grpc.CallOption) (*proto.ReloadResponse, error)
 	syncWhitelistFunc func(ctx context.Context, in *proto.SyncWhitelistRequest, opts ...grpc.CallOption) (*proto.SyncWhitelistResponse, error)
 	syncOpsFunc       func(ctx context.Context, in *proto.SyncOpsRequest, opts ...grpc.CallOption) (*proto.SyncOpsResponse, error)
+	getPlayerListFunc func(
+		ctx context.Context,
+		in *proto.GetPlayerListRequest,
+		opts ...grpc.CallOption,
+	) (*proto.GetPlayerListResponse, error)
+}
+
+func (m *mockAgentConn) GetPlayerList(
+	ctx context.Context,
+	in *proto.GetPlayerListRequest,
+	opts ...grpc.CallOption,
+) (*proto.GetPlayerListResponse, error) {
+	if m.getPlayerListFunc != nil {
+		return m.getPlayerListFunc(ctx, in, opts...)
+	}
+	return &proto.GetPlayerListResponse{}, nil
 }
 
 func (m *mockAgentConn) Reload(

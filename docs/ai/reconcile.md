@@ -56,6 +56,8 @@ The condition is written with a merge patch of the status subresource, only when
 
 The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` and then `mcing-install-tools` run before the init containers of the user. The `lifecycle` of `minecraft` is replaced by a `preStop` hook for [graceful shutdown](../product/shutdown.md). `terminationGracePeriodSeconds` defaults to 30 when the template does not set it.
 
+`setDefaultProbes` in `minecraft_containers.go` sets the startup, readiness and liveness probes of the `minecraft` container, keeping any probe that the user set. They run `mc-health` of the itzg image. With `autoPause`, they open a TCP connection to port 25565 instead, because `mc-health` checks `SERVER_PORT`, which is the server behind lazymc and is stopped while lazymc sleeps. See [Health checks](../product/monitoring.md#health-checks).
+
 ## Status
 
 `RestartRequired` compares `config.HashConfigData` of the ConfigMap `mcing-<name>` with the hash that mcing-init wrote to its termination message when the Pod `mcing-<name>-0` started. See [ADR 0004](../adr/0004-record-config-hash-in-init-termination-message.md).

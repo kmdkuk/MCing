@@ -18,25 +18,27 @@ const (
 // Container.
 const (
 	MinecraftContainerName = "minecraft"
-	ServerPortName         = "server-port"
-	ServerPort             = int32(25565)
-	InternalServerPort     = int32(25566)
-	RconPortName           = "rcon-port"
-	RconPort               = int32(25575)
-	DataVolumeName         = "minecraft-data"
-	DataPath               = "/data"
-	ServerPropsName        = "server.properties"
-	ServerPropsPath        = DataPath + "/" + ServerPropsName
-	BanIPName              = "banned-ips.json"
-	BanIPPath              = DataPath + "/" + BanIPName
-	BanPlayerName          = "banned-players.json"
-	BanPlayerPath          = DataPath + "/" + BanPlayerName
-	OpsName                = "ops.json"
-	OpsPath                = DataPath + "/" + OpsName
-	WhiteListName          = "whitelist.json"
-	WhiteListPath          = DataPath + "/" + WhiteListName
-	ConfigVolumeName       = "config"
-	ConfigPath             = "/mcing-config"
+	// HealthCommand is the health check command of the itzg/minecraft-server image.
+	HealthCommand      = "mc-health"
+	ServerPortName     = "server-port"
+	ServerPort         = int32(25565)
+	InternalServerPort = int32(25566)
+	RconPortName       = "rcon-port"
+	RconPort           = int32(25575)
+	DataVolumeName     = "minecraft-data"
+	DataPath           = "/data"
+	ServerPropsName    = "server.properties"
+	ServerPropsPath    = DataPath + "/" + ServerPropsName
+	BanIPName          = "banned-ips.json"
+	BanIPPath          = DataPath + "/" + BanIPName
+	BanPlayerName      = "banned-players.json"
+	BanPlayerPath      = DataPath + "/" + BanPlayerName
+	OpsName            = "ops.json"
+	OpsPath            = DataPath + "/" + OpsName
+	WhiteListName      = "whitelist.json"
+	WhiteListPath      = DataPath + "/" + WhiteListName
+	ConfigVolumeName   = "config"
+	ConfigPath         = "/mcing-config"
 
 	LazymcVolumeName       = "lazymc"
 	LazymcConfigVolumeName = "lazymc-config"

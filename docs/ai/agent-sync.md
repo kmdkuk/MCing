@@ -16,6 +16,7 @@ The controller never connects to RCON itself. It calls the mcing-agent sidecar o
 | Caller | RPC | Purpose |
 | ------ | --- | ------- |
 | `MinecraftManager` (controller) | `SyncWhitelist`, `SyncOps` | Apply `spec.whitelist` and `spec.ops` |
+| `MinecraftManager` (controller) | `GetPlayerList` | Players online, from `/list`, for [metrics](#player-metrics) |
 | `kubectl mcing download` | `SaveOff`, `SaveAllFlush`, `SaveOn` | Consistent backup |
 | `mcing-agent client stop` (`preStop` hook of `minecraft`) | `Stop` | [Graceful shutdown](../product/shutdown.md) |
 
@@ -23,10 +24,16 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 
 ## Periodic sync
 
-`MinecraftManager.Update` starts one goroutine per `Minecraft` resource. At every `--check-interval` it reads the latest resource, connects to the IP of Pod `mcing-<name>-0`, and syncs the whitelist and then the operators. An error is logged and retried at the next interval. `Reconcile` calls `MinecraftManager.Stop` when the resource is not found or is being deleted, which ends the goroutine. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
+`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0`, updates the player metrics, and syncs the whitelist and then the operators. A failure of the player metrics does not skip the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the player metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
 
 - **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. If enabled, adds and removes the difference between the spec and `/whitelist list`.
 - **Operators**: adds and removes the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)
+
+## Player metrics
+
+`GetPlayerList` in `internal/minecraft/players.go` returns the players online, so that other features such as idle detection can reuse it. `internal/minecraft/metrics.go` registers `mcing_players_online` and `mcing_players_max` to the controller-runtime registry, served on `/metrics` of the controller. [Why the controller?](../adr/0005-export-metrics-from-controller.md)
+
+The goroutine removes the series of its resource when it cannot get the player count, so that no stale value is exported, and when it quits. It removes them itself, after its last operation, so that an operation running during `Stop` cannot set them again. `pkg/rcon` parses the output of `/list` in the formats of 1.13 and later, and of earlier versions.
 
 ## Agent startup
 

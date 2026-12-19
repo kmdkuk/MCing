@@ -37,4 +37,4 @@ spec:
 
 - The Minecraft server listens on port 25566 instead of 25565. MCing sets `SERVER_PORT=25566` on the `minecraft` container and overwrites any `SERVER_PORT` you specify.
 - `command` and `args` of the `minecraft` container are replaced to run lazymc. Your own `command` and `args`, or `/start` if `command` is not set, are used by lazymc to start the server.
-- The liveness and readiness probes check that port 25565 accepts TCP connections, because `mc-health` fails while the server is paused.
+- The startup, readiness and liveness probes check that port 25565 accepts TCP connections, because `mc-health` fails while the server is paused. Probes that you set yourself are kept. See [Health checks](monitoring.md#health-checks).

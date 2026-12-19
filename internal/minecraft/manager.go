@@ -2,6 +2,7 @@ package minecraft
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
+	"sigs.k8s.io/controller-runtime/pkg/metrics"
 
 	"github.com/kmdkuk/mcing/pkg/agent"
 )
@@ -21,14 +23,25 @@ type MinecraftManager interface { //nolint:revive // MinecraftManager is exporte
 }
 
 // NewManager creates a new MinecraftManager.
-func NewManager(af agent.Factory, interval time.Duration, m manager.Manager, log logr.Logger) MinecraftManager {
+// It registers the player metrics to the controller-runtime metrics registry.
+func NewManager(
+	af agent.Factory,
+	interval time.Duration,
+	m manager.Manager,
+	log logr.Logger,
+) (MinecraftManager, error) {
+	pm, err := newPlayerMetrics(metrics.Registry)
+	if err != nil {
+		return nil, fmt.Errorf("failed to register metrics: %w", err)
+	}
 	return &minecraftManager{ //nolint:exhaustruct_v5 // internal struct initialized efficiently
 		af:        af,
 		k8sclient: m.GetClient(),
 		interval:  interval,
 		log:       log,
+		metrics:   pm,
 		processes: make(map[string]*managerProcess),
-	}
+	}, nil
 }
 
 type minecraftManager struct {
@@ -36,6 +49,7 @@ type minecraftManager struct {
 	k8sclient client.Client
 	interval  time.Duration
 	log       logr.Logger
+	metrics   *playerMetrics
 
 	mu        sync.Mutex
 	processes map[string]*managerProcess
@@ -66,7 +80,7 @@ func (m *minecraftManager) update(name types.NamespacedName) error {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	log := m.log.WithName(key)
-	p = newManagerProcess(m.af, m.k8sclient, name, log, cancel)
+	p = newManagerProcess(m.af, m.k8sclient, name, log, m.metrics, cancel)
 	m.wg.Go(func() {
 		p.Start(ctx, m.interval)
 	})

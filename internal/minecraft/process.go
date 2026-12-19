@@ -2,6 +2,7 @@ package minecraft
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ type managerProcess struct {
 	k8sclient client.Client
 	name      types.NamespacedName
 	log       logr.Logger
+	metrics   *playerMetrics
 	cancel    func()
 }
 
@@ -29,6 +31,7 @@ func newManagerProcess(
 	c client.Client,
 	name types.NamespacedName,
 	log logr.Logger,
+	metrics *playerMetrics,
 	cancel func(),
 ) *managerProcess {
 	return &managerProcess{
@@ -36,6 +39,7 @@ func newManagerProcess(
 		k8sclient: c,
 		name:      name,
 		log:       log,
+		metrics:   metrics,
 		cancel:    cancel,
 	}
 }
@@ -47,6 +51,9 @@ func (p *managerProcess) Start(ctx context.Context, interval time.Duration) {
 		select {
 		case <-tick.C:
 		case <-ctx.Done():
+			// Remove the series here, after the last operation finished, so that it cannot
+			// be set again by an operation running concurrently with Stop.
+			p.metrics.delete(p.name)
 			p.log.Info("quit")
 			return
 		}
@@ -68,16 +75,30 @@ func (p *managerProcess) Start(ctx context.Context, interval time.Duration) {
 func (p *managerProcess) do(ctx context.Context) error {
 	mc := &mcingv1alpha1.Minecraft{}
 	if err := p.k8sclient.Get(ctx, p.name, mc); err != nil {
+		p.metrics.delete(p.name)
 		return fmt.Errorf("failed to get Minecraft: %w", err)
 	}
 	p.log.Info("get Minecraft", ".spec.whitelist", mc.Spec.Whitelist, ".spec.ops", mc.Spec.Ops)
 
 	agent, err := p.newAgent(ctx, mc)
 	if err != nil {
+		p.metrics.delete(p.name)
 		return err
 	}
 
-	return p.sync(ctx, mc, agent)
+	return errors.Join(p.updatePlayerMetrics(ctx, agent), p.sync(ctx, mc, agent))
+}
+
+// updatePlayerMetrics exports the player count. If the agent cannot tell it, for example
+// because the server is still starting or sleeping with autoPause, the series is removed.
+func (p *managerProcess) updatePlayerMetrics(ctx context.Context, agent agent.Conn) error {
+	list, err := GetPlayerList(ctx, agent)
+	if err != nil {
+		p.metrics.delete(p.name)
+		return fmt.Errorf("failed to get player list: %w", err)
+	}
+	p.metrics.set(p.name, list)
+	return nil
 }
 
 func (p *managerProcess) sync(ctx context.Context, mc *mcingv1alpha1.Minecraft, agent agent.Conn) error {

@@ -26,6 +26,7 @@ const (
 	Agent_SaveAllFlush_FullMethodName  = "/mcing.Agent/SaveAllFlush"
 	Agent_SaveOn_FullMethodName        = "/mcing.Agent/SaveOn"
 	Agent_Stop_FullMethodName          = "/mcing.Agent/Stop"
+	Agent_GetPlayerList_FullMethodName = "/mcing.Agent/GetPlayerList"
 )
 
 // AgentClient is the client API for Agent service.
@@ -42,6 +43,7 @@ type AgentClient interface {
 	SaveAllFlush(ctx context.Context, in *SaveAllFlushRequest, opts ...grpc.CallOption) (*SaveAllFlushResponse, error)
 	SaveOn(ctx context.Context, in *SaveOnRequest, opts ...grpc.CallOption) (*SaveOnResponse, error)
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopResponse, error)
+	GetPlayerList(ctx context.Context, in *GetPlayerListRequest, opts ...grpc.CallOption) (*GetPlayerListResponse, error)
 }
 
 type agentClient struct {
@@ -122,6 +124,16 @@ func (c *agentClient) Stop(ctx context.Context, in *StopRequest, opts ...grpc.Ca
 	return out, nil
 }
 
+func (c *agentClient) GetPlayerList(ctx context.Context, in *GetPlayerListRequest, opts ...grpc.CallOption) (*GetPlayerListResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetPlayerListResponse)
+	err := c.cc.Invoke(ctx, Agent_GetPlayerList_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServer is the server API for Agent service.
 // All implementations must embed UnimplementedAgentServer
 // for forward compatibility.
@@ -136,6 +148,7 @@ type AgentServer interface {
 	SaveAllFlush(context.Context, *SaveAllFlushRequest) (*SaveAllFlushResponse, error)
 	SaveOn(context.Context, *SaveOnRequest) (*SaveOnResponse, error)
 	Stop(context.Context, *StopRequest) (*StopResponse, error)
+	GetPlayerList(context.Context, *GetPlayerListRequest) (*GetPlayerListResponse, error)
 	mustEmbedUnimplementedAgentServer()
 }
 
@@ -166,6 +179,9 @@ func (UnimplementedAgentServer) SaveOn(context.Context, *SaveOnRequest) (*SaveOn
 }
 func (UnimplementedAgentServer) Stop(context.Context, *StopRequest) (*StopResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Stop not implemented")
+}
+func (UnimplementedAgentServer) GetPlayerList(context.Context, *GetPlayerListRequest) (*GetPlayerListResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetPlayerList not implemented")
 }
 func (UnimplementedAgentServer) mustEmbedUnimplementedAgentServer() {}
 func (UnimplementedAgentServer) testEmbeddedByValue()               {}
@@ -314,6 +330,24 @@ func _Agent_Stop_Handler(srv interface{}, ctx context.Context, dec func(interfac
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_GetPlayerList_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetPlayerListRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).GetPlayerList(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_GetPlayerList_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).GetPlayerList(ctx, req.(*GetPlayerListRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Agent_ServiceDesc is the grpc.ServiceDesc for Agent service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -348,6 +382,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Stop",
 			Handler:    _Agent_Stop_Handler,
+		},
+		{
+			MethodName: "GetPlayerList",
+			Handler:    _Agent_GetPlayerList_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
