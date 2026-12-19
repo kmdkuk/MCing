@@ -120,7 +120,15 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	if err := r.minecraftManager.Update(client.ObjectKeyFromObject(mc)); err != nil {
+	if err := r.reconcileSuspendedCondition(ctx, mc); err != nil {
+		log.Error(err, "failed to update the Suspended condition")
+		return ctrl.Result{}, err
+	}
+
+	// A suspended server has no Pod, so the periodic sync has no agent to talk to.
+	if _, suspended := suspendReason(mc); suspended {
+		r.minecraftManager.Stop(client.ObjectKeyFromObject(mc))
+	} else if err := r.minecraftManager.Update(client.ObjectKeyFromObject(mc)); err != nil {
 		log.Error(err, "failed to update MinecraftManager")
 		return ctrl.Result{}, err
 	}

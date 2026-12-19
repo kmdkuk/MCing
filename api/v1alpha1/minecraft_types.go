@@ -73,6 +73,13 @@ type MinecraftSpec struct {
 	// Only used when mc-router is enabled on the controller.
 	// +optional
 	ExternalHostname *string `json:"externalHostname,omitempty"`
+
+	// Suspend stops the server by scaling its StatefulSet to zero replicas while keeping its data.
+	// Set it back to false to start the server again.
+	// This field records the intent of a user; the controller never changes it.
+	// +optional
+	// +kubebuilder:default=false
+	Suspend bool `json:"suspend,omitempty"`
 }
 
 // Backup defines the backup configuration for the Minecraft server.
@@ -204,9 +211,29 @@ type ObjectMeta struct {
 
 // MinecraftStatus defines the observed state of Minecraft.
 type MinecraftStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
+	// Conditions represent the latest available observations of the Minecraft server.
+	// +optional
+	// +listType=map
+	// +listMapKey=type
+	// +patchStrategy=merge
+	// +patchMergeKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty" patchStrategy:"merge" patchMergeKey:"type"`
 }
+
+// Condition types of a Minecraft resource.
+const (
+	// ConditionSuspended is True while the server is stopped on purpose and its StatefulSet has zero replicas.
+	// The reason tells who suspended it.
+	ConditionSuspended = "Suspended"
+)
+
+// Reasons of the Suspended condition.
+const (
+	// SuspendedReasonManual means that spec.suspend is true.
+	SuspendedReasonManual = "Manual"
+	// SuspendedReasonNotSuspended means that nothing suspends the server.
+	SuspendedReasonNotSuspended = "NotSuspended"
+)
 
 //+kubebuilder:object:root=true
 //+kubebuilder:subresource:status

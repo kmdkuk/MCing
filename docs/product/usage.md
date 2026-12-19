@@ -98,6 +98,7 @@ update_when: the resources created for a server, their names, or the way to reac
 | [Server configuration](server-config.md) | Set `server.properties`, ban lists, `ops.json` and `whitelist.json` from ConfigMaps |
 | [RCON](rcon.md) | Use your own RCON password |
 | [Auto-pause](auto-pause.md) | Stop the server while nobody is playing |
+| [Suspend and resume](suspend.md) | Stop a server and start it again later, keeping its data |
 | [Operators and whitelist](players.md) | Manage operators and allowed players in the `Minecraft` resource |
 | [Backup and download](backup.md) | Download server data with the kubectl plugin |
 | [Bring existing data](existing-data.md) | Run a server on an existing `PersistentVolumeClaim` with your world data |

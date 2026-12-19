@@ -9,6 +9,7 @@
 * [Backup](#backup)
 * [MinecraftList](#minecraftlist)
 * [MinecraftSpec](#minecraftspec)
+* [MinecraftStatus](#minecraftstatus)
 * [ObjectMeta](#objectmeta)
 * [Ops](#ops)
 * [PersistentVolumeClaim](#persistentvolumeclaim)
@@ -78,6 +79,17 @@ MinecraftSpec defines the desired state of Minecraft.
 | autoPause | AutoPause configuration | [AutoPause](#autopause) | false |
 | backup | Backup configuration | [Backup](#backup) | false |
 | externalHostname | ExternalHostname is the custom hostname for mc-router routing. If not set, FQDN will be generated as `<name>.<namespace>.<default-domain>`. Only used when mc-router is enabled on the controller. | *string | false |
+| suspend | Suspend stops the server by scaling its StatefulSet to zero replicas while keeping its data. Set it back to false to start the server again. This field records the intent of a user; the controller never changes it. | bool | false |
+
+[Back to Custom Resources](#custom-resources)
+
+#### MinecraftStatus
+
+MinecraftStatus defines the observed state of Minecraft.
+
+| Field | Description | Scheme | Required |
+| ----- | ----------- | ------ | -------- |
+| conditions | Conditions represent the latest available observations of the Minecraft server. | []metav1.Condition | false |
 
 [Back to Custom Resources](#custom-resources)
 

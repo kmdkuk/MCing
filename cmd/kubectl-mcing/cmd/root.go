@@ -82,6 +82,8 @@ This plugin provides commands to interact with Minecraft servers managed by MCin
 	rootCmd.PersistentFlags().AddGoFlagSet(flag.CommandLine)
 
 	rootCmd.AddCommand(NewDownloadCmd(o))
+	rootCmd.AddCommand(NewSuspendCmd(o))
+	rootCmd.AddCommand(NewResumeCmd(o))
 	rootCmd.AddCommand(NewVersionCmd())
 
 	return rootCmd

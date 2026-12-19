@@ -42,7 +42,7 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 		labels := labelSet(mc, constants.AppComponentServer)
 		sts.Labels = config.MergeMap(sts.Labels, labels)
 
-		sts.Spec.Replicas = ptr.To[int32](1)
+		sts.Spec.Replicas = new(desiredReplicas(mc))
 		sts.Spec.Selector = &metav1.LabelSelector{
 			MatchLabels: labels,
 		}
