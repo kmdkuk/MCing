@@ -67,7 +67,7 @@ func TestRun(t *testing.T) {
 			suspend:     false,
 			failPatch:   true,
 			wantSuspend: false,
-			wantOut:     "minecraft default/test-mc is already resumed\n",
+			wantOut:     "minecraft default/test-mc is not suspended\n",
 		},
 		{
 			name:    "minecraft not found",

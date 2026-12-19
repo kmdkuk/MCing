@@ -38,7 +38,7 @@ func suspendedCondition(mc *mcingv1alpha1.Minecraft) metav1.Condition {
 		ObservedGeneration: mc.Generation,
 		LastTransitionTime: metav1.Time{},
 		Reason:             reason,
-		Message:            "The server is running",
+		Message:            "The server is not suspended",
 	}
 	if suspended {
 		cond.Status = metav1.ConditionTrue

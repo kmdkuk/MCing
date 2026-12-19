@@ -27,7 +27,11 @@ func Run(ctx context.Context, c client.Client, out io.Writer, namespace, name st
 	}
 
 	if mc.Spec.Suspend == suspend {
-		_, err := fmt.Fprintf(out, "minecraft %s/%s is already %s\n", namespace, name, verb)
+		state := "not suspended"
+		if suspend {
+			state = "already suspended"
+		}
+		_, err := fmt.Fprintf(out, "minecraft %s/%s is %s\n", namespace, name, state)
 		return err
 	}
 
