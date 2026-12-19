@@ -52,21 +52,17 @@ func copyExecutable(from, to string) error {
 	return os.WriteFile(to, b, 0o700) //nolint:gosec // 0o700 is required to write executable files.
 }
 
-func copyFiles(cfg Config) error {
-	serverPropsPath := filepath.Join(constants.ConfigPath, constants.ServerPropsName)
-	if err := os.Remove(constants.ServerPropsPath); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if err := copyFile(serverPropsPath, constants.ServerPropsPath); err != nil {
-		return err
-	}
+// copyEntry is a file that copyFiles copies on start.
+type copyEntry struct {
+	from  string
+	to    string
+	needs bool
+	isBin bool
+}
 
-	fileList := []struct {
-		from  string
-		to    string
-		needs bool
-		isBin bool
-	}{
+// copyFileList returns the files that copyFiles copies, except server.properties.
+func copyFileList(cfg Config) []copyEntry {
+	return []copyEntry{
 		{
 			needs: true,
 			isBin: false,
@@ -77,19 +73,13 @@ func copyFiles(cfg Config) error {
 			needs: true,
 			isBin: false,
 			from:  filepath.Join(constants.ConfigPath, constants.BanPlayerName),
-			to:    constants.BanIPPath,
+			to:    constants.BanPlayerPath,
 		},
 		{
 			needs: true,
 			isBin: false,
 			from:  filepath.Join(constants.ConfigPath, constants.OpsName),
 			to:    constants.OpsPath,
-		},
-		{
-			needs: true,
-			isBin: false,
-			from:  filepath.Join(constants.ConfigPath, constants.WhiteListName),
-			to:    constants.WhiteListPath,
 		},
 		{
 			needs: true,
@@ -110,8 +100,18 @@ func copyFiles(cfg Config) error {
 			to:    filepath.Join(constants.LazymcPath, constants.LazymcLicenseName),
 		},
 	}
+}
 
-	for _, v := range fileList {
+func copyFiles(cfg Config) error {
+	serverPropsPath := filepath.Join(constants.ConfigPath, constants.ServerPropsName)
+	if err := os.Remove(constants.ServerPropsPath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err := copyFile(serverPropsPath, constants.ServerPropsPath); err != nil {
+		return err
+	}
+
+	for _, v := range copyFileList(cfg) {
 		if !v.needs {
 			continue
 		}

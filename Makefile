@@ -98,7 +98,7 @@ lint-fix: ## Run golangci-lint linter and perform fixes
 .PHONY: test
 test: manifests generate vet $(LINT_TARGET) ## Run tests.
 	go test -count=1 ./hack/verify/...
-	KUBEBUILDER_ASSETS="$(shell setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" go test ./api/... ./internal/... ./pkg/... -coverprofile cover.out
+	KUBEBUILDER_ASSETS="$(shell setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" go test ./api/... ./cmd/... ./internal/... ./pkg/... -coverprofile cover.out
 
 .PHONY: start
 start: ## launc mcing-dev cluster
