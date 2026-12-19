@@ -140,4 +140,31 @@ var _ = Describe("Minecraft controller", func() {
 			return minecraftMgr.has(key)
 		}).Should(BeFalse())
 	})
+
+	It("should stop syncing a Minecraft while it is being deleted", func() {
+		By("deploying Minecraft resource with a finalizer that holds the deletion")
+		mc := makeMinecraft("test-stop-finalizing", namespace)
+		mc.Finalizers = []string{"test.mcing.kmdkuk.com/hold"}
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		key := types.NamespacedName{Name: mc.Name, Namespace: namespace}
+
+		By("waiting for the manager to track the resource")
+		Eventually(func() bool {
+			return minecraftMgr.has(key)
+		}).Should(BeTrue())
+
+		By("deleting Minecraft resource")
+		Expect(k8sClient.Delete(ctx, mc)).To(Succeed())
+
+		By("waiting for the manager to stop tracking the resource while it still exists")
+		Eventually(func() bool {
+			return minecraftMgr.has(key)
+		}).Should(BeFalse())
+		Expect(k8sClient.Get(ctx, key, mc)).To(Succeed())
+		Expect(mc.DeletionTimestamp).NotTo(BeNil())
+
+		By("removing the finalizer")
+		mc.Finalizers = nil
+		Expect(k8sClient.Update(ctx, mc)).To(Succeed())
+	})
 })
