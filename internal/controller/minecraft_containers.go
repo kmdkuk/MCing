@@ -104,12 +104,18 @@ func makeMinecraftContainer(
 			Name:      constants.ConfigVolumeName,
 			ReadOnly:  true,
 		},
+		corev1.VolumeMount{
+			MountPath: constants.ToolsPath,
+			Name:      constants.ToolsVolumeName,
+			ReadOnly:  true,
+		},
 	)
 	c.Lifecycle = &corev1.Lifecycle{
 		PreStop: &corev1.LifecycleHandler{
 			Exec: &corev1.ExecAction{
-				// '|| true' is to prevent the container from being killed if rcon-cli fails
-				Command: []string{"/bin/sh", "-c", "rcon-cli stop || true"},
+				// Ask the mcing-agent sidecar to save the world and stop the server,
+				// and wait until it has stopped. If this fails, Kubernetes still sends SIGTERM.
+				Command: []string{filepath.Join(constants.ToolsPath, constants.AgentBinName), "client", "stop"},
 			},
 		},
 	}
@@ -251,11 +257,26 @@ func (r *MinecraftReconciler) makeInitContainer(mc *mcingv1alpha1.Minecraft) []c
 	}
 
 	var initContainers []corev1.Container
-	initContainers = append(initContainers, c)
+	initContainers = append(initContainers, c, r.makeInstallToolsContainer())
 
 	for _, given := range mc.Spec.PodTemplate.Spec.InitContainers {
 		ic := given.DeepCopy()
 		initContainers = append(initContainers, *ic)
 	}
 	return initContainers
+}
+
+// makeInstallToolsContainer returns the init container that copies mcing-agent to the shared tools volume.
+func (r *MinecraftReconciler) makeInstallToolsContainer() corev1.Container {
+	return corev1.Container{
+		Name:  constants.InstallToolsContainerName,
+		Image: r.agentImageName,
+		Args:  []string{"install-tools", "--dest", constants.ToolsPath},
+		VolumeMounts: []corev1.VolumeMount{
+			{
+				MountPath: constants.ToolsPath,
+				Name:      constants.ToolsVolumeName,
+			},
+		},
+	}
 }

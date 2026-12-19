@@ -54,7 +54,7 @@ The condition is written with a merge patch of the status subresource, only when
 
 ## Pod template
 
-The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` runs before the init containers of the user.
+The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` and then `mcing-install-tools` run before the init containers of the user. The `lifecycle` of `minecraft` is replaced by a `preStop` hook for [graceful shutdown](../product/shutdown.md). `terminationGracePeriodSeconds` defaults to 30 when the template does not set it.
 
 ## Status
 

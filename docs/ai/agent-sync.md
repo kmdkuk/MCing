@@ -17,6 +17,7 @@ The controller never connects to RCON itself. It calls the mcing-agent sidecar o
 | ------ | --- | ------- |
 | `MinecraftManager` (controller) | `SyncWhitelist`, `SyncOps` | Apply `spec.whitelist` and `spec.ops` |
 | `kubectl mcing download` | `SaveOff`, `SaveAllFlush`, `SaveOn` | Consistent backup |
+| `mcing-agent client stop` (`preStop` hook of `minecraft`) | `Stop` | [Graceful shutdown](../product/shutdown.md) |
 
 Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow.md) executes `/reload` directly.
 
@@ -30,6 +31,15 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 ## Agent startup
 
 The agent reads the RCON port from `/data/server.properties` and retries the connection with increasing waits, because the server takes time to open RCON. It serves gRPC only after the connection succeeds.
+
+## Shutdown
+
+`server.Stopper` (`pkg/server/stop.go`) runs `save-all flush` and then `stop`, and waits until the server closes the RCON connection. It runs at most once; later callers wait for the same result. Two triggers share it, because Kubernetes runs the `preStop` hook of `minecraft` and sends `SIGTERM` to the agent at the same time:
+
+- the `Stop` RPC, called by `mcing-agent client stop` in the `preStop` hook
+- `SIGTERM` to the agent. The agent stops serving gRPC only after the sequence ends, so the RPC is not cut off
+
+The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. The agent never reconnects RCON, so after `Stop` it cannot control a restarted server until the agent itself restarts.
 
 ## Adding an RPC
 

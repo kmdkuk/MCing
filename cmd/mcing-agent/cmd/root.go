@@ -28,8 +28,10 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/signal"
 	"path"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
@@ -121,6 +123,8 @@ to quickly create a Cobra application.`,
 	fs.StringVar(&f.address, "address", grpcDefaultAddr, "Listening address and port for gRPC API.")
 
 	rootCmd.AddCommand(newVersionCmd())
+	rootCmd.AddCommand(newClientCmd())
+	rootCmd.AddCommand(newInstallToolsCmd())
 	return rootCmd
 }
 
@@ -185,11 +189,16 @@ func runAgent(f flags) error {
 		err = conn.Close()
 	}()
 
-	proto.RegisterAgentServer(grpcServer, server.NewAgentService(zapLogger, conn))
+	stopper := server.NewStopper(zapLogger, conn)
+	proto.RegisterAgentServer(grpcServer, server.NewAgentService(zapLogger, conn, stopper))
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	var wg sync.WaitGroup
+
+	wg.Go(func() {
+		stopServerOnSignal(ctx, cancel, stopper, zapLogger)
+	})
 	wg.Go(func() {
 		err := grpcServer.Serve(lis)
 		if err != nil {
@@ -198,24 +207,43 @@ func runAgent(f flags) error {
 		}
 	})
 
-	wg.Add(1)
-	go func(ctx context.Context) {
-		defer wg.Done()
+	wg.Go(func() {
 		<-ctx.Done()
 		grpcServer.GracefulStop()
-	}(ctx)
+	})
 
-	wg.Add(1)
-	go func(ctx context.Context) {
-		defer wg.Done()
+	wg.Go(func() {
 		err := watcher.Watch(ctx, conn, watcherInterval, watcher.NewDefaultConfig())
 		if err != nil {
 			zapLogger.Error("failed to watch", zap.Error(err))
 		}
-	}(ctx)
+	})
 
 	wg.Wait()
 	return nil
+}
+
+// stopServerOnSignal stops the Minecraft server on SIGTERM or an interrupt, and then calls cancel.
+// Kubernetes sends SIGTERM to this sidecar while the preStop hook of the minecraft container
+// is still calling the Stop RPC, so the agent keeps serving until the server has stopped.
+func stopServerOnSignal(
+	ctx context.Context,
+	cancel context.CancelFunc,
+	stopper *server.Stopper,
+	logger *zap.Logger,
+) {
+	sigCtx, stopNotify := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stopNotify()
+	select {
+	case <-ctx.Done():
+		return
+	case <-sigCtx.Done():
+	}
+	logger.Info("received a termination signal, stopping the Minecraft server before exiting")
+	if err := stopper.Stop(ctx); err != nil {
+		logger.Error("failed to stop the Minecraft server", zap.Error(err))
+	}
+	cancel()
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.

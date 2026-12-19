@@ -1,7 +1,9 @@
 package rcon
 
 import (
+	"errors"
 	"fmt"
+	"net"
 	"strings"
 
 	"github.com/james4k/rcon"
@@ -143,4 +145,25 @@ func SaveAllFlush(remoteConsole Console) error {
 func SaveOn(remoteConsole Console) error {
 	_, err := exec(remoteConsole, "save-on")
 	return err
+}
+
+// Stop stops the server and waits until the server closes the rcon connection.
+// The server closes it at the end of its shutdown, after it has saved the world.
+// A read error other than a timeout is treated as the closed connection.
+func Stop(remoteConsole Console) error {
+	if _, err := remoteConsole.Write("stop"); err != nil {
+		return fmt.Errorf("failed to send stop: %w", err)
+	}
+	for {
+		_, _, err := remoteConsole.Read()
+		if err == nil {
+			// The response to "stop" or a late one. Keep reading until the connection is closed.
+			continue
+		}
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			continue
+		}
+		return nil
+	}
 }

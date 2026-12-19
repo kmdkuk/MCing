@@ -489,6 +489,84 @@ func (*SaveOnResponse) Descriptor() ([]byte, []int) {
 	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{11}
 }
 
+// *
+// StopRequest is the request message to execute `/save-all flush` and then `/stop` via rcon.
+// The agent runs this sequence at most once, and the response is returned after the server
+// has closed the rcon connection, that is, after it has stopped.
+type StopRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StopRequest) Reset() {
+	*x = StopRequest{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StopRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StopRequest) ProtoMessage() {}
+
+func (x *StopRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StopRequest.ProtoReflect.Descriptor instead.
+func (*StopRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{12}
+}
+
+// *
+// StopResponse is the response message of Stop
+type StopResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StopResponse) Reset() {
+	*x = StopResponse{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StopResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StopResponse) ProtoMessage() {}
+
+func (x *StopResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StopResponse.ProtoReflect.Descriptor instead.
+func (*StopResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{13}
+}
+
 var File_pkg_proto_agentrpc_proto protoreflect.FileDescriptor
 
 const file_pkg_proto_agentrpc_proto_rawDesc = "" +
@@ -508,14 +586,17 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\x13SaveAllFlushRequest\"\x16\n" +
 	"\x14SaveAllFlushResponse\"\x0f\n" +
 	"\rSaveOnRequest\"\x10\n" +
-	"\x0eSaveOnResponse2\xfe\x02\n" +
+	"\x0eSaveOnResponse\"\r\n" +
+	"\vStopRequest\"\x0e\n" +
+	"\fStopResponse2\xaf\x03\n" +
 	"\x05Agent\x125\n" +
 	"\x06Reload\x12\x14.mcing.ReloadRequest\x1a\x15.mcing.ReloadResponse\x12J\n" +
 	"\rSyncWhitelist\x12\x1b.mcing.SyncWhitelistRequest\x1a\x1c.mcing.SyncWhitelistResponse\x128\n" +
 	"\aSyncOps\x12\x15.mcing.SyncOpsRequest\x1a\x16.mcing.SyncOpsResponse\x128\n" +
 	"\aSaveOff\x12\x15.mcing.SaveOffRequest\x1a\x16.mcing.SaveOffResponse\x12G\n" +
 	"\fSaveAllFlush\x12\x1a.mcing.SaveAllFlushRequest\x1a\x1b.mcing.SaveAllFlushResponse\x125\n" +
-	"\x06SaveOn\x12\x14.mcing.SaveOnRequest\x1a\x15.mcing.SaveOnResponseB#Z!github.com/kmdkuk/mcing/pkg/protob\x06proto3"
+	"\x06SaveOn\x12\x14.mcing.SaveOnRequest\x1a\x15.mcing.SaveOnResponse\x12/\n" +
+	"\x04Stop\x12\x12.mcing.StopRequest\x1a\x13.mcing.StopResponseB#Z!github.com/kmdkuk/mcing/pkg/protob\x06proto3"
 
 var (
 	file_pkg_proto_agentrpc_proto_rawDescOnce sync.Once
@@ -529,7 +610,7 @@ func file_pkg_proto_agentrpc_proto_rawDescGZIP() []byte {
 	return file_pkg_proto_agentrpc_proto_rawDescData
 }
 
-var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_pkg_proto_agentrpc_proto_goTypes = []any{
 	(*ReloadRequest)(nil),         // 0: mcing.ReloadRequest
 	(*ReloadResponse)(nil),        // 1: mcing.ReloadResponse
@@ -543,6 +624,8 @@ var file_pkg_proto_agentrpc_proto_goTypes = []any{
 	(*SaveAllFlushResponse)(nil),  // 9: mcing.SaveAllFlushResponse
 	(*SaveOnRequest)(nil),         // 10: mcing.SaveOnRequest
 	(*SaveOnResponse)(nil),        // 11: mcing.SaveOnResponse
+	(*StopRequest)(nil),           // 12: mcing.StopRequest
+	(*StopResponse)(nil),          // 13: mcing.StopResponse
 }
 var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
 	0,  // 0: mcing.Agent.Reload:input_type -> mcing.ReloadRequest
@@ -551,14 +634,16 @@ var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
 	6,  // 3: mcing.Agent.SaveOff:input_type -> mcing.SaveOffRequest
 	8,  // 4: mcing.Agent.SaveAllFlush:input_type -> mcing.SaveAllFlushRequest
 	10, // 5: mcing.Agent.SaveOn:input_type -> mcing.SaveOnRequest
-	1,  // 6: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
-	3,  // 7: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
-	5,  // 8: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
-	7,  // 9: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
-	9,  // 10: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
-	11, // 11: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
-	6,  // [6:12] is the sub-list for method output_type
-	0,  // [0:6] is the sub-list for method input_type
+	12, // 6: mcing.Agent.Stop:input_type -> mcing.StopRequest
+	1,  // 7: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
+	3,  // 8: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
+	5,  // 9: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
+	7,  // 10: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
+	9,  // 11: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
+	11, // 12: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
+	13, // 13: mcing.Agent.Stop:output_type -> mcing.StopResponse
+	7,  // [7:14] is the sub-list for method output_type
+	0,  // [0:7] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
@@ -575,7 +660,7 @@ func file_pkg_proto_agentrpc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_proto_agentrpc_proto_rawDesc), len(file_pkg_proto_agentrpc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

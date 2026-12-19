@@ -107,6 +107,13 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 			})
 		}
 
+		podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{
+			Name: constants.ToolsVolumeName,
+			VolumeSource: corev1.VolumeSource{
+				EmptyDir: &corev1.EmptyDirVolumeSource{},
+			},
+		})
+
 		if *mc.Spec.AutoPause.Enabled {
 			podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{
 				Name: constants.LazymcVolumeName,
