@@ -12,6 +12,7 @@
   - [Auto-pause](auto-pause.md)
   - [Operators and whitelist](players.md)
   - [Backup and download](backup.md)
+  - [Bring existing data](existing-data.md)
   - [mc-router](mc-router.md)
 - [Architecture](architecture.md)
 

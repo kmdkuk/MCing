@@ -119,6 +119,11 @@ func (in *MinecraftSpec) DeepCopyInto(out *MinecraftSpec) {
 			(*in)[i].DeepCopyInto(&(*out)[i])
 		}
 	}
+	if in.ExistingDataClaimName != nil {
+		in, out := &in.ExistingDataClaimName, &out.ExistingDataClaimName
+		*out = new(string)
+		**out = **in
+	}
 	if in.ServiceTemplate != nil {
 		in, out := &in.ServiceTemplate, &out.ServiceTemplate
 		*out = new(ServiceTemplate)

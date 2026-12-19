@@ -63,6 +63,14 @@ spec:
                       type: string
                     type: array
                 type: object
+              existingDataClaimName:
+                description: |-
+                  ExistingDataClaimName is the name of an existing `PersistentVolumeClaim` in the same namespace.
+                  It is mounted at /data instead of a claim created from `volumeClaimTemplates`.
+                  Use it to bring existing world data into MCing. MCing does not own or delete this claim.
+                  It cannot be set, changed or removed after creation.
+                nullable: true
+                type: string
               externalHostname:
                 description: |-
                   ExternalHostname is the custom hostname for mc-router routing.
@@ -9287,7 +9295,8 @@ spec:
               volumeClaimTemplates:
                 description: |-
                   PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft.
-                  A claim named "minecraft-data" must be included in the list.
+                  A claim named "minecraft-data" must be included in the list unless `existingDataClaimName` is set.
+                  It must be empty when `existingDataClaimName` is set.
                 items:
                   description: |-
                     PersistentVolumeClaim is a user's request for and claim to a persistent volume.
@@ -9510,7 +9519,6 @@ spec:
                   - spec
                   type: object
                 maxItems: 1
-                minItems: 1
                 type: array
               whitelist:
                 description: whitelist
@@ -9528,7 +9536,6 @@ spec:
                 type: object
             required:
             - podTemplate
-            - volumeClaimTemplates
             type: object
           status:
             description: MinecraftStatus defines the observed state of Minecraft.

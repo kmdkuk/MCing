@@ -17,7 +17,8 @@ A `Minecraft` resource first passes the webhook (`api/v1alpha1/minecraft_webhook
 
 Validation requires:
 
-- a volume claim template named `minecraft-data`
+- a volume claim template named `minecraft-data`, or `existingDataClaimName` instead. With `existingDataClaimName`, `volumeClaimTemplates` must be empty, the claim name must be a valid object name, and the pod template must not define a volume named `minecraft-data`
+- on update, that `existingDataClaimName` is not set, changed or removed. See [ADR 0007](../adr/0007-existing-data-claim.md)
 - a container named `minecraft` with the `EULA` environment variable
 - that the container does not use the reserved ports 25565 and 25575, or their names
 
@@ -34,6 +35,10 @@ Validation requires:
 | 5 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet |
 
 Steps 1 to 4 use `ctrl.CreateOrUpdate` and set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 4 log a diff of the changed spec.
+
+## Data volume
+
+With `volumeClaimTemplates`, the StatefulSet creates the claim `minecraft-data-mcing-<name>-0`, owned by the `Minecraft` resource. With `existingDataClaimName`, the StatefulSet has no claim template, and the Pod gets a volume `minecraft-data` that refers to that claim. MCing never owns or deletes it.
 
 ## Pod template
 

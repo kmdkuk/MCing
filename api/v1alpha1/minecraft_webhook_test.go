@@ -70,6 +70,58 @@ var _ = Describe("Minecraft Webhook", func() {
 			Expect(err.Error()).To(ContainSubstring("required volume claim template minecraft-data is missing"))
 		})
 
+		It("should validate a resource with existingDataClaimName and no volume claim template", func() {
+			// Given: an existing claim instead of a template
+			minecraft.Spec.VolumeClaimTemplates = nil
+			minecraft.Spec.ExistingDataClaimName = new("world-data")
+
+			// When: validating it
+			warnings, err := minecraft.ValidateCreate(ctx, minecraft)
+
+			// Then: it is accepted
+			Expect(err).NotTo(HaveOccurred())
+			Expect(warnings).To(BeEmpty())
+		})
+
+		It("should fail if existingDataClaimName is set together with a volume claim template", func() {
+			// Given: both an existing claim and a template
+			minecraft.Spec.ExistingDataClaimName = new("world-data")
+
+			// When: validating it
+			_, err := minecraft.ValidateCreate(ctx, minecraft)
+
+			// Then: it is rejected
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("must be empty when existingDataClaimName is set"))
+		})
+
+		It("should fail if existingDataClaimName is not a valid name", func() {
+			// Given: an invalid claim name
+			minecraft.Spec.VolumeClaimTemplates = nil
+			minecraft.Spec.ExistingDataClaimName = new("Invalid_Name")
+
+			// When: validating it
+			_, err := minecraft.ValidateCreate(ctx, minecraft)
+
+			// Then: it is rejected
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("spec.existingDataClaimName"))
+		})
+
+		It("should fail if existingDataClaimName is set and the pod template has a minecraft-data volume", func() {
+			// Given: a pod volume that would clash with the data volume
+			minecraft.Spec.VolumeClaimTemplates = nil
+			minecraft.Spec.ExistingDataClaimName = new("world-data")
+			minecraft.Spec.PodTemplate.Spec.Volumes = []corev1.Volume{{Name: constants.DataVolumeName}}
+
+			// When: validating it
+			_, err := minecraft.ValidateCreate(ctx, minecraft)
+
+			// Then: it is rejected
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("reserved volume name"))
+		})
+
 		It("should fail if minecraft container is missing", func() {
 			minecraft.Spec.PodTemplate.Spec.Containers[0].Name = "invalid-name"
 			_, err := minecraft.ValidateCreate(ctx, minecraft)
@@ -141,6 +193,48 @@ var _ = Describe("Minecraft Webhook", func() {
 			warnings, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(warnings).To(BeEmpty())
+		})
+
+		It("should fail if existingDataClaimName is added", func() {
+			// Given: a resource created with a volume claim template
+			minecraft.Spec.VolumeClaimTemplates = nil
+			minecraft.Spec.ExistingDataClaimName = new("world-data")
+
+			// When: switching to an existing claim
+			_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
+
+			// Then: it is rejected
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("cannot be set, changed or removed after creation"))
+		})
+
+		It("should fail if existingDataClaimName is changed", func() {
+			// Given: a resource created with an existing claim
+			oldMinecraft.Spec.VolumeClaimTemplates = nil
+			oldMinecraft.Spec.ExistingDataClaimName = new("world-data")
+			minecraft = oldMinecraft.DeepCopy()
+			minecraft.Spec.ExistingDataClaimName = new("other-data")
+
+			// When: changing the claim
+			_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
+
+			// Then: it is rejected
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("cannot be set, changed or removed after creation"))
+		})
+
+		It("should allow an update that keeps existingDataClaimName", func() {
+			// Given: a resource created with an existing claim
+			oldMinecraft.Spec.VolumeClaimTemplates = nil
+			oldMinecraft.Spec.ExistingDataClaimName = new("world-data")
+			minecraft = oldMinecraft.DeepCopy()
+			minecraft.Spec.PodTemplate.Spec.Containers[0].Image = "itzg/minecraft-server:latest"
+
+			// When: updating another field
+			_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
+
+			// Then: it is accepted
+			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("should fail if update creates an invalid state (missing EULA)", func() {
