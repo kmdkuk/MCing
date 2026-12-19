@@ -209,9 +209,31 @@ type ObjectMeta struct {
 	Annotations map[string]string `json:"annotations,omitempty"`
 }
 
+// Condition types of Minecraft.
+const (
+	// ConditionRestartRequired tells whether the server runs with an older configuration than the current one.
+	// Configuration files are copied to the server only when its Pod starts, so a change takes effect after a restart.
+	ConditionRestartRequired = "RestartRequired"
+)
+
+// Reasons of the RestartRequired condition.
+const (
+	// ReasonConfigChanged means that the configuration has changed since the Pod started.
+	ReasonConfigChanged = "ConfigChanged"
+	// ReasonConfigUpToDate means that the Pod started with the current configuration.
+	ReasonConfigUpToDate = "ConfigUpToDate"
+	// ReasonPodNotStarted means that the Pod does not exist or has not finished mcing-init yet.
+	// The Pod will start with the current configuration.
+	ReasonPodNotStarted = "PodNotStarted"
+	// ReasonConfigHashUnknown means that mcing-init did not record the hash of the configuration it copied,
+	// for example because the Pod started with an older version of mcing-init.
+	ReasonConfigHashUnknown = "ConfigHashUnknown"
+)
+
 // MinecraftStatus defines the observed state of Minecraft.
 type MinecraftStatus struct {
 	// Conditions represent the latest available observations of the Minecraft server.
+	// The RestartRequired condition is True when the configuration has changed since the server started.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -239,6 +261,8 @@ const (
 
 //+kubebuilder:object:root=true
 //+kubebuilder:subresource:status
+//+kubebuilder:printcolumn:name="Restart Required",type="string",JSONPath=".status.conditions[?(@.type==\"RestartRequired\")].status"
+//+kubebuilder:printcolumn:name="Age",type="date",JSONPath=".metadata.creationTimestamp"
 
 // Minecraft is the Schema for the minecrafts API.
 type Minecraft struct {

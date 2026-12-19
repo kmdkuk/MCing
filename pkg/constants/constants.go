@@ -54,6 +54,9 @@ const (
 	ImagePrefix        = "ghcr.io/kmdkuk/"
 	InitContainerImage = "mcing-init"
 	InitCommand        = "mcing-init"
+	// InitTerminationMessagePath is where mcing-init writes the hash of the configuration it copied.
+	// Kubernetes reports the content in the status of the init container.
+	InitTerminationMessagePath = "/dev/termination-log"
 
 	DefaultServerImage = "itzg/minecraft-server:java8"
 )

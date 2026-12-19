@@ -17,7 +17,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | Path | Runs as | Role |
 | ---- | ------- | ---- |
 | `cmd/mcing-controller` | Deployment in `mcing-system` | Operator: reconcilers, webhook, periodic sync. Flags in `cmd/root.go`, wiring in `cmd/run.go` |
-| `cmd/mcing-init` | Init container of each server Pod | Copies config files to `/data`, installs lazymc |
+| `cmd/mcing-init` | Init container of each server Pod | Copies config files to `/data`, installs lazymc, records the hash of the config in its termination message |
 | `cmd/mcing-agent` | Sidecar of each server Pod | gRPC server that talks RCON, and config file watcher |
 | `cmd/kubectl-mcing` | kubectl plugin | `download`, `suspend` and `resume` commands |
 
@@ -34,7 +34,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | `pkg/server` | gRPC server implementation of mcing-agent |
 | `pkg/watcher` | Detects changes of `server.properties` in the agent |
 | `pkg/rcon` | RCON commands |
-| `pkg/config` | Generates and parses `server.properties`, renders templates |
+| `pkg/config` | Generates and parses `server.properties`, renders templates, hashes the generated config |
 | `pkg/constants` | Names, ports, paths and labels shared by all binaries. Add new ones here |
 | `pkg/kube` | Port-forward and exec for the CLI |
 | `pkg/log` | Simple leveled logger used by mcing-agent |
