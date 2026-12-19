@@ -22,7 +22,7 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 
 ## Periodic sync
 
-`MinecraftManager.Update` starts one goroutine per `Minecraft` resource. At every `--check-interval` it reads the latest resource, connects to the IP of Pod `mcing-<name>-0`, and syncs the whitelist and then the operators. An error is logged and retried at the next interval. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
+`MinecraftManager.Update` starts one goroutine per `Minecraft` resource. At every `--check-interval` it reads the latest resource, connects to the IP of Pod `mcing-<name>-0`, and syncs the whitelist and then the operators. An error is logged and retried at the next interval. `Reconcile` calls `MinecraftManager.Stop` when the resource is not found or is being deleted, which ends the goroutine. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
 
 - **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. If enabled, adds and removes the difference between the spec and `/whitelist list`.
 - **Operators**: adds and removes the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)

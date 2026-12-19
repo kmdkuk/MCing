@@ -22,8 +22,13 @@ import (
 
 // runMinecraftController registers a hook that runs MinecraftReconciler around each spec of the enclosing container.
 // Every caller must use its own namespace, because Ginkgo may run top-level containers in any order.
-func runMinecraftController(namespace string, gatewayConfig GatewayConfig) {
+// It returns the mock MinecraftManager given to the reconciler. The mock is reset before each spec.
+func runMinecraftController(namespace string, gatewayConfig GatewayConfig) *mockManager {
 	GinkgoHelper()
+
+	mockMinecraftMgr := &mockManager{ //nolint:exhaustruct_v5 // internal struct
+		minecrafts: make(map[string]struct{}),
+	}
 
 	BeforeEach(func() {
 		ctx := context.Background()
@@ -44,9 +49,7 @@ func runMinecraftController(namespace string, gatewayConfig GatewayConfig) {
 		})
 		Expect(err).ToNot(HaveOccurred())
 
-		mockMinecraftMgr := &mockManager{ //nolint:exhaustruct_v5 // internal struct
-			minecrafts: make(map[string]struct{}),
-		}
+		mockMinecraftMgr.reset()
 
 		r := NewMinecraftReconciler(
 			mgr.GetClient(),
@@ -71,6 +74,8 @@ func runMinecraftController(namespace string, gatewayConfig GatewayConfig) {
 		}()
 		time.Sleep(time.Second)
 	})
+
+	return mockMinecraftMgr
 }
 
 // ensureNamespace creates the namespace unless an earlier spec has already created it.

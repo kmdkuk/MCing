@@ -46,7 +46,7 @@ go test ./internal/controller/ -ginkgo.focus 'RCON Secret'
 
 ### Specs for MinecraftReconciler
 
-Call `runMinecraftController(namespace, gatewayConfig)` in the `Describe` (`internal/controller/helper_test.go`). Before each spec it creates the namespace, deletes what is left in it, and starts a manager that watches only that namespace.
+Call `runMinecraftController(namespace, gatewayConfig)` in the `Describe` (`internal/controller/helper_test.go`). Before each spec it creates the namespace, deletes what is left in it, and starts a manager that watches only that namespace. It returns the mock `MinecraftManager`, so a spec can check which resources the periodic sync tracks.
 
 - Use a different namespace for each top-level `Describe`. Ginkgo does not keep the order between them
 - envtest runs no controllers of Kubernetes itself: Pods are never created, and deleting an owner does not delete what it owns

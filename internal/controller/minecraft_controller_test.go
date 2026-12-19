@@ -19,7 +19,7 @@ var _ = Describe("Minecraft controller", func() {
 	const namespace = "test-controller"
 
 	ctx := context.Background()
-	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
+	minecraftMgr := runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
 
 	It("should create and delete minecrafts", func() {
 		By("deploying Minecraft resource")
@@ -119,5 +119,25 @@ var _ = Describe("Minecraft controller", func() {
 		}))
 		Expect(s.Spec.VolumeClaimTemplates).To(HaveLen(1))
 		Expect(s.Spec.VolumeClaimTemplates[0].ObjectMeta.Name).To(Equal("minecraft-data"))
+	})
+
+	It("should stop syncing a Minecraft after it is deleted", func() {
+		By("deploying Minecraft resource")
+		mc := makeMinecraft("test-stop", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		key := types.NamespacedName{Name: mc.Name, Namespace: namespace}
+
+		By("waiting for the manager to track the resource")
+		Eventually(func() bool {
+			return minecraftMgr.has(key)
+		}).Should(BeTrue())
+
+		By("deleting Minecraft resource")
+		Expect(k8sClient.Delete(ctx, mc)).To(Succeed())
+
+		By("waiting for the manager to stop tracking the resource")
+		Eventually(func() bool {
+			return minecraftMgr.has(key)
+		}).Should(BeFalse())
 	})
 })
