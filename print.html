@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-c48c5378.js";
+            window.path_to_searchindex_js = "searchindex-3e14031d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c2599247.js"></script>
@@ -230,15 +230,17 @@ $ kubectl apply -f cert-manager.yaml
 <li>
 <p>Apply MCing manifests</p>
 <pre><code class="language-console">$ curl -fsLO https://github.com/kmdkuk/MCing/releases/latest/download/install.yaml
-$ kubectl apply -f install.yaml
+$ kubectl apply --server-side -f install.yaml
 </code></pre>
+<p>Use <code>--server-side</code>. The <code>Minecraft</code> CRD is too large for client-side apply,
+which stores the whole object in the <code>kubectl.kubernetes.io/last-applied-configuration</code> annotation.</p>
 </li>
 </ol>
 <h2 id="customizing-controller-settings"><a class="header" href="#customizing-controller-settings">Customizing Controller Settings</a></h2>
 <p>To customize the MCing controller, download and edit <code>install.yaml</code> before applying:</p>
 <pre><code class="language-console">$ curl -fsLO https://github.com/kmdkuk/MCing/releases/latest/download/install.yaml
 # Edit install.yaml to add/modify controller flags
-$ kubectl apply -f install.yaml
+$ kubectl apply --server-side -f install.yaml
 </code></pre>
 <h3 id="controller-flags"><a class="header" href="#controller-flags">Controller Flags</a></h3>
 <p>The MCing controller supports the following flags:</p>
