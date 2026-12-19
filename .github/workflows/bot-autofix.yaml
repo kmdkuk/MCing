@@ -21,7 +21,7 @@ name: Bot PR Auto-regenerate
 # this job at all.
 #
 # Pushes using the repo's GitHub App token (same app as
-# create-release-pr.yaml), not GITHUB_TOKEN: a push authenticated as
+# tagpr.yaml), not GITHUB_TOKEN: a push authenticated as
 # GITHUB_TOKEN does not start a new pull_request-triggered run (GitHub's
 # loop-prevention), which would leave the PR's required checks stuck on
 # the old, failing SHA with nothing to validate the fixup commit. A

@@ -1,0 +1,14 @@
+# Configuration of tagpr (https://github.com/Songmu/tagpr), in git config format.
+# Used by .github/workflows/tagpr.yaml. See docs/human/release.md.
+[tagpr]
+	releaseBranch = main
+	# Tags are v<version>, e.g. v0.8.0.
+	vPrefix = true
+	# tagpr rewrites newTag, the controller image tag, in this file.
+	versionFile = kustomization.yaml
+	# Release notes are on the GitHub release page; CHANGELOG.md is no longer updated.
+	changelog = false
+	# GoReleaser in release.yaml creates the GitHub release from the tag.
+	release = false
+	# A merged PR labeled enhancement makes a minor release; otherwise patch.
+	minorLabels = enhancement
