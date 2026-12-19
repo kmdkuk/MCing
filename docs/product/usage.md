@@ -102,6 +102,7 @@ update_when: the resources created for a server, their names, or the way to reac
 | [Operators and whitelist](players.md) | Manage operators and allowed players in the `Minecraft` resource |
 | [Backup and download](backup.md) | Download server data with the kubectl plugin |
 | [Bring existing data](existing-data.md) | Run a server on an existing `PersistentVolumeClaim` with your world data |
+| [Health checks and metrics](monitoring.md) | Change the probes of the server and scrape the number of players |
 | [mc-router](mc-router.md) | Share one external IP between servers by hostname |
 | [Graceful shutdown](shutdown.md) | Save the world and stop the server before the Pod is deleted |
 

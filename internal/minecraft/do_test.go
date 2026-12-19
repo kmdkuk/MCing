@@ -1,0 +1,156 @@
+package minecraft
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/go-logr/logr"
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"google.golang.org/grpc"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	"github.com/kmdkuk/mcing/pkg/agent"
+	"github.com/kmdkuk/mcing/pkg/proto"
+)
+
+type mockAgentFactory struct {
+	conn agent.Conn
+	err  error
+}
+
+func (f *mockAgentFactory) New(_ context.Context, _ string) (agent.Conn, error) {
+	return f.conn, f.err
+}
+
+func newTestScheme(t *testing.T) *runtime.Scheme {
+	t.Helper()
+	s := runtime.NewScheme()
+	if err := clientgoscheme.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := mcingv1alpha1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func newTestMinecraft(name types.NamespacedName) *mcingv1alpha1.Minecraft {
+	return &mcingv1alpha1.Minecraft{
+		ObjectMeta: metav1.ObjectMeta{Name: name.Name, Namespace: name.Namespace},
+	}
+}
+
+func newTestPod(mc *mcingv1alpha1.Minecraft, ip string) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: mc.PodName(), Namespace: mc.Namespace},
+		Status:     corev1.PodStatus{PodIP: ip},
+	}
+}
+
+func Test_managerProcess_do_removesMetricsOnFailure(t *testing.T) {
+	name := types.NamespacedName{Namespace: "ns", Name: "mc"}
+	mc := newTestMinecraft(name)
+	tests := []struct {
+		name    string
+		objects []client.Object
+		factory agent.Factory
+	}{
+		{
+			name:    "Minecraft is not found",
+			objects: nil,
+			factory: &mockAgentFactory{}, //nolint:exhaustruct_v5 // not called
+		},
+		{
+			name:    "Pod has no IP",
+			objects: []client.Object{mc.DeepCopy(), newTestPod(mc, "")},
+			factory: &mockAgentFactory{}, //nolint:exhaustruct_v5 // not called
+		},
+		{
+			name:    "agent cannot be created",
+			objects: []client.Object{mc.DeepCopy(), newTestPod(mc, "10.0.0.1")},
+			factory: &mockAgentFactory{conn: nil, err: errors.New("dial error")},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: a series of the resource
+			m, reg := newTestPlayerMetrics(t)
+			m.set(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+			c := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(tt.objects...).Build()
+			p := newManagerProcess(tt.factory, c, name, logr.Discard(), m, func() {})
+
+			// When: the operation fails before calling the agent
+			err := p.do(context.Background())
+
+			// Then: the series is removed
+			if err == nil {
+				t.Fatal("do() error = nil, want error")
+			}
+			if n, err := testutil.GatherAndCount(reg); err != nil || n != 0 {
+				t.Errorf("GatherAndCount() = %d, %v, want 0", n, err)
+			}
+		})
+	}
+}
+
+func Test_managerProcess_do_syncsWhenPlayerListFails(t *testing.T) {
+	// Given: an agent that fails only GetPlayerList, and a series of the resource
+	name := types.NamespacedName{Namespace: "ns", Name: "mc"}
+	mc := newTestMinecraft(name)
+	m, reg := newTestPlayerMetrics(t)
+	m.set(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+
+	var whitelistSynced, opsSynced bool
+	conn := &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
+		getPlayerListFunc: func(
+			_ context.Context,
+			_ *proto.GetPlayerListRequest,
+			_ ...grpc.CallOption,
+		) (*proto.GetPlayerListResponse, error) {
+			return nil, errors.New("rcon is down")
+		},
+		syncWhitelistFunc: func(
+			_ context.Context,
+			_ *proto.SyncWhitelistRequest,
+			_ ...grpc.CallOption,
+		) (*proto.SyncWhitelistResponse, error) {
+			whitelistSynced = true
+			return &proto.SyncWhitelistResponse{}, nil
+		},
+		syncOpsFunc: func(
+			_ context.Context,
+			_ *proto.SyncOpsRequest,
+			_ ...grpc.CallOption,
+		) (*proto.SyncOpsResponse, error) {
+			opsSynced = true
+			return &proto.SyncOpsResponse{}, nil
+		},
+	}
+	c := fake.NewClientBuilder().
+		WithScheme(newTestScheme(t)).
+		WithObjects(mc, newTestPod(mc, "10.0.0.1")).
+		Build()
+	p := newManagerProcess(&mockAgentFactory{conn: conn, err: nil}, c, name, logr.Discard(), m, func() {})
+
+	// When: the operation runs
+	err := p.do(context.Background())
+
+	// Then: the error is returned, the whitelist and operators are still synced, and the series is removed
+	if err == nil {
+		t.Fatal("do() error = nil, want error")
+	}
+	if !whitelistSynced || !opsSynced {
+		t.Errorf("synced whitelist = %v, ops = %v, want both true", whitelistSynced, opsSynced)
+	}
+	if n, err := testutil.GatherAndCount(reg); err != nil || n != 0 {
+		t.Errorf("GatherAndCount() = %d, %v, want 0", n, err)
+	}
+}

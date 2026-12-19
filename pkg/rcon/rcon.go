@@ -185,10 +185,11 @@ type PlayerList struct {
 
 var (
 	// listPattern matches the output of `list`, for example
-	// "There are 1 of a max of 20 players online: alice" (1.13 and later) or
+	// "There are 1 of a max of 20 players online: alice" (1.16 and later),
+	// "There are 1 of a max 20 players online: alice" (1.13 to 1.15) or
 	// "There are 1/20 players online:alice" (earlier versions).
 	listPattern = regexp.MustCompile(
-		`(?s)There are (\d+)\s*(?:/|of a max of)\s*(\d+) players online:?(.*)`,
+		`(?s)There are (\d+)\s*(?:/|of a max(?: of)?)\s*(\d+) players online:?(.*)`,
 	)
 	// formatCodePattern matches the formatting codes that some servers add to the output.
 	formatCodePattern = regexp.MustCompile(`§.`)
@@ -216,7 +217,8 @@ func parseList(out string) (PlayerList, error) {
 	if err != nil {
 		return PlayerList{}, fmt.Errorf("failed to parse the maximum number of players: %w", err)
 	}
-	players := make([]string, 0, online)
+	// Do not allocate by the number in the output, which the server controls.
+	players := []string{}
 	for name := range strings.FieldsFuncSeq(m[3], func(r rune) bool {
 		return r == ',' || r == '\n' || r == '\r'
 	}) {

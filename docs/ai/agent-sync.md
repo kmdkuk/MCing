@@ -33,7 +33,7 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 
 `GetPlayerList` in `internal/minecraft/players.go` returns the players online, so that other features such as idle detection can reuse it. `internal/minecraft/metrics.go` registers `mcing_players_online` and `mcing_players_max` to the controller-runtime registry, served on `/metrics` of the controller. [Why the controller?](../adr/0005-export-metrics-from-controller.md)
 
-The goroutine removes the series of its resource when it cannot get the player count, so that no stale value is exported, and when it quits. It removes them itself, after its last operation, so that an operation running during `Stop` cannot set them again. `pkg/rcon` parses the output of `/list` in the formats of 1.13 and later, and of earlier versions.
+The goroutine removes the series of its resource when it cannot get the player count, so that no stale value is exported, and when it quits. It removes them itself, after its last operation, so that an operation running during `Stop` cannot set them again. `pkg/rcon` parses the output of `/list` in the formats of 1.16 and later, of 1.13 to 1.15, and of earlier versions.
 
 ## Agent startup
 
