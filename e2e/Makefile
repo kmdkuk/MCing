@@ -4,6 +4,7 @@
 
 # KUBERNETES_VERSION refers to the version of kindest/node image.
 # It does not strictly need to match the kubectl version in aqua.yaml.
+# renovate: kindest/node
 KUBERNETES_VERSION := 1.37.0
 
 PROJECT_DIR :=$(dir $(shell pwd))

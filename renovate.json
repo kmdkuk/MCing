@@ -73,7 +73,10 @@
       "datasourceTemplate": "docker",
       "depNameTemplate": "kindest/node",
       "managerFilePatterns": ["/^\\.github\\/workflows\\/.+\\.ya?ml$/"],
-      "matchStrings": ["- (?<currentValue>.+?) # renovate: kindest\\/node"]
+      "matchStrings": [
+        "- \"(?<currentValue>[^\"\\s]+)\" # renovate: kindest\\/node"
+      ],
+      "extractVersionTemplate": "^v(?<version>.+)$"
     },
     {
       "customType": "regex",
@@ -81,8 +84,9 @@
       "depNameTemplate": "kindest/node",
       "managerFilePatterns": ["/^e2e\\/Makefile$/"],
       "matchStrings": [
-        "KUBERNETES_VERSION := (?<currentValue>.*?)# renovate: kindest\\/node"
-      ]
+        "# renovate: kindest\\/node\\nKUBERNETES_VERSION := (?<currentValue>\\S+)"
+      ],
+      "extractVersionTemplate": "^v(?<version>.+)$"
     },
     {
       "customType": "regex",
