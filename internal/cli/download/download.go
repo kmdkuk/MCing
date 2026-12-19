@@ -1,7 +1,6 @@
 package download
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
-	"k8s.io/utils/exec"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
@@ -39,6 +37,10 @@ type Options struct {
 	Namespace     string
 	MinecraftName string
 	Output        string
+	// Container is the container that runs tar. It must mount /data.
+	Container string
+	// Excludes are patterns given on the command line, added to DefaultExcludes and spec.backup.excludes.
+	Excludes []string
 }
 
 // NewOptions creates a new Options struct.
@@ -47,6 +49,8 @@ func NewOptions() *Options {
 		Namespace:     "",
 		MinecraftName: "",
 		Output:        "",
+		Container:     constants.MinecraftContainerName,
+		Excludes:      nil,
 	}
 }
 
@@ -56,6 +60,9 @@ func (o *Options) Complete(args []string) error {
 
 	if o.Output == "" {
 		o.Output = fmt.Sprintf("%s-data.tar.gz", o.MinecraftName)
+	}
+	if o.Container == "" {
+		o.Container = constants.MinecraftContainerName
 	}
 	return nil
 }
@@ -84,7 +91,9 @@ func NewDownloader(
 }
 
 // Run executes the download workflow.
-func (d *Downloader) Run(ctx context.Context) error {
+// Once save-off has been sent, save-on is always sent before Run returns,
+// even when the download fails or ctx is cancelled.
+func (d *Downloader) Run(ctx context.Context) (retErr error) {
 	var mc mcingv1alpha1.Minecraft
 	err := d.k8sClient.Get(
 		ctx,
@@ -95,7 +104,9 @@ func (d *Downloader) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to get Minecraft resource: %w", err)
 	}
 
-	podName := mc.PodName()
+	if err = d.checkSuspended(ctx, &mc); err != nil {
+		return err
+	}
 
 	shouldSkipSetup, err := d.checkSleepingAndWarn(ctx, &mc)
 	if err != nil {
@@ -106,123 +117,12 @@ func (d *Downloader) Run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		defer cleanup()
+		defer func() {
+			retErr = errors.Join(retErr, cleanup())
+		}()
 	}
 
-	excludes := []string{"session.lock"}
-	if mc.Spec.Backup.Excludes != nil {
-		excludes = append(excludes, mc.Spec.Backup.Excludes...)
-	}
-
-	return d.performDownload(ctx, podName, excludes)
-}
-
-func (d *Downloader) setupBackup(ctx context.Context, mc *mcingv1alpha1.Minecraft) (func(), error) {
-	podName := mc.PodName()
-
-	// Port forward to agent
-	localPort, stopCh, err := d.kubeExecutor.PortForward(
-		d.Options.Namespace,
-		podName,
-		int(constants.AgentPort),
-		nil,       // No stdout needed for portforward setup logs
-		os.Stderr, // Log errors to stderr
-	)
-	if err != nil {
-		return nil, err
-	}
-
-	agentClient, closeConn, err := d.agentFactory(localPort)
-	if err != nil {
-		close(stopCh)
-		return nil, err
-	}
-
-	if err := d.prepareBackup(ctx, agentClient); err != nil {
-		_ = closeConn()
-		close(stopCh)
-		return nil, err
-	}
-
-	return func() {
-		// New context for cleanup as main context might be cancelled
-		cleanupCtx := context.Background()
-		if err := d.cleanupBackup(cleanupCtx, agentClient); err != nil {
-			klog.Errorf("Failed to execute save-on: %v", err)
-		}
-		_ = closeConn()
-		close(stopCh)
-	}, nil
-}
-
-func (d *Downloader) checkSleepingAndWarn(
-	ctx context.Context,
-	mc *mcingv1alpha1.Minecraft,
-) (bool, error) {
-	isSleeping, err := d.isServerSleeping(ctx, mc)
-	if err != nil {
-		return false, err
-	}
-	if isSleeping {
-		klog.Warningf(
-			"Server appears to be sleeping (AutoPause enabled). Skipping backup preparation (save-off/save-all).",
-		)
-		return true, nil
-	}
-	return false, nil
-}
-
-// isServerSleeping checks if the Minecraft server is sleeping loop.
-// TODO: This check should be performed by the controller and reflected in the resource status.
-// For example, Status.Phase should indicate "Sleeping" or similar.
-// Then, this CLI command can just check the status instead of executing pgrep.
-func (d *Downloader) isServerSleeping(ctx context.Context, mc *mcingv1alpha1.Minecraft) (bool, error) {
-	if mc.Spec.AutoPause.Enabled != nil && !*mc.Spec.AutoPause.Enabled {
-		return false, nil
-	}
-
-	var stdout bytes.Buffer
-	// Check if java process exists. "pgrep java" exit code 1 means no process found.
-	err := d.kubeExecutor.Exec(
-		ctx,
-		d.Options.Namespace,
-		mc.PodName(),
-		constants.MinecraftContainerName,
-		[]string{"pgrep", "java"},
-		nil,
-		&stdout,
-		nil,
-	)
-	if err != nil {
-		// If command terminated with exit code 1, it implies process not found -> Sleeping
-		var exitErr exec.ExitError
-		if errors.As(err, &exitErr) && exitErr.ExitStatus() == 1 {
-			return true, nil
-		}
-		return false, err
-	}
-
-	// If err is nil, process found -> Not sleeping
-	return false, nil
-}
-
-func (d *Downloader) prepareBackup(ctx context.Context, client agent.AgentClient) error {
-	klog.Info("Disabling auto-save...")
-	if _, err := client.SaveOff(ctx, &agent.SaveOffRequest{}); err != nil {
-		return fmt.Errorf("failed to execute save-off: %w", err)
-	}
-
-	klog.Info("Saving game to disk...")
-	if _, err := client.SaveAllFlush(ctx, &agent.SaveAllFlushRequest{}); err != nil {
-		return fmt.Errorf("failed to execute save-all: %w", err)
-	}
-	return nil
-}
-
-func (d *Downloader) cleanupBackup(ctx context.Context, client agent.AgentClient) error {
-	klog.Info("Enabling auto-save...")
-	_, err := client.SaveOn(ctx, &agent.SaveOnRequest{})
-	return err
+	return d.performDownload(ctx, mc.PodName(), BuildExcludes(mc.Spec.Backup.Excludes, d.Options.Excludes))
 }
 
 func (d *Downloader) performDownload(ctx context.Context, podName string, excludes []string) error {
@@ -237,18 +137,24 @@ func (d *Downloader) performDownload(ctx context.Context, podName string, exclud
 	if err != nil {
 		return err
 	}
-	defer outFile.Close()
 
-	if err := d.kubeExecutor.Exec(
+	err = d.kubeExecutor.Exec(
 		ctx,
 		d.Options.Namespace,
 		podName,
-		constants.MinecraftContainerName,
+		d.Options.Container,
 		tarCmd,
 		nil,
 		outFile,
 		os.Stderr,
-	); err != nil {
+	)
+	closeErr := outFile.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		// Do not leave a truncated archive that looks like a valid download.
+		_ = os.Remove(d.Options.Output)
 		return fmt.Errorf("failed to download data: %w", err)
 	}
 

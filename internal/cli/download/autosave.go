@@ -1,0 +1,86 @@
+package download
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"time"
+
+	"k8s.io/klog/v2"
+
+	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	"github.com/kmdkuk/mcing/pkg/constants"
+	agent "github.com/kmdkuk/mcing/pkg/proto"
+)
+
+// saveOnTimeout bounds the time spent re-enabling auto-save after the main context is cancelled.
+const saveOnTimeout = 30 * time.Second
+
+// setupBackup disables auto-save and flushes the world to disk through the agent.
+// It returns a cleanup function that re-enables auto-save and closes the connection.
+// If it fails after save-off was sent, it re-enables auto-save before returning.
+func (d *Downloader) setupBackup(ctx context.Context, mc *mcingv1alpha1.Minecraft) (func() error, error) {
+	podName := mc.PodName()
+
+	// Port forward to agent
+	localPort, stopCh, err := d.kubeExecutor.PortForward(
+		d.Options.Namespace,
+		podName,
+		int(constants.AgentPort),
+		nil,       // No stdout needed for portforward setup logs
+		os.Stderr, // Log errors to stderr
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	agentClient, closeConn, err := d.agentFactory(localPort)
+	if err != nil {
+		close(stopCh)
+		return nil, err
+	}
+
+	cleanup := func() error {
+		err := d.enableAutoSave(agentClient, podName)
+		_ = closeConn()
+		close(stopCh)
+		return err
+	}
+
+	// From here on, the server may have received save-off even if the call returns an error,
+	// for example when ctx is cancelled. So every failure re-enables auto-save.
+	if err := d.prepareBackup(ctx, agentClient); err != nil {
+		return nil, errors.Join(err, cleanup())
+	}
+
+	return cleanup, nil
+}
+
+func (d *Downloader) prepareBackup(ctx context.Context, client agent.AgentClient) error {
+	klog.Info("Disabling auto-save...")
+	if _, err := client.SaveOff(ctx, &agent.SaveOffRequest{}); err != nil {
+		return fmt.Errorf("failed to execute save-off: %w", err)
+	}
+
+	klog.Info("Saving game to disk...")
+	if _, err := client.SaveAllFlush(ctx, &agent.SaveAllFlushRequest{}); err != nil {
+		return fmt.Errorf("failed to execute save-all: %w", err)
+	}
+	return nil
+}
+
+// enableAutoSave sends save-on with its own context, because the main context may already be cancelled.
+func (d *Downloader) enableAutoSave(client agent.AgentClient, podName string) error {
+	klog.Info("Enabling auto-save...")
+	ctx, cancel := context.WithTimeout(context.Background(), saveOnTimeout)
+	defer cancel()
+	if _, err := client.SaveOn(ctx, &agent.SaveOnRequest{}); err != nil {
+		return fmt.Errorf(
+			"failed to execute save-on; auto-save of the server stays disabled, "+
+				"run `kubectl exec -n %s %s -c %s -- rcon-cli save-on` to enable it: %w",
+			d.Options.Namespace, podName, constants.MinecraftContainerName, err,
+		)
+	}
+	return nil
+}

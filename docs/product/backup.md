@@ -20,29 +20,44 @@ Or download from [GitHub Releases](https://github.com/kmdkuk/mcing/releases).
 ## Downloading server data
 
 ```console
-kubectl mcing download <minecraft-name> [-o output.tar.gz] [-n namespace]
+kubectl mcing download <minecraft-name> [flags]
 ```
 
-The default output file is `<minecraft-name>-data.tar.gz`. This command:
+| Flag | Default | Description |
+| ---- | ------- | ----------- |
+| `-o`, `--output` | `<minecraft-name>-data.tar.gz` | Output file |
+| `-n`, `--namespace` | The namespace of the current context | Namespace of the `Minecraft` resource |
+| `-c`, `--container` | `minecraft` | Container that runs `tar`. It must mount `/data` |
+| `-e`, `--exclude` | None | Pattern to exclude. Can be repeated, for example `-e logs -e "*.jar"` |
+
+This command:
 
 1. Executes `save-off` to disable auto-save
 2. Executes `save-all flush` to ensure all data is written
-3. Compresses and downloads the `/data` directory
+3. Compresses and downloads the `/data` directory with `tar` in the Pod
 4. Executes `save-on` to re-enable auto-save
 
-If the server is paused by [auto-pause](auto-pause.md), only step 3 is executed. A [suspended](suspend.md) server has no Pod, so resume it before downloading.
+The command sends the commands to mcing-agent through a port-forward to its gRPC port (9080), so the user needs permission to create `pods/portforward` and `pods/exec`, and to get `minecrafts` and `statefulsets`.
+
+Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. If the download fails, the partial output file is removed.
+
+If the server is paused by [auto-pause](auto-pause.md), only step 3 is executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
 
 The plugin also has the `suspend` and `resume` commands. See [Suspend and resume](suspend.md).
 
 ## Excluding files
 
-`session.lock` is always excluded. Add file patterns to the `backup.excludes` field to exclude more:
+`session.lock` is always excluded. The command passes each pattern to `tar --exclude` in the container. With GNU tar, a pattern without `/` matches a file or directory of that name at any depth.
+
+To exclude files at every download, add patterns to the `backup.excludes` field:
 
 ```yaml
 spec:
   backup:
     excludes:
       - "*.jar"
-      - "logs/*"
-      - "cache/*"
+      - "logs"
+      - "cache"
 ```
+
+To exclude more files at one download, add `--exclude`. The command uses `session.lock`, the patterns in `backup.excludes` and the patterns of `--exclude` together.

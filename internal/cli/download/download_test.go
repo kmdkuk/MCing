@@ -2,281 +2,114 @@ package download
 
 import (
 	"context"
-	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/util/exec"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 	agent "github.com/kmdkuk/mcing/pkg/proto"
 )
 
-//nolint:funlen // test function
+type downloadCase struct {
+	name       string
+	minecraft  *mcingv1alpha1.Minecraft
+	setupMocks func(*MockKubeExecutor, *MockAgentClient)
+	// replicas of the StatefulSet. nil means 1.
+	replicas *int32
+	options  func(*Options)
+	// cancelAfterFlush cancels the context once SaveAllFlush has succeeded, as a signal would.
+	cancelAfterFlush bool
+	expectedErr      bool
+	// errIs is checked with errors.Is when set.
+	errIs error
+	// fileExists tells whether the output file must exist after Run.
+	fileExists bool
+}
+
 func TestDownloader_Run(t *testing.T) {
-	scheme := runtime.NewScheme()
-	_ = mcingv1alpha1.AddToScheme(scheme)
-	_ = corev1.AddToScheme(scheme)
-
-	tests := []struct {
-		name        string
-		minecraft   *mcingv1alpha1.Minecraft
-		setupMocks  func(*MockKubeExecutor, *MockAgentClient)
-		expectedErr bool
-	}{
-		{
-			name: "Success",
-			minecraft: &mcingv1alpha1.Minecraft{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-mc",
-					Namespace: "default",
-				},
-				Spec: mcingv1alpha1.MinecraftSpec{
-					Backup: mcingv1alpha1.Backup{
-						Excludes: []string{"logs"},
-					},
-				},
-			},
-			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				// Check sleeping status
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"pgrep", "java"},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-
-				stopCh := make(chan struct{})
-				// PortForward
-				mk.On("PortForward", "default", "mcing-test-mc-0", 9080, mock.Anything, mock.Anything).
-					Return(12345, stopCh, nil)
-
-				// Exec (tar)
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"tar", "czf", "-", "-C", "/data", "--exclude", "session.lock", "--exclude", "logs", "."},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-			},
-			expectedErr: false,
-		},
-		{
-			name: "PortForward Failure",
-			minecraft: &mcingv1alpha1.Minecraft{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-mc",
-					Namespace: "default",
-				},
-				Spec: mcingv1alpha1.MinecraftSpec{
-					Backup: mcingv1alpha1.Backup{
-						Excludes: []string{"logs"},
-					},
-				},
-			},
-			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				// Check sleeping status
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"pgrep", "java"},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-
-				mk.On("PortForward", "default", "mcing-test-mc-0", 9080, mock.Anything, mock.Anything).
-					Return(0, (chan struct{})(nil), errors.New("portforward failed"))
-			},
-			expectedErr: true,
-		},
-		{
-			name: "Sleeping Server (AutoPause Enabled)",
-			minecraft: &mcingv1alpha1.Minecraft{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-mc",
-					Namespace: "default",
-				},
-				Spec: mcingv1alpha1.MinecraftSpec{
-					AutoPause: mcingv1alpha1.AutoPause{
-						Enabled: new(bool),
-					},
-					Backup: mcingv1alpha1.Backup{
-						Excludes: []string{"logs"},
-					},
-				},
-			},
-			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				// 1. checkSleepingAndWarn -> isServerSleeping -> Exec("pgrep java")
-				// Returns error "exit code 1" mimicking process not found
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"pgrep", "java"},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(&exec.CodeExitError{Err: errors.New("command terminated with exit code 1"), Code: 1})
-
-				// 2. PortForward is SKIPPED because server is sleeping.
-
-				// 3. Fallback to Download -> Exec("tar")
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"tar", "czf", "-", "-C", "/data", "--exclude", "session.lock", "--exclude", "logs", "."},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-			},
-			expectedErr: false,
-		},
-		{
-			name: "Not Sleeping Server (Connection Error)",
-			minecraft: &mcingv1alpha1.Minecraft{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-mc",
-					Namespace: "default",
-				},
-				Spec: mcingv1alpha1.MinecraftSpec{
-					AutoPause: mcingv1alpha1.AutoPause{
-						Enabled: new(bool),
-					},
-					Backup: mcingv1alpha1.Backup{
-						Excludes: []string{"logs"},
-					},
-				},
-			},
-			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				// 1. PortForward fails
-				mk.On("PortForward", "default", "mcing-test-mc-0", 9080, mock.Anything, mock.Anything).
-					Return(0, (chan struct{})(nil), errors.New("connection refused"))
-
-				// 2. checkSleepingAndWarn -> isServerSleeping -> Exec("pgrep java")
-				// Returns nil (success), meaning process found
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"pgrep", "java"},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-			},
-			expectedErr: true,
-		},
-		{
-			name: "SaveOff Failure",
-			minecraft: &mcingv1alpha1.Minecraft{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-mc",
-					Namespace: "default",
-				},
-				Spec: mcingv1alpha1.MinecraftSpec{
-					Backup: mcingv1alpha1.Backup{
-						Excludes: []string{"logs"},
-					},
-				},
-			},
-			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				stopCh := make(chan struct{})
-				mk.On("PortForward", "default", "mcing-test-mc-0", 9080, mock.Anything, mock.Anything).
-					Return(12345, stopCh, nil)
-
-				ma.On("SaveOff", mock.Anything, mock.Anything, mock.Anything).
-					Return(nil, errors.New("saveoff failed"))
-
-				// Check sleeping status
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"pgrep", "java"},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-			},
-			expectedErr: true,
-		},
-		{
-			name: "Exec Failure (tar)",
-			minecraft: &mcingv1alpha1.Minecraft{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "test-mc",
-					Namespace: "default",
-				},
-				Spec: mcingv1alpha1.MinecraftSpec{
-					Backup: mcingv1alpha1.Backup{
-						Excludes: []string{"logs"},
-					},
-				},
-			},
-			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				// Check sleeping status
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					[]string{"pgrep", "java"},
-					mock.Anything, mock.Anything, mock.Anything).
-					Return(nil)
-
-				stopCh := make(chan struct{})
-				mk.On("PortForward", "default", "mcing-test-mc-0", 9080, mock.Anything, mock.Anything).
-					Return(12345, stopCh, nil)
-
-				ma.On("SaveOff", mock.Anything, mock.Anything, mock.Anything).
-					Return(&agent.SaveOffResponse{}, nil)
-				ma.On("SaveAllFlush", mock.Anything, mock.Anything, mock.Anything).
-					Return(&agent.SaveAllFlushResponse{}, nil)
-
-				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-					mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-					Return(errors.New("tar failed"))
-
-				// Important: SaveOn must be called even if Exec fails
-				ma.On("SaveOn", mock.Anything, mock.Anything, mock.Anything).
-					Return(&agent.SaveOnResponse{}, nil)
-			},
-			expectedErr: true,
-		},
-	}
-
-	for _, tt := range tests {
+	for _, tt := range downloadCases() {
 		t.Run(tt.name, func(t *testing.T) {
-			if tt.minecraft.Spec.AutoPause.Enabled != nil {
-				// Helper to set enabled to true for pointers
-				val := true
-				tt.minecraft.Spec.AutoPause.Enabled = &val
-			}
-
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithObjects(tt.minecraft).
-				Build()
-
-			mockKube := new(MockKubeExecutor)
-			mockAgent := new(MockAgentClient)
-
-			if tt.setupMocks != nil {
-				tt.setupMocks(mockKube, mockAgent)
-			}
-
-			// Add expectations for default success flows if not overridden
-			if tt.name == "Success" {
-				mockAgent.On("SaveOff", mock.Anything, mock.Anything, mock.Anything).
-					Return(&agent.SaveOffResponse{}, nil).
-					Maybe()
-				mockAgent.On("SaveAllFlush", mock.Anything, mock.Anything, mock.Anything).
-					Return(&agent.SaveAllFlushResponse{}, nil).
-					Maybe()
-				mockAgent.On("SaveOn", mock.Anything, mock.Anything, mock.Anything).
-					Return(&agent.SaveOnResponse{}, nil).
-					Maybe()
-			}
-
-			opts := &Options{
-				Namespace:     "default",
-				MinecraftName: "test-mc",
-				Output:        "test-output.tar.gz",
-			}
-
-			d := NewDownloader(opts, fakeClient, mockKube)
-			d.agentFactory = func(_ int) (agent.AgentClient, func() error, error) {
-				return mockAgent, func() error { return nil }, nil
-			}
-
-			err := d.Run(context.Background())
-			if tt.expectedErr {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
-			}
-
-			// Always cleanup output file
-			_ = os.Remove("test-output.tar.gz")
-			mockKube.AssertExpectations(t)
-			mockAgent.AssertExpectations(t)
+			runDownloadCase(t, tt)
 		})
 	}
+}
+
+func runDownloadCase(t *testing.T, tt downloadCase) {
+	t.Helper()
+
+	mockKube := new(MockKubeExecutor)
+	mockAgent := new(MockAgentClient)
+	tt.setupMocks(mockKube, mockAgent)
+
+	output := filepath.Join(t.TempDir(), "test-output.tar.gz")
+	opts := NewOptions()
+	opts.Namespace = "default"
+	opts.MinecraftName = "test-mc"
+	opts.Output = output
+	if tt.options != nil {
+		tt.options(opts)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if tt.cancelAfterFlush {
+		for _, c := range mockAgent.ExpectedCalls {
+			if c.Method == "SaveAllFlush" {
+				c.Run(func(_ mock.Arguments) { cancel() })
+			}
+		}
+	}
+
+	d := NewDownloader(opts, newFakeClient(t, tt.minecraft, tt.replicas), mockKube)
+	d.agentFactory = func(_ int) (agent.AgentClient, func() error, error) {
+		return mockAgent, func() error { return nil }, nil
+	}
+
+	err := d.Run(ctx)
+	if tt.expectedErr {
+		require.Error(t, err)
+	} else {
+		require.NoError(t, err)
+	}
+	if tt.errIs != nil {
+		require.ErrorIs(t, err, tt.errIs)
+	}
+
+	_, statErr := os.Stat(output)
+	if tt.fileExists {
+		require.NoError(t, statErr, "the archive must be kept")
+	} else {
+		require.ErrorIs(t, statErr, os.ErrNotExist, "a failed download must not leave a partial archive")
+	}
+
+	mockKube.AssertExpectations(t)
+	mockAgent.AssertExpectations(t)
+}
+
+func newFakeClient(t *testing.T, mc *mcingv1alpha1.Minecraft, replicas *int32) client.Client {
+	t.Helper()
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, mcingv1alpha1.AddToScheme(scheme))
+	require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, appsv1.AddToScheme(scheme))
+
+	r := int32(1)
+	if replicas != nil {
+		r = *replicas
+	}
+	sts := &appsv1.StatefulSet{
+		ObjectMeta: metav1.ObjectMeta{Name: mc.PrefixedName(), Namespace: mc.Namespace},
+		Spec:       appsv1.StatefulSetSpec{Replicas: &r},
+	}
+	return fake.NewClientBuilder().WithScheme(scheme).WithObjects(mc, sts).Build()
 }

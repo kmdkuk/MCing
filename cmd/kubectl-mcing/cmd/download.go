@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -17,8 +18,11 @@ func NewDownloadCmd(opts *MCingOptions) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "download <minecraft-name>",
 		Short: "Download minecraft data directory",
-		Long:  `Compress and download the /data directory of a specified Minecraft server to the local machine.`,
-		Args:  cobra.ExactArgs(1),
+		Long: `Compress and download the /data directory of a specified Minecraft server to the local machine.
+
+Before the archive is created, auto-save of the server is disabled with save-off and the world is written with save-all flush.
+Auto-save is enabled again with save-on when the download ends, fails or is interrupted.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			// Namespace is explicitly required here because ConfigFlags logic handles it
 			// lazily or needs the flags parsed. However, NewConfigFlags sets up flags.
@@ -42,20 +46,18 @@ func NewDownloadCmd(opts *MCingOptions) *cobra.Command {
 			}
 
 			d := download.NewDownloader(o, opts.K8sClient, kubeExecutor)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-
-			sigCh := make(chan os.Signal, 1)
-			signal.Notify(sigCh, os.Interrupt)
-			go func() {
-				<-sigCh
-				cancel()
-			}()
+			// Cancel the download on SIGINT or SIGTERM. Run still re-enables auto-save before it returns.
+			// Signals stay caught until Run returns, so another Ctrl+C does not skip save-on.
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
 			return d.Run(ctx)
 		},
 	}
 
 	cmd.Flags().StringVarP(&o.Output, "output", "o", "", "Output filename (default: <minecraft-name>-data.tar.gz)")
+	cmd.Flags().StringVarP(&o.Container, "container", "c", o.Container, "Container that runs tar to archive /data")
+	cmd.Flags().StringArrayVarP(&o.Excludes, "exclude", "e", nil,
+		"Pattern to exclude from the archive, in addition to session.lock and spec.backup.excludes. Can be repeated")
 
 	return cmd
 }
