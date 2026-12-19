@@ -55,6 +55,7 @@ spec:
     ```console
     kubectl run world-copy --image=busybox --restart=Never \
       --overrides='{"spec":{"containers":[{"name":"world-copy","image":"busybox","command":["sleep","3600"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"world-data"}}]}}'
+    kubectl wait --for=condition=Ready pod/world-copy
     kubectl cp ./server/. world-copy:/data
     kubectl delete pod world-copy
     ```

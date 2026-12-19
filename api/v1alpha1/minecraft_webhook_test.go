@@ -223,6 +223,23 @@ var _ = Describe("Minecraft Webhook", func() {
 			Expect(err.Error()).To(ContainSubstring("cannot be set, changed or removed after creation"))
 		})
 
+		It("should fail if existingDataClaimName is removed", func() {
+			// Given: a resource created with an existing claim
+			templates := oldMinecraft.Spec.VolumeClaimTemplates
+			oldMinecraft.Spec.VolumeClaimTemplates = nil
+			oldMinecraft.Spec.ExistingDataClaimName = new("world-data")
+			minecraft = oldMinecraft.DeepCopy()
+			minecraft.Spec.ExistingDataClaimName = nil
+			minecraft.Spec.VolumeClaimTemplates = templates
+
+			// When: switching back to a volume claim template
+			_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
+
+			// Then: it is rejected
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("cannot be set, changed or removed after creation"))
+		})
+
 		It("should allow an update that keeps existingDataClaimName", func() {
 			// Given: a resource created with an existing claim
 			oldMinecraft.Spec.VolumeClaimTemplates = nil
