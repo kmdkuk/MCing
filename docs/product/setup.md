@@ -24,8 +24,11 @@ update_when: the installation steps or controller flags change
 
     ```console
     $ curl -fsLO https://github.com/kmdkuk/MCing/releases/latest/download/install.yaml
-    $ kubectl apply -f install.yaml
+    $ kubectl apply --server-side -f install.yaml
     ```
+
+    Use `--server-side`. The `Minecraft` CRD is too large for client-side apply,
+    which stores the whole object in the `kubectl.kubernetes.io/last-applied-configuration` annotation.
 
 ## Customizing Controller Settings
 
@@ -34,7 +37,7 @@ To customize the MCing controller, download and edit `install.yaml` before apply
 ```console
 $ curl -fsLO https://github.com/kmdkuk/MCing/releases/latest/download/install.yaml
 # Edit install.yaml to add/modify controller flags
-$ kubectl apply -f install.yaml
+$ kubectl apply --server-side -f install.yaml
 ```
 
 ### Controller Flags
