@@ -10,9 +10,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
@@ -186,11 +189,12 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		func(_ context.Context, a client.Object) []reconcile.Request {
 			labels := a.GetLabels()
 			if labels[constants.LabelAppCreatedBy] != constants.ControllerName ||
-				labels[constants.LabelAppName] != constants.AppName {
+				labels[constants.LabelAppName] != constants.AppName ||
+				labels[constants.LabelAppComponent] != constants.AppComponentServer {
 				return nil
 			}
-			name, ok := labels[constants.LabelAppInstance]
-			if !ok {
+			name := labels[constants.LabelAppInstance]
+			if name == "" {
 				return nil
 			}
 			return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: a.GetNamespace(), Name: name}}}
@@ -202,6 +206,26 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ConfigMap{}).
 		Watches(&corev1.ConfigMap{}, configMapHandler).
-		Watches(&corev1.Pod{}, podHandler).
+		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(startedConfigHashChanged())).
 		Complete(r)
+}
+
+// startedConfigHashChanged passes Pod updates only when the configuration hash recorded by mcing-init changes,
+// so probe and other status updates of the Pod do not trigger a reconcile. Creates and deletes always pass.
+func startedConfigHashChanged() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldPod, ok := e.ObjectOld.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			newPod, ok := e.ObjectNew.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			oldHash, oldOK := startedConfigHash(oldPod)
+			newHash, newOK := startedConfigHash(newPod)
+			return oldOK != newOK || oldHash != newHash
+		},
+	}
 }
