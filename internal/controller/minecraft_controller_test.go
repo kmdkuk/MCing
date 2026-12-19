@@ -10,6 +10,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kmdkuk/mcing/pkg/constants"
 	"github.com/kmdkuk/mcing/pkg/version"
@@ -120,7 +121,13 @@ var _ = Describe("Minecraft controller", func() {
 					"Name":      Equal(constants.ConfigVolumeName),
 					"MountPath": Equal(constants.ConfigPath),
 				}),
+				"2": MatchFields(IgnoreExtras, Fields{
+					"Name":      Equal(constants.AgentTLSVolumeName),
+					"MountPath": Equal(constants.AgentTLSPath),
+					"ReadOnly":  BeTrue(),
+				}),
 			}),
+			"Args": Equal([]string{"--tls-cert-dir=" + constants.AgentTLSPath}),
 		}))
 		Expect(s.Spec.Template.Spec.InitContainers).To(MatchAllElementsWithIndex(IndexIdentity, Elements{
 			"0": MatchFields(IgnoreExtras, Fields{
@@ -145,6 +152,14 @@ var _ = Describe("Minecraft controller", func() {
 			}),
 		})))
 		Expect(s.Spec.Template.Spec.TerminationGracePeriodSeconds).To(PointTo(BeNumerically("==", 30)))
+		Expect(s.Spec.Template.Spec.Volumes).To(ContainElement(MatchFields(IgnoreExtras, Fields{
+			"Name": Equal(constants.AgentTLSVolumeName),
+			"VolumeSource": MatchFields(IgnoreExtras, Fields{
+				"Secret": PointTo(MatchFields(IgnoreExtras, Fields{
+					"SecretName": Equal(mc.AgentTLSSecretName()),
+				})),
+			}),
+		})))
 		Expect(s.Spec.VolumeClaimTemplates).To(HaveLen(1))
 		Expect(s.Spec.VolumeClaimTemplates[0].ObjectMeta.Name).To(Equal("minecraft-data"))
 	})
@@ -192,8 +207,10 @@ var _ = Describe("Minecraft controller", func() {
 		Expect(mc.DeletionTimestamp).NotTo(BeNil())
 
 		By("removing the finalizer")
+		// Patch without the resource version, because the controller removes its own finalizer at the same time.
+		base := mc.DeepCopy()
 		mc.Finalizers = nil
-		Expect(k8sClient.Update(ctx, mc)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, mc, client.MergeFrom(base))).To(Succeed())
 	})
 
 	It("should mount an existing PVC as the data volume", func() {

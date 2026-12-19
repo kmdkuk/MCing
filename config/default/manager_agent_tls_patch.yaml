@@ -1,0 +1,25 @@
+# This patch mounts the client certificate that mcing-controller uses to connect to mcing-agent,
+# and tells the controller its namespace, where it creates the certificates of the agents.
+
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: POD_NAMESPACE
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace
+
+# The default of --agent-client-cert-dir
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts/-
+  value:
+    mountPath: /etc/mcing/agent-client-tls
+    name: agent-client-cert
+    readOnly: true
+
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: agent-client-cert
+    secret:
+      secretName: mcing-agent-client-cert

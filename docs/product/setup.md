@@ -10,9 +10,10 @@ update_when: the installation steps or controller flags change
 
 ## Basic Installation
 
-1. (Optional) Prepare cert-manager
+1. Prepare cert-manager
 
-    MCing depends on [cert-manager][] to issue TLS certificate for admission webhooks.
+    MCing depends on [cert-manager][] to issue the TLS certificates for the admission webhooks
+    and for the [connection between the controller and mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent).
     If cert-manager is not installed on your cluster, install it as follows:
 
     ```console
@@ -55,7 +56,37 @@ The MCing controller supports the following flags:
 | `--webhook-cert-path`          | `/tmp/k8s-webhook-server/serving-certs` | Directory of the webhook certificate  |
 | `--webhook-cert-name`          | `tls.crt` | File name of the webhook certificate           |
 | `--webhook-cert-key`           | `tls.key` | File name of the webhook key                   |
+| `--agent-client-cert-dir`      | `/etc/mcing/agent-client-tls` | Directory of `tls.crt`, `tls.key` and `ca.crt` of the client certificate for mcing-agent |
+| `--agent-cert-namespace`       | `$POD_NAMESPACE` | Namespace of the Issuer and the Certificates of mcing-agent |
+| `--agent-issuer-name`          | `mcing-agent-ca-issuer` | cert-manager Issuer that signs the certificates of mcing-agent |
 
 For the `--enable-mc-router` and `--mc-router-*` flags, see [mc-router](mc-router.md#enabling-mc-router).
+
+## Upgrading to the version with mutual TLS
+
+From this version, the controller connects to mcing-agent over mutual TLS. Upgrading works as follows:
+
+1. `install.yaml` creates the CA and the client certificate of the controller in `mcing-system`
+2. For each `Minecraft`, the controller creates a Certificate and waits until cert-manager issues it.
+   Until then, it does not change the existing StatefulSet
+3. The controller updates the StatefulSet, which restarts the Pod with the new mcing-agent and its certificate
+
+Between steps 1 and 3, the [periodic sync](players.md) of operators and the whitelist fails and is retried.
+Use a `kubectl-mcing` of the same version, because `kubectl mcing download` connects to another port of the agent.
+
+### Rolling back
+
+Apply the `install.yaml` of the previous version. Its controller updates the StatefulSets back, so the Pods restart
+with the agent without TLS. It does not delete what this version created; delete it if you do not upgrade again:
+
+```console
+$ kubectl -n mcing-system delete certificates.cert-manager.io -l mcing.kmdkuk.com/minecraft-name
+$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
+$ kubectl -n mcing-system delete certificates.cert-manager.io mcing-agent-ca mcing-agent-client-cert
+$ kubectl -n mcing-system delete issuers.cert-manager.io mcing-agent-ca-issuer
+$ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
+```
+
+The Secrets `mcing-<name>-agent-tls` in the namespaces of the servers are deleted with each `Minecraft`.
 
 [cert-manager]: https://cert-manager.io/

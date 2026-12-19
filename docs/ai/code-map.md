@@ -40,6 +40,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | `pkg/log` | Simple leveled logger used by mcing-agent |
 | `pkg/version` | Version, revision and build date, set by ldflags at build time |
 | `pkg/proto` | gRPC definition and [generated code](codegen.md) |
+| `pkg/tlsconfig` | Mutual TLS configurations of the agent and the controller, reloaded when the certificate files change. `tlsconfigtest` issues certificates for tests |
 
 ## Others
 

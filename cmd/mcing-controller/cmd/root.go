@@ -16,6 +16,8 @@ import (
 
 const (
 	defaultMCRouterReconcileInterval = 3 * time.Minute
+	defaultAgentClientCertDir        = "/etc/mcing/agent-client-tls"
+	podNamespaceEnv                  = "POD_NAMESPACE"
 )
 
 // Config represents the configuration for the controller.
@@ -30,6 +32,11 @@ type Config struct {
 	initImageName        string
 	agentImageName       string
 	interval             time.Duration
+
+	// mTLS between the controller and mcing-agent
+	agentClientCertDir string
+	agentCertNamespace string
+	agentIssuerName    string
 
 	// mc-router configuration
 	enableMCRouter            bool
@@ -56,6 +63,10 @@ func NewRootCmd() *cobra.Command {
 		initImageName        string
 		agentImageName       string
 		interval             time.Duration
+
+		agentClientCertDir string
+		agentCertNamespace string
+		agentIssuerName    string
 
 		// mc-router configuration
 		enableMCRouter            bool
@@ -85,6 +96,9 @@ func NewRootCmd() *cobra.Command {
 				initImageName:             initImageName,
 				agentImageName:            agentImageName,
 				interval:                  interval,
+				agentClientCertDir:        agentClientCertDir,
+				agentCertNamespace:        agentCertNamespace,
+				agentIssuerName:           agentIssuerName,
 				enableMCRouter:            enableMCRouter,
 				mcRouterDefaultDomain:     mcRouterDefaultDomain,
 				mcRouterNamespace:         mcRouterNamespace,
@@ -124,6 +138,13 @@ func NewRootCmd() *cobra.Command {
 		"mcing-agent image name",
 	)
 	fs.DurationVar(&interval, "check-interval", 1*time.Minute, "Interval of minecraft maintenance")
+	fs.StringVar(&agentClientCertDir, "agent-client-cert-dir", defaultAgentClientCertDir,
+		"Directory that contains tls.crt, tls.key and ca.crt of the client certificate for mcing-agent.")
+	fs.StringVar(&agentCertNamespace, "agent-cert-namespace", "",
+		"Namespace of the Issuer and the Certificates of mcing-agent. "+
+			"Defaults to the value of the "+podNamespaceEnv+" environment variable.")
+	fs.StringVar(&agentIssuerName, "agent-issuer-name", "mcing-agent-ca-issuer",
+		"Name of the cert-manager Issuer that signs the certificates of mcing-agent.")
 
 	// mc-router flags
 	fs.BoolVar(&enableMCRouter, "enable-mc-router", false,

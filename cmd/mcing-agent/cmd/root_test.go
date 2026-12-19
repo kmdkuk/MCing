@@ -2,11 +2,16 @@ package cmd
 
 import (
 	"context"
+	"crypto/x509"
+	"net"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+
+	"github.com/kmdkuk/mcing/pkg/tlsconfig/tlsconfigtest"
 )
 
 type blockingStopper struct {
@@ -87,5 +92,62 @@ func TestStopServerOnDoneContextCanceled(t *testing.T) {
 	}
 	if got := canceled.Load(); got != 0 {
 		t.Errorf("cancel was called %d times, want 0", got)
+	}
+}
+
+func closeAll(listeners []net.Listener) {
+	for _, l := range listeners {
+		_ = l.Close()
+	}
+}
+
+func TestListen(t *testing.T) {
+	t.Parallel()
+
+	ca, err := tlsconfigtest.NewTestCA("test-ca")
+	require.NoError(t, err)
+	certDir := t.TempDir()
+	require.NoError(t, ca.WriteLeaf(certDir, 2, x509.ExtKeyUsageServerAuth, "agent"))
+
+	tests := []struct {
+		name          string
+		f             flags
+		wantListeners int
+		wantErr       bool
+	}{
+		{
+			name:          "TLS and loopback listeners",
+			f:             flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: certDir},
+			wantListeners: 2,
+		},
+		{
+			name:          "loopback listener disabled",
+			f:             flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: certDir},
+			wantListeners: 1,
+		},
+		{
+			name:    "missing certificate",
+			f:       flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: t.TempDir()},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Given: the flags of a test case
+			// When: the agent opens its listeners
+			servers, listeners, err := listen(tt.f, zap.NewNop())
+			defer closeAll(listeners)
+
+			// Then: it opens one server per listener, or fails without a certificate
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, servers, tt.wantListeners)
+			require.Len(t, listeners, tt.wantListeners)
+		})
 	}
 }

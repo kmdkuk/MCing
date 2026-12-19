@@ -33,6 +33,7 @@ type MinecraftReconciler struct {
 	agentImageName   string
 	minecraftManager minecraft.MinecraftManager
 	gatewayConfig    GatewayConfig
+	agentCert        AgentCertConfig
 }
 
 // NewMinecraftReconciler returns a new MinecraftReconciler.
@@ -43,6 +44,7 @@ func NewMinecraftReconciler(
 	initImageName, agentImageName string,
 	minecraftManager minecraft.MinecraftManager,
 	gatewayConfig GatewayConfig,
+	agentCert AgentCertConfig,
 ) *MinecraftReconciler {
 	l := log.WithName("Minecraft")
 	return &MinecraftReconciler{
@@ -53,6 +55,7 @@ func NewMinecraftReconciler(
 		agentImageName:   agentImageName,
 		minecraftManager: minecraftManager,
 		gatewayConfig:    gatewayConfig,
+		agentCert:        agentCert,
 	}
 }
 
@@ -64,6 +67,7 @@ func NewMinecraftReconciler(
 //+kubebuilder:rbac:groups=core,resources=services,verbs=get;list;watch;create;update;patch;delete
 //+kubebuilder:rbac:groups=core,resources=configmaps,verbs=get;list;watch;create;update;patch;delete
 //+kubebuilder:rbac:groups=core,resources=secrets,verbs=get;list;watch;create;update;patch;delete
+//+kubebuilder:rbac:groups=cert-manager.io,resources=certificates,verbs=get;create;update;patch;delete
 
 // Reconcile implements Reconciler interface.
 // See https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.8.3/pkg/reconcile
@@ -75,8 +79,8 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if err := r.Get(ctx, req.NamespacedName, mc); err != nil {
 		if apierrors.IsNotFound(err) {
 			log.Info("Minecraft is not found")
-			// Stop the sync goroutine of the deleted resource. No finalizer is added,
-			// so this branch is usually the only place that sees the deletion.
+			// Stop the sync goroutine of the deleted resource, in case the deletion was not seen
+			// while the finalizer was there.
 			r.minecraftManager.Stop(req.NamespacedName)
 			return ctrl.Result{}, nil
 		}
@@ -88,20 +92,16 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		// Stop the periodic sync, which also removes the metrics of the server.
 		r.minecraftManager.Stop(req.NamespacedName)
 
-		if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {
-			return ctrl.Result{}, nil
-		}
+		return ctrl.Result{}, r.finalize(ctx, log, mc)
+	}
 
-		log.Info("start finalizing Minecraft")
-
-		controllerutil.RemoveFinalizer(mc, constants.Finalizer)
+	// The finalizer deletes the certificate of mcing-agent, which is in another namespace.
+	if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {
+		controllerutil.AddFinalizer(mc, constants.Finalizer)
 		if err := r.Update(ctx, mc); err != nil {
-			log.Error(err, "failed to remove finalizer")
+			log.Error(err, "failed to add finalizer")
 			return ctrl.Result{}, err
 		}
-
-		log.Info("finalizing Minecraft is completed")
-		return ctrl.Result{}, nil
 	}
 
 	props, err := r.reconcileConfigMap(ctx, mc)
@@ -110,14 +110,26 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	if err := r.reconcileRconSecret(ctx, mc); err != nil {
+	if err = r.reconcileRconSecret(ctx, mc); err != nil {
 		log.Error(err, "failed to reconcile rcon secret")
 		return ctrl.Result{}, err
 	}
 
-	if err := r.reconcileAllService(ctx, mc); err != nil {
+	if err = r.reconcileAllService(ctx, mc); err != nil {
 		log.Error(err, "failed to reconcile service")
 		return ctrl.Result{}, err
+	}
+
+	// Wait for the certificate, so that the Pod never starts without it.
+	// An existing StatefulSet is kept as it is until then.
+	certReady, err := r.reconcileAgentCertificate(ctx, mc)
+	if err != nil {
+		log.Error(err, "failed to reconcile the certificate of mcing-agent")
+		return ctrl.Result{}, err
+	}
+	if !certReady {
+		log.Info("waiting for cert-manager to issue the certificate of mcing-agent")
+		return ctrl.Result{RequeueAfter: agentCertRequeueInterval}, nil
 	}
 
 	if err := r.reconcileStatefulSet(ctx, mc, props); err != nil {
@@ -150,6 +162,29 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	log.Info("finish reconciliation")
 	return result, nil
+}
+
+// finalize deletes what the owner references of the Minecraft cannot delete, and removes the finalizer.
+func (r *MinecraftReconciler) finalize(ctx context.Context, log logr.Logger, mc *mcingv1alpha1.Minecraft) error {
+	if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {
+		return nil
+	}
+
+	log.Info("start finalizing Minecraft")
+
+	if err := r.deleteAgentCertificate(ctx, mc); err != nil {
+		log.Error(err, "failed to delete the certificate of mcing-agent")
+		return err
+	}
+
+	controllerutil.RemoveFinalizer(mc, constants.Finalizer)
+	if err := r.Update(ctx, mc); err != nil {
+		log.Error(err, "failed to remove finalizer")
+		return err
+	}
+
+	log.Info("finalizing Minecraft is completed")
+	return nil
 }
 
 func labelSet(mc *mcingv1alpha1.Minecraft, component string) map[string]string {
@@ -206,8 +241,10 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ConfigMap{}).
+		Owns(&corev1.Secret{}).
 		Watches(&corev1.ConfigMap{}, configMapHandler).
 		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(startedConfigHashChanged())).
+		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.mapIssuedSecret)).
 		Complete(r)
 }
 

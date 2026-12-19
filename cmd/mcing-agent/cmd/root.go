@@ -40,6 +40,7 @@ import (
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/kmdkuk/mcing/pkg/config"
@@ -47,18 +48,22 @@ import (
 	"github.com/kmdkuk/mcing/pkg/proto"
 	"github.com/kmdkuk/mcing/pkg/rcon"
 	"github.com/kmdkuk/mcing/pkg/server"
+	"github.com/kmdkuk/mcing/pkg/tlsconfig"
 	"github.com/kmdkuk/mcing/pkg/watcher"
 )
 
 const (
 	grpcDefaultAddr  = ":9080"
+	localDefaultAddr = "127.0.0.1:9081"
 	minKeepaliveTime = 10 * time.Second
 	rconRetryCount   = 30
 	watcherInterval  = 10 * time.Second
 )
 
 type flags struct {
-	address string
+	address      string
+	localAddress string
+	tlsCertDir   string
 }
 
 // InterceptorLogger adapts zap logger to interceptor logger.
@@ -102,7 +107,7 @@ func InterceptorLogger(l *zap.Logger) logging.Logger {
 
 // NewRootCmd represents the base command when called without any subcommands.
 func NewRootCmd() *cobra.Command {
-	f := flags{address: ""}
+	f := flags{address: "", localAddress: "", tlsCertDir: ""}
 	rootCmd := &cobra.Command{
 		Use:   "mcing-agent",
 		Short: "A brief description of your application",
@@ -120,7 +125,14 @@ to quickly create a Cobra application.`,
 	}
 
 	fs := rootCmd.Flags()
-	fs.StringVar(&f.address, "address", grpcDefaultAddr, "Listening address and port for gRPC API.")
+	fs.StringVar(&f.address, "address", grpcDefaultAddr,
+		"Listening address and port for gRPC API. It uses mutual TLS if --tls-cert-dir is set.")
+	fs.StringVar(&f.localAddress, "local-address", localDefaultAddr,
+		"Listening address and port for gRPC API without TLS, for kubectl port-forward. "+
+			"Keep it on a loopback address. Empty disables it.")
+	fs.StringVar(&f.tlsCertDir, "tls-cert-dir", "",
+		"Directory that contains tls.crt, tls.key and ca.crt. "+
+			"If set, the gRPC API on --address requires a client certificate signed by ca.crt.")
 
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newClientCmd())
@@ -137,30 +149,10 @@ func runAgent(f flags) error {
 		_ = zapLogger.Sync()
 	}()
 
-	var lc net.ListenConfig
-	lis, err := lc.Listen(context.Background(), "tcp", f.address)
+	servers, listeners, err := listen(f, zapLogger)
 	if err != nil {
 		return err
 	}
-	grpcLogger := zapLogger.Named("grpc")
-	opts := []logging.Option{
-		logging.WithLogOnEvents(logging.StartCall, logging.FinishCall),
-		// Add any other option (check functions starting with logging.With).
-	}
-	grpcServer := grpc.NewServer(
-		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
-			MinTime:             minKeepaliveTime,
-			PermitWithoutStream: false,
-		}),
-		grpc.ChainUnaryInterceptor(
-			logging.UnaryServerInterceptor(InterceptorLogger(grpcLogger), opts...),
-			// Add any other interceptor you want.
-		),
-		grpc.ChainStreamInterceptor(
-			logging.StreamServerInterceptor(InterceptorLogger(grpcLogger), opts...),
-			// Add any other interceptor you want.
-		),
-	)
 	retryCount := 0
 	var conn *james4krcon.RemoteConsole
 	var props map[string]string
@@ -192,7 +184,7 @@ func runAgent(f flags) error {
 	// gRPC handlers, the stopper and the watcher share one connection. Serialize their commands.
 	console := rcon.NewSyncConsole(conn)
 	stopper := server.NewStopper(zapLogger, console)
-	proto.RegisterAgentServer(grpcServer, server.NewAgentService(zapLogger, console, stopper))
+	agentService := server.NewAgentService(zapLogger, console, stopper)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -201,18 +193,21 @@ func runAgent(f flags) error {
 	wg.Go(func() {
 		stopServerOnSignal(ctx, cancel, stopper, zapLogger)
 	})
-	wg.Go(func() {
-		err := grpcServer.Serve(lis)
-		if err != nil {
-			zapLogger.Error("failed to serve", zap.Error(err))
-			cancel()
-		}
-	})
-
-	wg.Go(func() {
-		<-ctx.Done()
-		grpcServer.GracefulStop()
-	})
+	for i, grpcServer := range servers {
+		lis := listeners[i]
+		proto.RegisterAgentServer(grpcServer, agentService)
+		wg.Go(func() {
+			err := grpcServer.Serve(lis)
+			if err != nil {
+				zapLogger.Error("failed to serve", zap.Error(err), zap.String("address", lis.Addr().String()))
+				cancel()
+			}
+		})
+		wg.Go(func() {
+			<-ctx.Done()
+			grpcServer.GracefulStop()
+		})
+	}
 
 	wg.Go(func() {
 		err := watcher.Watch(ctx, console, watcherInterval, watcher.NewDefaultConfig())
@@ -263,6 +258,72 @@ func stopServerOnDone(
 		logger.Error("failed to stop the Minecraft server", zap.Error(err))
 	}
 	cancel()
+}
+
+// listen opens the listeners of the gRPC API and creates a server for each of them.
+// The server on f.address uses mutual TLS if f.tlsCertDir is set.
+// The server on f.localAddress never uses TLS; only processes in the Pod and
+// kubectl port-forward, which Kubernetes RBAC authorizes, can reach a loopback address.
+func listen(f flags, zapLogger *zap.Logger) ([]*grpc.Server, []net.Listener, error) {
+	var tlsOpt []grpc.ServerOption
+	if f.tlsCertDir != "" {
+		source, err := tlsconfig.NewSource(f.tlsCertDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		tlsOpt = append(tlsOpt, grpc.Creds(credentials.NewTLS(source.ServerConfig())))
+		zapLogger.Info("serving gRPC with mutual TLS", zap.String("address", f.address))
+	} else {
+		zapLogger.Warn("serving gRPC without TLS, because --tls-cert-dir is not set", zap.String("address", f.address))
+	}
+
+	type endpoint struct {
+		address string
+		opts    []grpc.ServerOption
+	}
+	endpoints := []endpoint{{address: f.address, opts: tlsOpt}}
+	if f.localAddress != "" {
+		endpoints = append(endpoints, endpoint{address: f.localAddress, opts: nil})
+	}
+
+	var lc net.ListenConfig
+	servers := make([]*grpc.Server, 0, len(endpoints))
+	listeners := make([]net.Listener, 0, len(endpoints))
+	for _, e := range endpoints {
+		lis, err := lc.Listen(context.Background(), "tcp", e.address)
+		if err != nil {
+			for _, l := range listeners {
+				_ = l.Close()
+			}
+			return nil, nil, err
+		}
+		listeners = append(listeners, lis)
+		servers = append(servers, newGRPCServer(zapLogger, e.opts...))
+	}
+	return servers, listeners, nil
+}
+
+func newGRPCServer(zapLogger *zap.Logger, opts ...grpc.ServerOption) *grpc.Server {
+	grpcLogger := zapLogger.Named("grpc")
+	logOpts := []logging.Option{
+		logging.WithLogOnEvents(logging.StartCall, logging.FinishCall),
+		// Add any other option (check functions starting with logging.With).
+	}
+	opts = append(opts,
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+			MinTime:             minKeepaliveTime,
+			PermitWithoutStream: false,
+		}),
+		grpc.ChainUnaryInterceptor(
+			logging.UnaryServerInterceptor(InterceptorLogger(grpcLogger), logOpts...),
+			// Add any other interceptor you want.
+		),
+		grpc.ChainStreamInterceptor(
+			logging.StreamServerInterceptor(InterceptorLogger(grpcLogger), logOpts...),
+			// Add any other interceptor you want.
+		),
+	)
+	return grpc.NewServer(opts...)
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.

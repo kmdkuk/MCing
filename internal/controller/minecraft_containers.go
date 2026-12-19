@@ -184,6 +184,7 @@ func (r *MinecraftReconciler) makeAgentContainer(mc *mcingv1alpha1.Minecraft) co
 	c := corev1.Container{}
 	c.Name = constants.AgentContainerName
 	c.Image = r.agentImageName
+	c.Args = []string{"--tls-cert-dir=" + constants.AgentTLSPath}
 	c.Ports = []corev1.ContainerPort{
 		{
 			ContainerPort: constants.AgentPort,
@@ -199,6 +200,12 @@ func (r *MinecraftReconciler) makeAgentContainer(mc *mcingv1alpha1.Minecraft) co
 		corev1.VolumeMount{
 			MountPath: constants.ConfigPath,
 			Name:      constants.ConfigVolumeName,
+			ReadOnly:  true,
+		},
+		// Not a subPath mount, so that a renewed certificate appears in the container.
+		corev1.VolumeMount{
+			MountPath: constants.AgentTLSPath,
+			Name:      constants.AgentTLSVolumeName,
 			ReadOnly:  true,
 		},
 	)

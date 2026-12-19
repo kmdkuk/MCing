@@ -31,6 +31,7 @@ import (
 	"github.com/kmdkuk/mcing/internal/controller"
 	"github.com/kmdkuk/mcing/internal/minecraft"
 	"github.com/kmdkuk/mcing/pkg/agent"
+	"github.com/kmdkuk/mcing/pkg/tlsconfig"
 	//+kubebuilder:scaffold:imports
 )
 
@@ -81,7 +82,11 @@ func subMain(config Config) error {
 		return err
 	}
 
-	af := agent.NewFactory()
+	af, agentCertNamespace, err := setupAgentTLS(config)
+	if err != nil {
+		setupLog.Error(err, "unable to set up TLS for mcing-agent")
+		return err
+	}
 
 	minecraftMgr, err := minecraft.NewManager(af, config.interval, mgr, mcMgrLog)
 	if err != nil {
@@ -119,6 +124,10 @@ func subMain(config Config) error {
 		config.agentImageName,
 		minecraftMgr,
 		gatewayConfig,
+		controller.AgentCertConfig{
+			Namespace:  agentCertNamespace,
+			IssuerName: config.agentIssuerName,
+		},
 	).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Minecraft")
 		return err
@@ -168,6 +177,23 @@ func subMain(config Config) error {
 	}
 
 	return nil
+}
+
+// setupAgentTLS returns the factory of mTLS connections to mcing-agent,
+// and the namespace where the certificates of mcing-agent are created.
+func setupAgentTLS(config Config) (agent.Factory, string, error) {
+	namespace := config.agentCertNamespace
+	if namespace == "" {
+		namespace = os.Getenv(podNamespaceEnv)
+	}
+	if namespace == "" {
+		return nil, "", fmt.Errorf("--agent-cert-namespace or the %s environment variable is required", podNamespaceEnv)
+	}
+	clientCert, err := tlsconfig.NewSource(config.agentClientCertDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("unable to load the client certificate for mcing-agent: %w", err)
+	}
+	return agent.NewFactory(clientCert), namespace, nil
 }
 
 func setupWebhookCertWatcher(

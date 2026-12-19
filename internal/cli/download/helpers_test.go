@@ -36,7 +36,7 @@ func expectPortForward(mk *MockKubeExecutor, err error) {
 		stopCh = make(chan struct{})
 		port = 12345
 	}
-	mk.On("PortForward", "default", "mcing-test-mc-0", 9080, mock.Anything, mock.Anything).
+	mk.On("PortForward", "default", "mcing-test-mc-0", 9081, mock.Anything, mock.Anything).
 		Return(port, stopCh, err)
 }
 

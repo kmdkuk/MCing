@@ -1,0 +1,72 @@
+# CA for the gRPC connection between mcing-controller and mcing-agent.
+# The self-signed issuer signs the CA certificate, and the CA issuer signs
+# the client certificate of the controller and the certificates of the agents,
+# which the controller creates per Minecraft resource in this namespace.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app.kubernetes.io/name: certificate
+    app.kubernetes.io/instance: agent-ca
+    app.kubernetes.io/component: certificate
+    app.kubernetes.io/created-by: mcing
+    app.kubernetes.io/part-of: mcing
+    app.kubernetes.io/managed-by: kustomize
+  name: agent-ca
+  namespace: system
+spec:
+  isCA: true
+  commonName: mcing-agent-ca
+  # Agents trust the CA in their own Secret, so a new CA reaches them only when their
+  # certificates are renewed. Keep the CA long-lived. See docs/product/setup.md.
+  duration: 87600h # 10 years
+  secretName: mcing-agent-ca # this secret will not be prefixed, since it's not managed by kustomize
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: Issuer
+    name: selfsigned-issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  labels:
+    app.kubernetes.io/name: certificate
+    app.kubernetes.io/instance: agent-ca-issuer
+    app.kubernetes.io/component: certificate
+    app.kubernetes.io/created-by: mcing
+    app.kubernetes.io/part-of: mcing
+    app.kubernetes.io/managed-by: kustomize
+  name: agent-ca-issuer # mcing-controller refers to it as mcing-agent-ca-issuer (--agent-issuer-name)
+  namespace: system
+spec:
+  ca:
+    secretName: mcing-agent-ca
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app.kubernetes.io/name: certificate
+    app.kubernetes.io/instance: agent-client-cert
+    app.kubernetes.io/component: certificate
+    app.kubernetes.io/created-by: mcing
+    app.kubernetes.io/part-of: mcing
+    app.kubernetes.io/managed-by: kustomize
+  name: agent-client-cert
+  namespace: system
+spec:
+  commonName: mcing-controller
+  # mcing-agent accepts only certificates with the client auth usage.
+  usages:
+    - client auth
+    - digital signature
+  secretName: mcing-agent-client-cert # this secret will not be prefixed, since it's not managed by kustomize
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: agent-ca-issuer

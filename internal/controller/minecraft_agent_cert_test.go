@@ -1,0 +1,171 @@
+package controller
+
+import (
+	"context"
+
+	. "github.com/onsi/ginkgo/v2"      //nolint:revive // dot imports for tests
+	. "github.com/onsi/gomega"         //nolint:revive // dot imports for tests
+	. "github.com/onsi/gomega/gstruct" //nolint:revive // dot imports for tests
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/kmdkuk/mcing/pkg/constants"
+)
+
+func getAgentCertificate(ctx context.Context, namespace, name string) (*unstructured.Unstructured, error) {
+	cert := &unstructured.Unstructured{}
+	cert.SetGroupVersionKind(certificateGVK)
+	err := k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, cert)
+	return cert, err
+}
+
+var _ = Describe("Agent certificate", func() {
+	const namespace = "agent-cert"
+	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
+
+	It("should create a Certificate and copy the issued Secret", func() {
+		ctx := context.Background()
+
+		// Given: a Minecraft without the finalizer
+		mc := makeMinecraft("test", namespace)
+		mc.Finalizers = nil
+
+		// When: it is created
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+
+		// Then: the Certificate asks the Issuer for the DNS name the controller verifies
+		var cert *unstructured.Unstructured
+		Eventually(func() error {
+			var err error
+			cert, err = getAgentCertificate(ctx, namespace, agentCertName(mc))
+			return err
+		}).Should(Succeed())
+		Expect(agentCertName(mc)).To(Equal("mcing-agent." + namespace + ".test"))
+		Expect(cert.Object["spec"]).To(MatchAllKeys(Keys{
+			"secretName": Equal(agentCertName(mc)),
+			"dnsNames":   Equal([]any{"mcing-test-0.mcing-test-headless." + namespace + ".svc"}),
+			"usages":     Equal([]any{"server auth", "digital signature"}),
+			"issuerRef": Equal(map[string]any{
+				"group": "cert-manager.io",
+				"kind":  "Issuer",
+				"name":  testIssuerName,
+			}),
+			"privateKey": HaveKeyWithValue("rotationPolicy", "Always"),
+			"secretTemplate": HaveKeyWithValue("labels", SatisfyAll(
+				HaveKeyWithValue(constants.LabelMinecraftNamespace, namespace),
+				HaveKeyWithValue(constants.LabelMinecraftName, "test"),
+			)),
+		}))
+
+		// Then: the issued Secret is copied next to the Minecraft and owned by it
+		copied := &corev1.Secret{}
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: mc.AgentTLSSecretName()}, copied)
+		}).Should(Succeed())
+		Expect(copied.Type).To(Equal(corev1.SecretTypeTLS))
+		Expect(copied.Data).To(Equal(map[string][]byte{
+			"tls.crt": []byte("cert of " + agentCertName(mc)),
+			"tls.key": []byte("key of " + agentCertName(mc)),
+			"ca.crt":  []byte("ca"),
+		}))
+		Expect(copied.OwnerReferences).To(ConsistOf(MatchFields(IgnoreExtras, Fields{
+			"Kind": Equal("Minecraft"),
+			"Name": Equal("test"),
+		})))
+
+		// Then: the finalizer is added, to delete the Certificate later
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)).To(Succeed())
+			g.Expect(mc.Finalizers).To(ContainElement(constants.Finalizer))
+		}).Should(Succeed())
+	})
+
+	It("should copy a renewed certificate", func() {
+		ctx := context.Background()
+
+		// Given: a Minecraft whose certificate has been copied
+		mc := makeMinecraft("test", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		copied := &corev1.Secret{}
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: mc.AgentTLSSecretName()}, copied)
+		}).Should(Succeed())
+
+		// When: cert-manager renews the certificate
+		issued := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: agentCertName(mc)}, issued)).
+			To(Succeed())
+		issued.Data["tls.crt"] = []byte("renewed")
+		Expect(k8sClient.Update(ctx, issued)).To(Succeed())
+
+		// Then: the copy is updated
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(copied), copied)).To(Succeed())
+			g.Expect(copied.Data["tls.crt"]).To(Equal([]byte("renewed")))
+		}).Should(Succeed())
+	})
+
+	It("should delete the Certificate and the issued Secret with the Minecraft", func() {
+		ctx := context.Background()
+
+		// Given: a Minecraft whose certificate has been issued
+		mc := makeMinecraft("test", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: mc.AgentTLSSecretName()},
+				&corev1.Secret{})
+		}).Should(Succeed())
+
+		// When: the Minecraft is deleted
+		Expect(k8sClient.Delete(ctx, mc)).To(Succeed())
+
+		// Then: the Certificate, the issued Secret and the Minecraft are gone
+		Eventually(func(g Gomega) {
+			_, err := getAgentCertificate(ctx, namespace, agentCertName(mc))
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: agentCertName(mc)},
+				&corev1.Secret{})
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
+			err = k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
+		}).Should(Succeed())
+	})
+})
+
+var _ = Describe("Agent certificate before it is issued", func() {
+	const namespace = "agent-cert-wait"
+	runMinecraftControllerWith(namespace, GatewayConfig{}, false) //nolint:exhaustruct_v5 // mc-router disabled
+
+	It("should create the StatefulSet only after the certificate is issued", func() {
+		ctx := context.Background()
+
+		// Given: cert-manager has not issued the certificate of a new Minecraft
+		mc := makeMinecraft("test", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		var cert *unstructured.Unstructured
+		Eventually(func() error {
+			var err error
+			cert, err = getAgentCertificate(ctx, namespace, agentCertName(mc))
+			return err
+		}).Should(Succeed())
+
+		// Then: no StatefulSet is created, so that the Pod never starts without the certificate
+		sts := &appsv1.StatefulSet{}
+		stsKey := types.NamespacedName{Namespace: namespace, Name: mc.PrefixedName()}
+		Consistently(func() bool {
+			return apierrors.IsNotFound(k8sClient.Get(ctx, stsKey, sts))
+		}, "2s").Should(BeTrue())
+
+		// When: the certificate is issued
+		issueFakeCertificate(ctx, cert)
+
+		// Then: the StatefulSet is created
+		Eventually(func() error {
+			return k8sClient.Get(ctx, stsKey, sts)
+		}).Should(Succeed())
+	})
+})

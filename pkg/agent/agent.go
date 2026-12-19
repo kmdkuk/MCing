@@ -9,11 +9,12 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
-	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 
 	"github.com/kmdkuk/mcing/pkg/constants"
 	agent "github.com/kmdkuk/mcing/pkg/proto"
+	"github.com/kmdkuk/mcing/pkg/tlsconfig"
 )
 
 const (
@@ -40,20 +41,29 @@ var _ Conn = agentConn{} //nolint:exhaustruct_v5 // interface check
 
 // Factory represents the interface of a factory to create Conn.
 type Factory interface {
-	New(ctx context.Context, podIP string) (Conn, error)
+	// New connects to the agent at podIP over mutual TLS.
+	// serverName must be one of the DNS names in the certificate of the agent.
+	New(ctx context.Context, podIP, serverName string) (Conn, error)
 }
 
-// NewFactory returns a new Factory.
-func NewFactory() Factory {
-	return defaultAgentFactory{}
+// NewFactory returns a new Factory that authenticates with the client certificate in source.
+func NewFactory(source *tlsconfig.Source) Factory {
+	return defaultAgentFactory{source: source, port: constants.AgentPort}
 }
 
-type defaultAgentFactory struct{}
+type defaultAgentFactory struct {
+	source *tlsconfig.Source
+	port   int32
+}
 
-var _ Factory = defaultAgentFactory{}
+var _ Factory = defaultAgentFactory{} //nolint:exhaustruct_v5 // interface check
 
-func (f defaultAgentFactory) New(_ context.Context, podIP string) (Conn, error) {
-	addr := net.JoinHostPort(podIP, strconv.Itoa(int(constants.AgentPort)))
+func (f defaultAgentFactory) New(_ context.Context, podIP, serverName string) (Conn, error) {
+	tlsConfig, err := f.source.ClientConfig(serverName)
+	if err != nil {
+		return agentConn{}, err
+	}
+	addr := net.JoinHostPort(podIP, strconv.Itoa(int(f.port)))
 	kp := keepalive.ClientParameters{
 		Time:                keepaliveTime,
 		Timeout:             0,
@@ -71,7 +81,7 @@ func (f defaultAgentFactory) New(_ context.Context, podIP string) (Conn, error) 
 	conn, err := grpc.NewClient(addr,
 		grpc.WithKeepaliveParams(kp),
 		grpc.WithConnectParams(cp),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
 	)
 	if err != nil {
 		return agentConn{}, err
