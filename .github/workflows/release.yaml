@@ -40,3 +40,27 @@ jobs:
         run: make release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  # Publish the Helm chart as oci://ghcr.io/kmdkuk/charts/mcing with the version of the tag.
+  # It runs after the images are pushed, so that the chart never points to a missing image.
+  helm-chart:
+    needs: release
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - uses: aquaproj/aqua-installer@v4.2.1
+        with:
+          aqua_version: v2.66.6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Package the chart
+        run: make helm-package CHART_VERSION="${GITHUB_REF_NAME}"
+      - name: Push the chart to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "${GITHUB_TOKEN}" | helm registry login ghcr.io --username "${GITHUB_REPOSITORY_OWNER}" --password-stdin
+          helm push "dist/chart/mcing-${GITHUB_REF_NAME#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"

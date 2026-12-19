@@ -22,6 +22,7 @@ GENERATED = [
     (r"docs/product/crd_minecraft\.md", API, "apidoc"),
     (r"pkg/proto/[^/]+\.pb\.go", PROTO, "proto"),
     (r"docs/product/agentrpc\.md", PROTO, "proto"),
+    (r"charts/mcing/files/generated/[^/]+\.yaml", "the manifests in config/", "helm-chart"),
 ]
 
 

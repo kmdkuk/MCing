@@ -7,6 +7,8 @@ related:
   - .github/workflows/bot-autofix.yaml
   - renovate.json
   - .claude/hooks/block_generated.py
+  - hack/sync-chart.sh
+  - charts/mcing/
 update_when: a generated file, its source, or a generation command is added or changed
 ---
 
@@ -22,6 +24,7 @@ Do not edit these by hand, and do not read them in full. Read the source, or sea
 | `api/v1alpha1/zz_generated.deepcopy.go` | `api/v1alpha1/` | `make generate` |
 | `docs/product/crd_minecraft.md` | `api/v1alpha1/minecraft_types.go` | `make apidoc` |
 | `pkg/proto/*.pb.go`, `docs/product/agentrpc.md` | `pkg/proto/agentrpc.proto` | `make proto` |
+| `charts/mcing/files/generated/*.yaml` | The CRD, `role.yaml`, `leader_election_role.yaml`, `mc_router_role.yaml` and webhooks in `config/` | `make helm-chart` |
 
 `.claude/hooks/block_generated.py` stops the Edit and Write tools of Claude Code from changing these files. It does not see writes by shell commands or other tools; `make check-generate` in CI is what detects those. Change the list in the hook together with this table.
 
@@ -30,14 +33,22 @@ Do not edit these by hand, and do not read them in full. Read the source, or sea
 After changing a source, run all of them and include the updated files in your change:
 
 ```sh
-make manifests generate apidoc proto
+make manifests generate apidoc proto helm-chart
 ```
 
 - `make apidoc` reads only `minecraft_types.go`. Keep every API type in that file
 - `make proto` compares timestamps and does nothing if the output is newer than `agentrpc.proto`. To force it, for example after a tool update, run `touch pkg/proto/agentrpc.proto` first
 
+## Helm chart
+
+`hack/sync-chart.sh` copies the manifests above from `config/` to `charts/mcing/files/generated/`. The templates read them with `.Files.Get` and set only the names, namespace, labels and certificate, so the rules and schemas are never written twice. Change `config/` and run `make helm-chart`; do not change the copies. Why the chart does this is in [ADR 0006](../adr/0006-helm-chart-from-config.md).
+
+A hand-written file in `config/` that the chart needs, such as a new Role, needs a line in `hack/sync-chart.sh` and a template in `charts/mcing/templates/`. `hack/chart/` compares the rendered chart with `config/`.
+
+The `version` and `appVersion` of `charts/mcing/Chart.yaml` must equal `newTag` of `kustomization.yaml`; `TestChartVersion` checks it. A release PR sets both with `make helm-chart-version CHART_VERSION=<version>`, and the release workflow packages the chart with the version of the tag.
+
 ## Check in CI
 
-`make check-generate` regenerates everything and fails if `git diff` is not empty, so it always fails while you have uncommitted changes. It is meant for CI; run it locally only after committing.
+`make check-generate` regenerates everything, including the Helm chart, and fails if `git diff` is not empty, so it always fails while you have uncommitted changes. It is meant for CI; run it locally only after committing.
 
-When Renovate updates `aqua.yaml`, `.github/workflows/bot-autofix.yaml` regenerates the files and pushes them to the PR. `gitIgnoredAuthors` in `renovate.json` must contain the author of that commit. Otherwise Renovate treats the PR as edited by someone else and stops rebasing and closing it.
+When Renovate updates `aqua.yaml`, `.github/workflows/bot-autofix.yaml` regenerates the files, including the Helm chart, and pushes them to the PR. `gitIgnoredAuthors` in `renovate.json` must contain the author of that commit. Otherwise Renovate treats the PR as edited by someone else and stops rebasing and closing it.

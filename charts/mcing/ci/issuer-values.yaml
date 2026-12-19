@@ -1,0 +1,5 @@
+webhook:
+  certManager:
+    issuerRef:
+      kind: ClusterIssuer
+      name: my-issuer

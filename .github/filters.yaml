@@ -9,6 +9,7 @@ src:
   - "Tiltfile"
   - "aqua.yaml"
   - "api/**"
+  - "charts/**"
   - "cmd/**"
   - "config/**"
   - "e2e/**"

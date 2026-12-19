@@ -1,0 +1,78 @@
+{{- /* The rules come from config/rbac through files/generated. */}}
+{{- $fullname := include "mcing.fullname" . }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-manager-role
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+rules:
+  {{- (.Files.Get "files/generated/manager-role.yaml" | fromYaml).rules | toYaml | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-manager-rolebinding
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-manager-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "mcing.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fullname }}-leader-election-role
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+rules:
+  {{- (.Files.Get "files/generated/leader-election-role.yaml" | fromYaml).rules | toYaml | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fullname }}-leader-election-rolebinding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fullname }}-leader-election-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "mcing.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.mcRouter.enabled }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-mc-router-role
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+rules:
+  {{- (.Files.Get "files/generated/mc-router-role.yaml" | fromYaml).rules | toYaml | nindent 2 }}
+---
+# The controller creates this service account when it deploys mc-router.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-mc-router-rolebinding
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-mc-router-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.mcRouter.serviceAccount }}
+    namespace: {{ .Values.mcRouter.namespace }}
+{{- end }}

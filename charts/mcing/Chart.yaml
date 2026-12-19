@@ -1,0 +1,11 @@
+apiVersion: v2
+name: mcing
+description: A Kubernetes operator for Minecraft servers
+type: application
+home: https://kmdk.uk/MCing
+sources:
+  - https://github.com/kmdkuk/MCing
+# The release workflow overwrites both with the version of the Git tag.
+# `make helm-chart-version` keeps them in line with kustomization.yaml.
+version: 0.8.0
+appVersion: "0.8.0"

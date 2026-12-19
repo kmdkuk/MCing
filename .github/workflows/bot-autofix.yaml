@@ -3,7 +3,7 @@ name: Bot PR Auto-regenerate
 # Renovate's postUpgradeTasks only works on self-hosted Renovate; the
 # hosted GitHub App used in this repo silently ignores it. This workflow
 # is the equivalent for the hosted app: it regenerates code (manifests,
-# deepcopy, apidoc, proto) on Renovate dependency-bump PRs and pushes a
+# deepcopy, apidoc, proto, Helm chart) on Renovate dependency-bump PRs and pushes a
 # fixup commit back to the PR branch when the update changes generated
 # output (e.g. a protoc/controller-gen version bump).
 #
@@ -61,7 +61,7 @@ jobs:
       - name: Regenerate
         run: |
           touch pkg/proto/agentrpc.proto
-          make manifests generate apidoc proto
+          make manifests generate apidoc proto helm-chart
       - name: Commit and push if changed
         run: |
           if git diff --quiet; then

@@ -1,0 +1,7 @@
+crds:
+  enabled: false
+webhook:
+  secretName: my-webhook-cert
+  caBundle: Y2EK
+  certManager:
+    enabled: false

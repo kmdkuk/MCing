@@ -1,0 +1,35 @@
+{{- if .Values.webhook.certManager.enabled }}
+{{- $fullname := include "mcing.fullname" . }}
+{{- $service := include "mcing.webhookServiceName" . }}
+{{- if not .Values.webhook.certManager.issuerRef }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $fullname }}-selfsigned-issuer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "mcing.certificateName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  dnsNames:
+    - {{ $service }}.{{ .Release.Namespace }}.svc
+    - {{ $service }}.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    {{- if .Values.webhook.certManager.issuerRef }}
+    {{- toYaml .Values.webhook.certManager.issuerRef | nindent 4 }}
+    {{- else }}
+    kind: Issuer
+    name: {{ $fullname }}-selfsigned-issuer
+    {{- end }}
+  secretName: {{ include "mcing.webhookSecretName" . }}
+{{- end }}

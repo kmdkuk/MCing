@@ -1,0 +1,9 @@
+MCing {{ .Chart.AppVersion }} is installed in the namespace {{ .Release.Namespace }}.
+{{- if not .Values.webhook.certManager.enabled }}
+
+cert-manager is disabled. Create the Secret {{ include "mcing.webhookSecretName" . }}
+with tls.crt and tls.key for {{ include "mcing.webhookServiceName" . }}.{{ .Release.Namespace }}.svc,
+and set webhook.caBundle to the CA that signed it.
+{{- end }}
+
+Create a Minecraft server: https://kmdk.uk/MCing/usage.html

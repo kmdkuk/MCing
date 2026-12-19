@@ -1,0 +1,20 @@
+{{- /* The webhooks come from config/webhook through files/generated. */}}
+{{ include "mcing.webhookConfiguration" (list . "mutating-webhook.yaml") }}
+---
+{{ include "mcing.webhookConfiguration" (list . "validating-webhook.yaml") }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mcing.webhookServiceName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  ports:
+    - name: webhook-server
+      port: 443
+      protocol: TCP
+      targetPort: webhook-server
+  selector:
+    {{- include "mcing.selectorLabels" . | nindent 4 }}

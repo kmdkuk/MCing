@@ -1,0 +1,9 @@
+mcRouter:
+  enabled: true
+  defaultDomain: mc.example.com
+  namespace: gateway
+  serviceAccount: router
+  serviceType: NodePort
+controller:
+  extraArgs:
+    - --zap-log-level=debug
