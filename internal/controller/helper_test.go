@@ -26,13 +26,17 @@ import (
 // It returns the mock MinecraftManager given to the reconciler. The mock is reset before each spec.
 func runMinecraftController(namespace string, gatewayConfig GatewayConfig) *mockManager {
 	GinkgoHelper()
-	return runMinecraftControllerWith(namespace, gatewayConfig, true)
+	return runMinecraftControllerWith(namespace, namespace, gatewayConfig, true)
 }
 
-// runMinecraftControllerWith is runMinecraftController that can leave out the fake issuer,
+// runMinecraftControllerWith is runMinecraftController with the namespace of the controller, certNamespace,
+// where the Certificates and the issued Secrets are. It can also leave out the fake issuer,
 // to test what happens before cert-manager issues the certificate of mcing-agent.
-// The Certificates and the issued Secrets are in namespace, which stands for the namespace of the controller.
-func runMinecraftControllerWith(namespace string, gatewayConfig GatewayConfig, issue bool) *mockManager {
+func runMinecraftControllerWith(
+	namespace, certNamespace string,
+	gatewayConfig GatewayConfig,
+	issue bool,
+) *mockManager {
 	GinkgoHelper()
 
 	mockMinecraftMgr := &mockManager{ //nolint:exhaustruct_v5 // internal struct
@@ -41,8 +45,14 @@ func runMinecraftControllerWith(namespace string, gatewayConfig GatewayConfig, i
 
 	BeforeEach(func() {
 		ctx := context.Background()
+		cacheNamespaces := map[string]cache.Config{namespace: {}}
 		ensureNamespace(ctx, namespace)
 		cleanupNamespace(ctx, namespace)
+		if certNamespace != namespace {
+			ensureNamespace(ctx, certNamespace)
+			cleanupNamespace(ctx, certNamespace)
+			cacheNamespaces[certNamespace] = cache.Config{}
+		}
 
 		mgr, err := ctrl.NewManager(k8sCfg, ctrl.Options{
 			Scheme:         scheme,
@@ -50,7 +60,7 @@ func runMinecraftControllerWith(namespace string, gatewayConfig GatewayConfig, i
 			Metrics:        metricsserver.Options{BindAddress: "0"},
 			// Ignore objects left in other namespaces by specs that use a different GatewayConfig.
 			Cache: cache.Options{
-				DefaultNamespaces: map[string]cache.Config{namespace: {}},
+				DefaultNamespaces: cacheNamespaces,
 			},
 			Controller: config.Controller{
 				SkipNameValidation: new(true),
@@ -68,7 +78,7 @@ func runMinecraftControllerWith(namespace string, gatewayConfig GatewayConfig, i
 			"ghcr.io/kmdkuk/mcing-agent:"+strings.TrimPrefix(version.Version, "v"),
 			mockMinecraftMgr,
 			gatewayConfig,
-			AgentCertConfig{Namespace: namespace, IssuerName: testIssuerName},
+			AgentCertConfig{Namespace: certNamespace, IssuerName: testIssuerName},
 		)
 		Expect(r.SetupWithManager(mgr)).To(Succeed())
 
@@ -83,7 +93,7 @@ func runMinecraftControllerWith(namespace string, gatewayConfig GatewayConfig, i
 			}
 		}()
 		if issue {
-			go runFakeIssuer(mgrCtx, namespace)
+			go runFakeIssuer(mgrCtx, certNamespace)
 		}
 		time.Sleep(time.Second)
 	})

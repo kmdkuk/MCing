@@ -27,5 +27,5 @@ The controller called mcing-agent over gRPC without TLS. Any Pod that could reac
 
 ## Consequences
 
-- A new CA reaches the agents only when their certificates are renewed, so the CA is valid for 10 years. To replace it early, delete the agent Certificates in the controller namespace so that they are issued again
+- A new CA reaches the agents only when their certificates are renewed, so the CA is valid for 10 years. To replace it early, delete the issued Secrets in the controller namespace, so that cert-manager issues them again from the existing Certificates and the controller copies them. See [Replacing the CA](../product/setup.md#replacing-the-ca). Deleting the Certificates does not work, because the controller does not watch them
 - The controller and `kubectl-mcing` must be upgraded together with the agent

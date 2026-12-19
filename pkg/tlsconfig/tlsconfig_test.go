@@ -94,10 +94,11 @@ func TestMutualTLS(t *testing.T) {
 	require.NoError(t, err)
 
 	// When: they handshake
-	serverErr, _ := handshake(t, server.ServerConfig(), clientConfig)
+	serverErr, clientErr := handshake(t, server.ServerConfig(), clientConfig)
 
-	// Then: the server accepts the client
+	// Then: both sides accept each other
 	require.NoError(t, serverErr)
+	require.NoError(t, clientErr)
 }
 
 func TestMutualTLSRejects(t *testing.T) {
@@ -243,4 +244,34 @@ func TestClientConfigRequiresServerName(t *testing.T) {
 
 	// Then: it fails
 	assert.Error(t, err)
+}
+
+func TestClientConfigReloadsChangedFiles(t *testing.T) {
+	t.Parallel()
+
+	// Given: a client whose certificate is renewed by a new CA after the Source was created
+	p := newPKI(t)
+	client, err := tlsconfig.NewSource(p.clientDir)
+	require.NoError(t, err)
+	oldConfig, err := client.ClientConfig(serverName)
+	require.NoError(t, err)
+
+	newCA, err := tlsconfigtest.NewTestCA("new-ca")
+	require.NoError(t, err)
+	require.NoError(t, newCA.WriteLeaf(p.clientDir, 7, x509.ExtKeyUsageClientAuth))
+	newServerDir := t.TempDir()
+	require.NoError(t, newCA.WriteLeaf(newServerDir, 8, x509.ExtKeyUsageServerAuth, serverName))
+	server, err := tlsconfig.NewSource(newServerDir)
+	require.NoError(t, err)
+
+	// When: a configuration is created for a new connection
+	newConfig, err := client.ClientConfig(serverName)
+	require.NoError(t, err)
+
+	// Then: it uses the new files, while the old configuration keeps the old ones
+	serverErr, clientErr := handshake(t, server.ServerConfig(), newConfig)
+	require.NoError(t, serverErr)
+	require.NoError(t, clientErr)
+	_, clientErr = handshake(t, server.ServerConfig(), oldConfig)
+	require.Error(t, clientErr)
 }

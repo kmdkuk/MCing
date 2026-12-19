@@ -70,13 +70,13 @@ func (r *MinecraftReconciler) reconcileAgentCertificate(
 	cert.SetName(agentCertName(mc))
 	result, err := ctrl.CreateOrUpdate(ctx, r.Client, cert, func() error {
 		cert.SetLabels(config.MergeMap(cert.GetLabels(), labels))
-		spec := map[string]any{
-			"secretName": agentCertName(mc),
-			"secretTemplate": map[string]any{
-				"labels": toAnyMap(labels),
-			},
-			"dnsNames": []any{mc.AgentDNSName()},
-			"usages":   []any{"server auth", "digital signature"},
+		// Set only the fields this controller manages, so that fields defaulted by cert-manager
+		// or added by others are kept and an unchanged Certificate is not updated.
+		fields := map[string]any{
+			"secretName":     agentCertName(mc),
+			"secretTemplate": map[string]any{"labels": toAnyMap(labels)},
+			"dnsNames":       []any{mc.AgentDNSName()},
+			"usages":         []any{"server auth", "digital signature"},
 			"privateKey": map[string]any{
 				"algorithm":      "ECDSA",
 				"size":           int64(256), //nolint:mnd // P-256
@@ -88,7 +88,7 @@ func (r *MinecraftReconciler) reconcileAgentCertificate(
 				"name":  r.agentCert.IssuerName,
 			},
 		}
-		return unstructured.SetNestedMap(cert.Object, spec, "spec")
+		return setNestedFields(cert.Object, fields, "spec")
 	})
 	if err != nil {
 		logger.Error(err, "failed to reconcile certificate")
@@ -170,6 +170,24 @@ func (r *MinecraftReconciler) mapIssuedSecret(_ context.Context, obj client.Obje
 		return nil
 	}
 	return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: ns, Name: name}}}
+}
+
+// setNestedFields sets the leaves of fields under path in obj, and keeps the other fields in the maps on the way.
+// A slice is a leaf, and is replaced as a whole.
+func setNestedFields(obj map[string]any, fields map[string]any, path ...string) error {
+	for k, v := range fields {
+		p := append(append([]string{}, path...), k)
+		if m, ok := v.(map[string]any); ok {
+			if err := setNestedFields(obj, m, p...); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := unstructured.SetNestedField(obj, v, p...); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func toAnyMap(m map[string]string) map[string]any {

@@ -89,4 +89,17 @@ $ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
 
 The Secrets `mcing-<name>-agent-tls` in the namespaces of the servers are deleted with each `Minecraft`.
 
+## Replacing the CA
+
+cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
+To use a new CA at once, delete the issued Secrets in `mcing-system` after the CA Secret `mcing-agent-ca` is renewed:
+
+```console
+$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
+$ kubectl -n mcing-system delete secrets mcing-agent-client-cert
+```
+
+cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
+The periodic sync fails until all of them are issued again.
+
 [cert-manager]: https://cert-manager.io/

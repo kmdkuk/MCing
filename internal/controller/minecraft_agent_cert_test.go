@@ -24,8 +24,15 @@ func getAgentCertificate(ctx context.Context, namespace, name string) (*unstruct
 }
 
 var _ = Describe("Agent certificate", func() {
+	// Like in a real cluster, the Certificates are in another namespace than the Minecraft.
 	const namespace = "agent-cert"
-	runMinecraftController(namespace, GatewayConfig{}) //nolint:exhaustruct_v5 // mc-router disabled
+	const certNamespace = "agent-cert-system"
+	runMinecraftControllerWith(
+		namespace,
+		certNamespace,
+		GatewayConfig{}, //nolint:exhaustruct_v5 // mc-router disabled
+		true,
+	)
 
 	It("should create a Certificate and copy the issued Secret", func() {
 		ctx := context.Background()
@@ -41,7 +48,7 @@ var _ = Describe("Agent certificate", func() {
 		var cert *unstructured.Unstructured
 		Eventually(func() error {
 			var err error
-			cert, err = getAgentCertificate(ctx, namespace, agentCertName(mc))
+			cert, err = getAgentCertificate(ctx, certNamespace, agentCertName(mc))
 			return err
 		}).Should(Succeed())
 		Expect(agentCertName(mc)).To(Equal("mcing-agent." + namespace + ".test"))
@@ -97,7 +104,7 @@ var _ = Describe("Agent certificate", func() {
 
 		// When: cert-manager renews the certificate
 		issued := &corev1.Secret{}
-		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: agentCertName(mc)}, issued)).
+		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: certNamespace, Name: agentCertName(mc)}, issued)).
 			To(Succeed())
 		issued.Data["tls.crt"] = []byte("renewed")
 		Expect(k8sClient.Update(ctx, issued)).To(Succeed())
@@ -107,6 +114,49 @@ var _ = Describe("Agent certificate", func() {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(copied), copied)).To(Succeed())
 			g.Expect(copied.Data["tls.crt"]).To(Equal([]byte("renewed")))
 		}).Should(Succeed())
+	})
+
+	It("should keep the fields of the Certificate it does not manage", func() {
+		ctx := context.Background()
+
+		// Given: a Certificate with a field set by someone else, such as a default of cert-manager
+		mc := makeMinecraft("test", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		var cert *unstructured.Unstructured
+		Eventually(func() error {
+			var err error
+			cert, err = getAgentCertificate(ctx, certNamespace, agentCertName(mc))
+			return err
+		}).Should(Succeed())
+		Expect(unstructured.SetNestedField(cert.Object, "2160h", "spec", "duration")).To(Succeed())
+		Expect(unstructured.SetNestedField(cert.Object, "PKCS1", "spec", "privateKey", "encoding")).To(Succeed())
+		Expect(k8sClient.Update(ctx, cert)).To(Succeed())
+
+		// When: the Minecraft is reconciled again, triggered by a renewal of the issued Secret
+		issued := &corev1.Secret{}
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Namespace: certNamespace, Name: agentCertName(mc)}, issued)
+		}).Should(Succeed())
+		issued.Data["tls.crt"] = []byte("renewed")
+		Expect(k8sClient.Update(ctx, issued)).To(Succeed())
+		Eventually(func(g Gomega) {
+			copied := &corev1.Secret{}
+			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: mc.AgentTLSSecretName()},
+				copied)).To(Succeed())
+			g.Expect(copied.Data["tls.crt"]).To(Equal([]byte("renewed")))
+		}).Should(Succeed())
+
+		// Then: the fields are kept next to the managed ones
+		cert, err := getAgentCertificate(ctx, certNamespace, agentCertName(mc))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cert.Object["spec"]).To(SatisfyAll(
+			HaveKeyWithValue("duration", "2160h"),
+			HaveKeyWithValue("privateKey", SatisfyAll(
+				HaveKeyWithValue("encoding", "PKCS1"),
+				HaveKeyWithValue("rotationPolicy", "Always"),
+			)),
+			HaveKeyWithValue("dnsNames", Equal([]any{mc.AgentDNSName()})),
+		))
 	})
 
 	It("should delete the Certificate and the issued Secret with the Minecraft", func() {
@@ -125,9 +175,9 @@ var _ = Describe("Agent certificate", func() {
 
 		// Then: the Certificate, the issued Secret and the Minecraft are gone
 		Eventually(func(g Gomega) {
-			_, err := getAgentCertificate(ctx, namespace, agentCertName(mc))
+			_, err := getAgentCertificate(ctx, certNamespace, agentCertName(mc))
 			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
-			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: agentCertName(mc)},
+			err = k8sClient.Get(ctx, types.NamespacedName{Namespace: certNamespace, Name: agentCertName(mc)},
 				&corev1.Secret{})
 			g.Expect(apierrors.IsNotFound(err)).To(BeTrue())
 			err = k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)
@@ -138,7 +188,13 @@ var _ = Describe("Agent certificate", func() {
 
 var _ = Describe("Agent certificate before it is issued", func() {
 	const namespace = "agent-cert-wait"
-	runMinecraftControllerWith(namespace, GatewayConfig{}, false) //nolint:exhaustruct_v5 // mc-router disabled
+	const certNamespace = "agent-cert-wait-system"
+	runMinecraftControllerWith(
+		namespace,
+		certNamespace,
+		GatewayConfig{}, //nolint:exhaustruct_v5 // mc-router disabled
+		false,
+	)
 
 	It("should create the StatefulSet only after the certificate is issued", func() {
 		ctx := context.Background()
@@ -149,7 +205,7 @@ var _ = Describe("Agent certificate before it is issued", func() {
 		var cert *unstructured.Unstructured
 		Eventually(func() error {
 			var err error
-			cert, err = getAgentCertificate(ctx, namespace, agentCertName(mc))
+			cert, err = getAgentCertificate(ctx, certNamespace, agentCertName(mc))
 			return err
 		}).Should(Succeed())
 

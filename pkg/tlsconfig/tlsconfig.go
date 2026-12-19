@@ -2,9 +2,10 @@
 // between mcing-controller and mcing-agent.
 //
 // Both sides read `tls.crt`, `tls.key` and `ca.crt` from a directory, which is
-// a Secret volume written by cert-manager. The files are read again on every
-// TLS handshake and parsed only when their contents change, so a renewed
-// certificate is used without restarting the process.
+// a Secret volume written by cert-manager. The files are parsed again only when
+// their contents change, so a renewed certificate is used without restarting
+// the process. ServerConfig reads them on every TLS handshake. ClientConfig reads
+// them when it is called, so call it for each new connection.
 package tlsconfig
 
 import (
@@ -107,6 +108,8 @@ func (s *Source) ServerConfig() *tls.Config {
 
 // ClientConfig returns a configuration for mcing-controller to connect to the agent
 // whose certificate has serverName in its DNS names.
+// The configuration has the files as they are when it is called, and does not reload them.
+// The controller calls it for every connection, because it connects to the agent at every sync.
 func (s *Source) ClientConfig(serverName string) (*tls.Config, error) {
 	if serverName == "" {
 		return nil, errors.New("server name is empty")

@@ -18,7 +18,7 @@ spec:
   isCA: true
   commonName: mcing-agent-ca
   # Agents trust the CA in their own Secret, so a new CA reaches them only when their
-  # certificates are renewed. Keep the CA long-lived. See docs/product/setup.md.
+  # certificates are renewed. Keep the CA long-lived. See "Replacing the CA" in docs/product/setup.md.
   duration: 87600h # 10 years
   secretName: mcing-agent-ca # this secret will not be prefixed, since it's not managed by kustomize
   privateKey:
