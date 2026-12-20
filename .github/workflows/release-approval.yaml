@@ -1,0 +1,28 @@
+name: Release approval
+
+# Guards the tagpr release PR (branch tagpr-from-*) against an accidental
+# merge, because merging it releases. The check fails on the release PR until
+# it has the label release-approved, and passes at once on every other PR.
+# "Release approval" is a required status check of main, which also applies
+# to administrators. Procedure: docs/human/release.md.
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - labeled
+      - unlabeled
+
+permissions: {}
+
+jobs:
+  release-approval:
+    name: Release approval
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require the label release-approved on the release PR
+        if: ${{ startsWith(github.head_ref, 'tagpr-from-') && !contains(github.event.pull_request.labels.*.name, 'release-approved') }}
+        run: |
+          echo "::error::Merging this PR releases. Add the label release-approved to allow merging it."
+          exit 1

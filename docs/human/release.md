@@ -5,6 +5,7 @@ related:
   - .goreleaser.yaml
   - .github/release.yaml
   - .github/workflows/tagpr.yaml
+  - .github/workflows/release-approval.yaml
   - .github/workflows/release.yaml
 synced: ea1af23e6baa972cd6c8d168a17891cb2eb26f79
 ---
@@ -35,6 +36,8 @@ To choose another version, do one of these on the release PR before merging it:
 The release PR runs the whole CI, including the end-to-end tests, each time it is updated. Merge it when you want to release; it can stay open while more changes are merged to `main`.
 
 The release PR has the label `tagpr` and is created by the GitHub App, so it looks like a bot PR. Merging it releases, so do not merge it with tools that merge passing bot PRs. The label `tagpr` also keeps it out of the release notes (`.github/release.yaml`).
+
+To prevent an accidental merge, the required check `Release approval` (`release-approval.yaml`) fails on the release PR until it has the label `release-approved`. To release, add that label and merge the PR after the check passes. The label stays when tagpr updates the PR, so remove it if you decide to wait.
 
 ## After the release
 
