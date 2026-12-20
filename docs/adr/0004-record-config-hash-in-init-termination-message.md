@@ -14,6 +14,8 @@ The `RestartRequired` condition compares a hash of the current ConfigMap with a 
 
 mcing-init hashes the files it reads from `/mcing-config` with `config.HashConfigData` and writes the hash to `/dev/termination-log`. The kubelet copies it to `status.initContainerStatuses[].state.terminated.message` of the Pod. The controller hashes the data it generates with the same function and compares the two.
 
+The kubelet can switch the mounted ConfigMap to a new version while mcing-init copies it. mcing-init therefore reads `/mcing-config` before and after the copy and copies again until the two match, so that the hash describes the files that were copied. If they still differ after a few attempts, it records no hash.
+
 ## Reason
 
 - An annotation on the Pod template would change the template whenever the configuration changes, which makes the StatefulSet restart the Pod. Automatic restart was rejected

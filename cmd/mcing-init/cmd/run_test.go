@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -124,4 +126,86 @@ func TestCopyFileList(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCopyConsistently(t *testing.T) {
+	t.Parallel()
+
+	initial := map[string]string{"server.properties": "motd=hello\n"}
+	updated := map[string]string{"server.properties": "motd=updated\n"}
+
+	tests := []struct {
+		name string
+		// changes is how many of the first calls of copyFn change the configuration.
+		changes        int
+		wantCalls      int
+		wantConsistent bool
+		wantData       map[string]string
+	}{
+		{
+			name:           "unchanged during the copy",
+			changes:        0,
+			wantCalls:      1,
+			wantConsistent: true,
+			wantData:       initial,
+		},
+		{
+			name:           "changed during the first copy",
+			changes:        1,
+			wantCalls:      2,
+			wantConsistent: true,
+			wantData:       updated,
+		},
+		{
+			name:           "changed during every copy",
+			changes:        3,
+			wantCalls:      3,
+			wantConsistent: false,
+			wantData:       nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Given: a mounted ConfigMap, and a copy during which the kubelet may update it
+			dir := makeConfigMapDir(t, initial)
+			calls := 0
+			copyFn := func() error {
+				calls++
+				if calls <= tt.changes {
+					content := fmt.Sprintf("motd=change%d\n", calls)
+					if calls == tt.changes {
+						content = updated["server.properties"]
+					}
+					return os.WriteFile(filepath.Join(dir, "server.properties"), []byte(content), 0o600)
+				}
+				return nil
+			}
+
+			// When: the configuration is copied with up to three attempts
+			data, consistent, err := copyConsistently(dir, 3, copyFn)
+
+			// Then: the copy is retried until the configuration stops changing
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantCalls, calls)
+			assert.Equal(t, tt.wantConsistent, consistent)
+			assert.Equal(t, tt.wantData, data)
+		})
+	}
+}
+
+func TestCopyConsistentlyCopyError(t *testing.T) {
+	t.Parallel()
+
+	// Given: a copy that fails
+	dir := makeConfigMapDir(t, map[string]string{"server.properties": "motd=hello\n"})
+	copyErr := errors.New("copy failed")
+
+	// When: the configuration is copied
+	_, consistent, err := copyConsistently(dir, 3, func() error { return copyErr })
+
+	// Then: the error is returned
+	require.ErrorIs(t, err, copyErr)
+	assert.False(t, consistent)
 }
