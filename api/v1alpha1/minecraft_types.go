@@ -60,7 +60,7 @@ type MinecraftSpec struct {
 	Backup Backup `json:"backup,omitempty"`
 
 	// ExternalHostname is the custom hostname for mc-router routing.
-	// If not set, FQDN will be generated as <name>.<namespace>.<default-domain>.
+	// If not set, FQDN will be generated as `<name>.<namespace>.<default-domain>`.
 	// Only used when mc-router is enabled on the controller.
 	// +optional
 	ExternalHostname *string `json:"externalHostname,omitempty"`
