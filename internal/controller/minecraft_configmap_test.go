@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -101,9 +100,10 @@ var _ = Describe("Minecraft controller", func() {
 
 		By("checking that the generated ConfigMap is not created")
 		key := types.NamespacedName{Namespace: mc.Namespace, Name: mc.PrefixedName()}
-		Consistently(func() error {
-			return k8sClient.Get(ctx, key, &corev1.ConfigMap{})
-		}, 2*time.Second).Should(Satisfy(apierrors.IsNotFound))
+		Consistently(func(g Gomega) {
+			err := k8sClient.Get(ctx, key, &corev1.ConfigMap{})
+			g.Expect(apierrors.IsNotFound(err)).To(BeTrue(), "expected NotFound, got %v", err)
+		}, 2*time.Second).Should(Succeed())
 
 		By("deploying the ConfigMap in otherConfigMapName")
 		otherCm := &corev1.ConfigMap{
@@ -119,15 +119,10 @@ var _ = Describe("Minecraft controller", func() {
 
 		By("checking that the generated ConfigMap has the files after the retry")
 		// The ConfigMap in otherConfigMapName is not watched, so this depends on the retry with backoff.
-		Eventually(func() error {
+		Eventually(func(g Gomega) {
 			cm := &corev1.ConfigMap{}
-			if err := k8sClient.Get(ctx, key, cm); err != nil {
-				return err
-			}
-			if cm.Data[constants.OpsName] != otherCm.Data[constants.OpsName] {
-				return errors.New("the generated ConfigMap does not have ops.json")
-			}
-			return nil
+			g.Expect(k8sClient.Get(ctx, key, cm)).To(Succeed())
+			g.Expect(cm.Data).To(HaveKeyWithValue(constants.OpsName, otherCm.Data[constants.OpsName]))
 		}, 30*time.Second).Should(Succeed())
 
 		By("deleting the ConfigMap in otherConfigMapName")
@@ -142,15 +137,10 @@ var _ = Describe("Minecraft controller", func() {
 		Expect(k8sClient.Update(ctx, mc)).To(Succeed())
 
 		By("checking that the generated ConfigMap keeps ops.json")
-		Consistently(func() error {
+		Consistently(func(g Gomega) {
 			cm := &corev1.ConfigMap{}
-			if err := k8sClient.Get(ctx, key, cm); err != nil {
-				return err
-			}
-			if cm.Data[constants.OpsName] != otherCm.Data[constants.OpsName] {
-				return errors.New("the generated ConfigMap lost ops.json")
-			}
-			return nil
+			g.Expect(k8sClient.Get(ctx, key, cm)).To(Succeed())
+			g.Expect(cm.Data).To(HaveKeyWithValue(constants.OpsName, otherCm.Data[constants.OpsName]))
 		}, 3*time.Second).Should(Succeed())
 	})
 })
