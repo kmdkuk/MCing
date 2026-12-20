@@ -10,6 +10,15 @@ import (
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 )
 
+func testBootstrap() {
+	It("should have the controller deployed", func() {
+		// Given: BeforeSuite has run setupCluster.
+		// When: the controller Deployment is checked.
+		// Then: it has an available replica.
+		waitDeployment(controllerNS, "mcing-controller-manager", 1)
+	})
+}
+
 func setupCluster() {
 	By("delete all Minecraft")
 	stdout := kubectlSafe("api-resources", "--api-group", "mcing.kmdkuk.com", "--no-headers")

@@ -59,6 +59,7 @@ cd e2e
 make start                                   # build images and create the kind cluster "mcing"
 make test                                    # all tests
 make test GINKGO_OPT="--focus autopause"     # one feature, see suite_test.go for names
+make bootstrap                               # only deploy MCing, through the "bootstrap" spec
 make stop
 ```
 
