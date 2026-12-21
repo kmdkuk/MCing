@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b792ac84.js";
+            window.path_to_searchindex_js = "searchindex-e41c22ee.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-9ab7ad82.js"></script>
+        <script src="toc-600822e3.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -217,7 +217,8 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 <li>Compresses and downloads the <code>/data</code> directory</li>
 <li>Executes <code>save-on</code> to re-enable auto-save</li>
 </ol>
-<p>If the server is paused by <a href="auto-pause.html">auto-pause</a>, only step 3 is executed.</p>
+<p>If the server is paused by <a href="auto-pause.html">auto-pause</a>, only step 3 is executed. A <a href="suspend.html">suspended</a> server has no Pod, so resume it before downloading.</p>
+<p>The plugin also has the <code>suspend</code> and <code>resume</code> commands. See <a href="suspend.html">Suspend and resume</a>.</p>
 <h2 id="excluding-files"><a class="header" href="#excluding-files">Excluding files</a></h2>
 <p><code>session.lock</code> is always excluded. Add file patterns to the <code>backup.excludes</code> field to exclude more:</p>
 <pre><code class="language-yaml">spec:

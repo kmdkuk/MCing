@@ -51,10 +51,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-b792ac84.js";
+            window.path_to_searchindex_js = "searchindex-e41c22ee.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-9ab7ad82.js"></script>
+        <script src="toc-600822e3.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -361,6 +361,7 @@ Alternatively, you can use port-forward to verify access quickly.</p>
 <tr><td><a href="#server-configuration">Server configuration</a></td><td>Set <code>server.properties</code>, ban lists, <code>ops.json</code> and <code>whitelist.json</code> from ConfigMaps</td></tr>
 <tr><td><a href="#rcon">RCON</a></td><td>Use your own RCON password</td></tr>
 <tr><td><a href="#auto-pause">Auto-pause</a></td><td>Stop the server while nobody is playing</td></tr>
+<tr><td><a href="#suspend-and-resume">Suspend and resume</a></td><td>Stop a server and start it again later, keeping its data</td></tr>
 <tr><td><a href="#operators-and-whitelist">Operators and whitelist</a></td><td>Manage operators and allowed players in the <code>Minecraft</code> resource</td></tr>
 <tr><td><a href="#backup-and-download">Backup and download</a></td><td>Download server data with the kubectl plugin</td></tr>
 <tr><td><a href="#bring-existing-data">Bring existing data</a></td><td>Run a server on an existing <code>PersistentVolumeClaim</code> with your world data</td></tr>
@@ -495,6 +496,59 @@ spec:
 </ul>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
+  - api/v1alpha1/minecraft_types.go
+  - internal/controller/minecraft_suspend.go
+  - cmd/kubectl-mcing/cmd/suspend.go
+  - internal/cli/suspend/
+update_when: the suspend field, the Suspended condition, or the suspend and resume commands change
+-->
+<h1 id="suspend-and-resume"><a class="header" href="#suspend-and-resume">Suspend and resume</a></h1>
+<p>You can stop a server and start it again later without losing its data. While a server is suspended, its StatefulSet has zero replicas, so the server uses no CPU or memory. The PersistentVolumeClaim, the Services and the ConfigMaps are kept.</p>
+<p>Suspend is different from <a href="#auto-pause">auto-pause</a>. Auto-pause keeps the Pod running and starts the Minecraft process when a player connects. A suspended server has no Pod, and players cannot connect until you resume it.</p>
+<h2 id="suspending-a-server"><a class="header" href="#suspending-a-server">Suspending a server</a></h2>
+<p>Set <code>spec.suspend</code> to <code>true</code>:</p>
+<pre><code class="language-yaml">apiVersion: mcing.kmdkuk.com/v1alpha1
+kind: Minecraft
+metadata:
+  name: minecraft-sample
+spec:
+  suspend: true
+  # ...
+</code></pre>
+<p>Or use the <a href="#installing-kubectl-mcing">kubectl plugin</a>:</p>
+<pre><code class="language-console">$ kubectl mcing suspend minecraft-sample -n default
+minecraft default/minecraft-sample suspended
+</code></pre>
+<p>The command returns at once. The server stops when its Pod ends (see <a href="#checking-the-state">Checking the state</a>).</p>
+<p>The controller scales the StatefulSet <code>mcing-&lt;name&gt;</code> to zero replicas. It stops the server with the usual <code>preStop</code> hook, which saves the world. It also stops syncing <a href="#operators-and-whitelist">operators and whitelist</a> until the server is resumed.</p>
+<h2 id="resuming-a-server"><a class="header" href="#resuming-a-server">Resuming a server</a></h2>
+<p>Set <code>spec.suspend</code> to <code>false</code>, or run:</p>
+<pre><code class="language-console">$ kubectl mcing resume minecraft-sample -n default
+minecraft default/minecraft-sample resumed
+</code></pre>
+<p>The controller scales the StatefulSet back to one replica.</p>
+<h2 id="checking-the-state"><a class="header" href="#checking-the-state">Checking the state</a></h2>
+<p>The <code>Suspended</code> condition in the status shows whether the server is suspended and why. It becomes <code>True</code> only after the Pod has stopped, so <code>preStop</code> has saved the world. Wait for it before you act on the volume:</p>
+<pre><code class="language-console">$ kubectl wait minecraft/minecraft-sample -n default --for=condition=Suspended
+</code></pre>
+<pre><code class="language-console">$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="Suspended")]}'
+{"lastTransitionTime":"2026-12-20T00:00:00Z","message":"The server is stopped and its StatefulSet has zero replicas","observedGeneration":2,"reason":"Manual","status":"True","type":"Suspended"}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Reason</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>True</code></td><td><code>Manual</code></td><td><code>spec.suspend</code> is <code>true</code> and the Pod has stopped</td></tr>
+<tr><td><code>False</code></td><td><code>Suspending</code></td><td><code>spec.suspend</code> is <code>true</code> and the Pod is still stopping</td></tr>
+<tr><td><code>False</code></td><td><code>NotSuspended</code></td><td>The server runs</td></tr>
+</tbody>
+</table>
+</div>
+<p>The controller never changes <code>spec.suspend</code>. Future features that stop a server by themselves will report their own reason in this condition, and will not resume a server that you suspended.</p>
+<div style="break-before: page; page-break-before: always;"></div><!--
+related:
   - internal/minecraft/
   - pkg/server/sync.go
   - pkg/rcon/
@@ -545,7 +599,8 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 <li>Compresses and downloads the <code>/data</code> directory</li>
 <li>Executes <code>save-on</code> to re-enable auto-save</li>
 </ol>
-<p>If the server is paused by <a href="#auto-pause">auto-pause</a>, only step 3 is executed.</p>
+<p>If the server is paused by <a href="#auto-pause">auto-pause</a>, only step 3 is executed. A <a href="#suspend-and-resume">suspended</a> server has no Pod, so resume it before downloading.</p>
+<p>The plugin also has the <code>suspend</code> and <code>resume</code> commands. See <a href="#suspend-and-resume">Suspend and resume</a>.</p>
 <h2 id="excluding-files"><a class="header" href="#excluding-files">Excluding files</a></h2>
 <p><code>session.lock</code> is always excluded. Add file patterns to the <code>backup.excludes</code> field to exclude more:</p>
 <pre><code class="language-yaml">spec:
@@ -834,6 +889,7 @@ update_when: a custom resource is added or removed
 <li><a href="#backup">Backup</a></li>
 <li><a href="#minecraftlist">MinecraftList</a></li>
 <li><a href="#minecraftspec">MinecraftSpec</a></li>
+<li><a href="#minecraftstatus">MinecraftStatus</a></li>
 <li><a href="#objectmeta">ObjectMeta</a></li>
 <li><a href="#ops">Ops</a></li>
 <li><a href="#persistentvolumeclaim">PersistentVolumeClaim</a></li>
@@ -917,6 +973,20 @@ update_when: a custom resource is added or removed
 <tr><td>autoPause</td><td>AutoPause configuration</td><td><a href="#autopause">AutoPause</a></td><td>false</td></tr>
 <tr><td>backup</td><td>Backup configuration</td><td><a href="#backup">Backup</a></td><td>false</td></tr>
 <tr><td>externalHostname</td><td>ExternalHostname is the custom hostname for mc-router routing. If not set, FQDN will be generated as <code>&lt;name&gt;.&lt;namespace&gt;.&lt;default-domain&gt;</code>. Only used when mc-router is enabled on the controller.</td><td>*string</td><td>false</td></tr>
+<tr><td>suspend</td><td>Suspend stops the server by scaling its StatefulSet to zero replicas while keeping its data. Set it back to false to start the server again. This field records the intent of a user; the controller never changes it.</td><td>bool</td><td>false</td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#custom-resources-1">Back to Custom Resources</a></p>
+<h4 id="minecraftstatus"><a class="header" href="#minecraftstatus">MinecraftStatus</a></h4>
+<p>MinecraftStatus defines the observed state of Minecraft.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
+</thead>
+<tbody>
+<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server.</td><td>[]metav1.Condition</td><td>false</td></tr>
 </tbody>
 </table>
 </div>
