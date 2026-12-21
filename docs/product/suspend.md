@@ -34,6 +34,8 @@ $ kubectl mcing suspend minecraft-sample -n default
 minecraft default/minecraft-sample suspended
 ```
 
+The command returns at once. The server stops when its Pod ends (see [Checking the state](#checking-the-state)).
+
 The controller scales the StatefulSet `mcing-<name>` to zero replicas. It stops the server with the usual `preStop` hook, which saves the world. It also stops syncing [operators and whitelist](players.md) until the server is resumed.
 
 ## Resuming a server
@@ -49,16 +51,21 @@ The controller scales the StatefulSet back to one replica.
 
 ## Checking the state
 
-The `Suspended` condition in the status shows whether the server is suspended and why:
+The `Suspended` condition in the status shows whether the server is suspended and why. It becomes `True` only after the Pod has stopped, so `preStop` has saved the world. Wait for it before you act on the volume:
+
+```console
+$ kubectl wait minecraft/minecraft-sample -n default --for=condition=Suspended
+```
 
 ```console
 $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="Suspended")]}'
-{"lastTransitionTime":"2026-12-20T00:00:00Z","message":"The StatefulSet is scaled to zero replicas","observedGeneration":2,"reason":"Manual","status":"True","type":"Suspended"}
+{"lastTransitionTime":"2026-12-20T00:00:00Z","message":"The server is stopped and its StatefulSet has zero replicas","observedGeneration":2,"reason":"Manual","status":"True","type":"Suspended"}
 ```
 
 | Status | Reason | Meaning |
 | ------ | ------ | ------- |
-| `True` | `Manual` | `spec.suspend` is `true` |
+| `True` | `Manual` | `spec.suspend` is `true` and the Pod has stopped |
+| `False` | `Suspending` | `spec.suspend` is `true` and the Pod is still stopping |
 | `False` | `NotSuspended` | The server runs |
 
 The controller never changes `spec.suspend`. Future features that stop a server by themselves will report their own reason in this condition, and will not resume a server that you suspended.

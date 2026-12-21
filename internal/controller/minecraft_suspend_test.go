@@ -6,6 +6,7 @@ import (
 	. "github.com/onsi/ginkgo/v2" //nolint:revive // dot imports for tests
 	. "github.com/onsi/gomega"    //nolint:revive // dot imports for tests
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -13,15 +14,16 @@ import (
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 )
 
-var _ = DescribeTable("suspendedCondition",
-	func(suspend bool, wantStatus metav1.ConditionStatus, wantReason string, wantReplicas int32) {
+var _ = DescribeTable(
+	"suspendedCondition",
+	func(suspend, podExists bool, wantStatus metav1.ConditionStatus, wantReason string, wantReplicas int32) {
 		// Given: a Minecraft resource with spec.suspend set
 		mc := makeMinecraft("test", "default")
 		mc.Generation = 3
 		mc.Spec.Suspend = suspend
 
 		// When: the condition and the replicas are computed
-		cond := suspendedCondition(mc)
+		cond := suspendedCondition(mc, podExists)
 
 		// Then: they follow spec.suspend
 		Expect(cond.Type).To(Equal(mcingv1alpha1.ConditionSuspended))
@@ -30,8 +32,38 @@ var _ = DescribeTable("suspendedCondition",
 		Expect(cond.ObservedGeneration).To(Equal(int64(3)))
 		Expect(desiredReplicas(mc)).To(Equal(wantReplicas))
 	},
-	Entry("not suspended", false, metav1.ConditionFalse, mcingv1alpha1.SuspendedReasonNotSuspended, int32(1)),
-	Entry("suspended by spec", true, metav1.ConditionTrue, mcingv1alpha1.SuspendedReasonManual, int32(0)),
+	Entry(
+		"not suspended, pod exists",
+		false,
+		true,
+		metav1.ConditionFalse,
+		mcingv1alpha1.SuspendedReasonNotSuspended,
+		int32(1),
+	),
+	Entry(
+		"not suspended, no pod",
+		false,
+		false,
+		metav1.ConditionFalse,
+		mcingv1alpha1.SuspendedReasonNotSuspended,
+		int32(1),
+	),
+	Entry(
+		"suspended by spec, pod exists",
+		true,
+		true,
+		metav1.ConditionFalse,
+		mcingv1alpha1.SuspendedReasonSuspending,
+		int32(0),
+	),
+	Entry(
+		"suspended by spec, no pod",
+		true,
+		false,
+		metav1.ConditionTrue,
+		mcingv1alpha1.SuspendedReasonManual,
+		int32(0),
+	),
 )
 
 var _ = Describe("Minecraft suspend", func() {
@@ -66,6 +98,21 @@ var _ = Describe("Minecraft suspend", func() {
 		base := got.DeepCopy()
 		got.Spec.Suspend = suspend
 		Expect(k8sClient.Patch(ctx, got, client.MergeFrom(base))).To(Succeed())
+	}
+
+	createPod := func(mc *mcingv1alpha1.Minecraft) *corev1.Pod {
+		GinkgoHelper()
+		pod := &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: mc.PodName()},
+			Spec: corev1.PodSpec{
+				Containers: []corev1.Container{{Name: "minecraft", Image: "dummy"}},
+			},
+		}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		DeferCleanup(func() error {
+			return client.IgnoreNotFound(k8sClient.Delete(ctx, pod))
+		})
+		return pod
 	}
 
 	It("should run the server when spec.suspend is not set", func() {
@@ -113,17 +160,31 @@ var _ = Describe("Minecraft suspend", func() {
 		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
 		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeTrue())
 
+		// Given: the Pod of the server exists
+		pod := createPod(mc)
+
 		// When: spec.suspend is set to true
 		setSuspend(mc, true)
 
-		// Then: the server is scaled down and the sync stops
+		// Then: the server is scaled down, the condition stays Suspending while the Pod exists and the sync stops
 		Eventually(getReplicas(mc)).Should(Equal(int32(0)))
+		Eventually(getCondition(mc)).Should(And(
+			Not(BeNil()),
+			HaveField("Status", metav1.ConditionFalse),
+			HaveField("Reason", mcingv1alpha1.SuspendedReasonSuspending),
+		))
+		Consistently(getCondition(mc), "2s").Should(HaveField("Reason", mcingv1alpha1.SuspendedReasonSuspending))
+		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeFalse())
+
+		// When: the Pod is gone
+		Expect(k8sClient.Delete(ctx, pod)).To(Succeed())
+
+		// Then: the condition becomes True
 		Eventually(getCondition(mc)).Should(And(
 			Not(BeNil()),
 			HaveField("Status", metav1.ConditionTrue),
 			HaveField("Reason", mcingv1alpha1.SuspendedReasonManual),
 		))
-		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeFalse())
 
 		// When: spec.suspend is set back to false
 		setSuspend(mc, false)
@@ -135,6 +196,31 @@ var _ = Describe("Minecraft suspend", func() {
 			HaveField("Status", metav1.ConditionFalse),
 			HaveField("Reason", mcingv1alpha1.SuspendedReasonNotSuspended),
 		))
+		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeTrue())
+	})
+
+	It("should resume a server while its Pod is stopping", func() {
+		// Given: a running server that is asked to suspend while its Pod still exists
+		mc := makeMinecraft("resume-stopping", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
+		createPod(mc)
+		setSuspend(mc, true)
+		Eventually(getCondition(mc)).Should(And(
+			Not(BeNil()),
+			HaveField("Reason", mcingv1alpha1.SuspendedReasonSuspending),
+		))
+
+		// When: spec.suspend is set back to false
+		setSuspend(mc, false)
+
+		// Then: the condition is False with reason NotSuspended, the server is scaled up and the sync runs
+		Eventually(getCondition(mc)).Should(And(
+			Not(BeNil()),
+			HaveField("Status", metav1.ConditionFalse),
+			HaveField("Reason", mcingv1alpha1.SuspendedReasonNotSuspended),
+		))
+		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
 		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeTrue())
 	})
 

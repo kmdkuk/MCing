@@ -120,9 +120,10 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	if err := r.reconcileSuspendedCondition(ctx, mc); err != nil {
-		log.Error(err, "failed to update the Suspended condition")
-		return ctrl.Result{}, err
+	stopping, suspendErr := r.reconcileSuspendedCondition(ctx, mc)
+	if suspendErr != nil {
+		log.Error(suspendErr, "failed to update the Suspended condition")
+		return ctrl.Result{}, suspendErr
 	}
 
 	// A suspended server has no Pod, so the periodic sync has no agent to talk to.
@@ -133,6 +134,10 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 	log.Info("finish reconciliation")
+	if stopping {
+		log.Info("waiting for the Pod to stop")
+		return ctrl.Result{RequeueAfter: suspendingRequeueInterval}, nil
+	}
 	return ctrl.Result{}, nil
 }
 

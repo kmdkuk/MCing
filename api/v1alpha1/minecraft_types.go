@@ -222,15 +222,17 @@ type MinecraftStatus struct {
 
 // Condition types of a Minecraft resource.
 const (
-	// ConditionSuspended is True while the server is stopped on purpose and its StatefulSet has zero replicas.
-	// The reason tells who suspended it.
+	// ConditionSuspended is True when the server is stopped on purpose: its StatefulSet has zero replicas and its Pod is gone.
+	// When it is True, the reason tells who suspended it.
 	ConditionSuspended = "Suspended"
 )
 
 // Reasons of the Suspended condition.
 const (
-	// SuspendedReasonManual means that spec.suspend is true.
+	// SuspendedReasonManual means that spec.suspend is true and the server has stopped.
 	SuspendedReasonManual = "Manual"
+	// SuspendedReasonSuspending means that the server is asked to stop and its Pod still exists.
+	SuspendedReasonSuspending = "Suspending"
 	// SuspendedReasonNotSuspended means that nothing suspends the server.
 	SuspendedReasonNotSuspended = "NotSuspended"
 )
