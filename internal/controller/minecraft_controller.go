@@ -71,6 +71,9 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	if err := r.Get(ctx, req.NamespacedName, mc); err != nil {
 		if apierrors.IsNotFound(err) {
 			log.Info("Minecraft is not found")
+			// Stop the sync goroutine of the deleted resource. No finalizer is added,
+			// so this branch is usually the only place that sees the deletion.
+			r.minecraftManager.Stop(req.NamespacedName)
 			return ctrl.Result{}, nil
 		}
 		log.Error(err, "unable to get Minecraft")
@@ -78,6 +81,8 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	if mc.DeletionTimestamp != nil {
+		r.minecraftManager.Stop(req.NamespacedName)
+
 		if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {
 			return ctrl.Result{}, nil
 		}

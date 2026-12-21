@@ -23,7 +23,7 @@ Validation requires:
 
 ## Steps
 
-`Reconcile` in `internal/controller/minecraft_controller.go` runs these in order and returns on the first error.
+`Reconcile` in `internal/controller/minecraft_controller.go` runs these in order and returns on the first error. If the resource is not found or is being deleted, it stops the periodic sync, removes the finalizer `mcing.kmdkuk.com/finalizer` if present, and returns.
 
 | Step | File | Result |
 | ---- | ---- | ------ |

@@ -34,3 +34,20 @@ func (m *mockManager) Start(ctx context.Context) error {
 	<-ctx.Done()
 	return nil
 }
+
+// has reports whether the manager tracks the Minecraft resource.
+func (m *mockManager) has(key types.NamespacedName) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	_, ok := m.minecrafts[key.String()]
+	return ok
+}
+
+// reset forgets every tracked Minecraft resource.
+func (m *mockManager) reset() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	m.minecrafts = make(map[string]struct{})
+}
