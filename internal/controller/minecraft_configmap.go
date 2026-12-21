@@ -87,7 +87,10 @@ func (r *MinecraftReconciler) reconcileConfigMap(
 		cm := &corev1.ConfigMap{}
 		err = r.Get(ctx, types.NamespacedName{Namespace: mc.Namespace, Name: *mc.Spec.OtherConfigMapName}, cm)
 		if err != nil {
-			logger.Error(err, "failed to get configmap", "configmap", *mc.Spec.OtherConfigMapName)
+			// Return the error, so that the generated ConfigMap keeps its current data and
+			// reconciliation is retried, instead of dropping the files supplied by this ConfigMap.
+			logger.Error(err, "failed to get specified configmap", "configmap", *mc.Spec.OtherConfigMapName)
+			return nil, err
 		}
 		otherProps = cm.Data
 	}
