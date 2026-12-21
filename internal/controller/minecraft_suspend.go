@@ -74,6 +74,15 @@ func (r *MinecraftReconciler) podExists(ctx context.Context, mc *mcingv1alpha1.M
 	return true, nil
 }
 
+// suspendedPodExists returns whether the server is suspended but its Pod still exists.
+// It does not read the Pod of a server that is not suspended.
+func (r *MinecraftReconciler) suspendedPodExists(ctx context.Context, mc *mcingv1alpha1.Minecraft) (bool, error) {
+	if _, suspended := suspendReason(mc); !suspended {
+		return false, nil
+	}
+	return r.podExists(ctx, mc)
+}
+
 // reconcileSuspendedCondition records the Suspended condition in the status of mc.
 // The condition becomes True only after the Pod has gone.
 // It returns true while the server is suspended but its Pod still exists.
@@ -81,21 +90,17 @@ func (r *MinecraftReconciler) reconcileSuspendedCondition(
 	ctx context.Context,
 	mc *mcingv1alpha1.Minecraft,
 ) (bool, error) {
-	_, suspended := suspendReason(mc)
-	exists := false
-	if suspended {
-		var err error
-		exists, err = r.podExists(ctx, mc)
-		if err != nil {
-			return false, err
-		}
+	stopping, err := r.suspendedPodExists(ctx, mc)
+	if err != nil {
+		return false, err
 	}
 	base := mc.DeepCopy()
-	if meta.SetStatusCondition(&mc.Status.Conditions, suspendedCondition(mc, exists)) {
-		if err := r.Status().
-			Patch(ctx, mc, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-			return false, err
-		}
+	if !meta.SetStatusCondition(&mc.Status.Conditions, suspendedCondition(mc, stopping)) {
+		return stopping, nil
 	}
-	return suspended && exists, nil
+	if err := r.Status().
+		Patch(ctx, mc, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+		return false, err
+	}
+	return stopping, nil
 }

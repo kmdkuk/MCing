@@ -133,12 +133,13 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		log.Error(err, "failed to update MinecraftManager")
 		return ctrl.Result{}, err
 	}
-	log.Info("finish reconciliation")
+	result := ctrl.Result{}
 	if stopping {
 		log.Info("waiting for the Pod to stop")
-		return ctrl.Result{RequeueAfter: suspendingRequeueInterval}, nil
+		result.RequeueAfter = suspendingRequeueInterval
 	}
-	return ctrl.Result{}, nil
+	log.Info("finish reconciliation")
+	return result, nil
 }
 
 func labelSet(mc *mcingv1alpha1.Minecraft, component string) map[string]string {
