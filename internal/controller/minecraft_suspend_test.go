@@ -204,12 +204,14 @@ var _ = Describe("Minecraft suspend", func() {
 		mc := makeMinecraft("resume-stopping", namespace)
 		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
 		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
+		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeTrue())
 		createPod(mc)
 		setSuspend(mc, true)
 		Eventually(getCondition(mc)).Should(And(
 			Not(BeNil()),
 			HaveField("Reason", mcingv1alpha1.SuspendedReasonSuspending),
 		))
+		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeFalse())
 
 		// When: spec.suspend is set back to false
 		setSuspend(mc, false)
