@@ -34,10 +34,10 @@ The controller scales the StatefulSet of the server back to one replica.`,
 	}
 }
 
-func runSuspend(cmd *cobra.Command, opts *MCingOptions, name string, value bool) error {
+func runSuspend(cmd *cobra.Command, opts *MCingOptions, name string, suspended bool) error {
 	namespace, _, err := opts.ConfigFlags.ToRawKubeConfigLoader().Namespace()
 	if err != nil {
 		return err
 	}
-	return suspend.Run(cmd.Context(), opts.K8sClient, opts.IOStreams.Out, namespace, name, value)
+	return suspend.Run(cmd.Context(), opts.K8sClient, opts.IOStreams.Out, namespace, name, suspended)
 }
