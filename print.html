@@ -51,10 +51,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0f248d3e.js";
+            window.path_to_searchindex_js = "searchindex-b792ac84.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c2599247.js"></script>
+        <script src="toc-9ab7ad82.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -363,6 +363,7 @@ Alternatively, you can use port-forward to verify access quickly.</p>
 <tr><td><a href="#auto-pause">Auto-pause</a></td><td>Stop the server while nobody is playing</td></tr>
 <tr><td><a href="#operators-and-whitelist">Operators and whitelist</a></td><td>Manage operators and allowed players in the <code>Minecraft</code> resource</td></tr>
 <tr><td><a href="#backup-and-download">Backup and download</a></td><td>Download server data with the kubectl plugin</td></tr>
+<tr><td><a href="#bring-existing-data">Bring existing data</a></td><td>Run a server on an existing <code>PersistentVolumeClaim</code> with your world data</td></tr>
 <tr><td><a href="#mc-router">mc-router</a></td><td>Share one external IP between servers by hostname</td></tr>
 </tbody>
 </table>
@@ -554,6 +555,71 @@ update_when: the kubectl plugin commands, flags, or backup steps change
       - "logs/*"
       - "cache/*"
 </code></pre>
+<div style="break-before: page; page-break-before: always;"></div><!--
+related:
+  - api/v1alpha1/minecraft_types.go
+  - api/v1alpha1/minecraft_validation.go
+  - internal/controller/minecraft_statefulset.go
+update_when: the existingDataClaimName field, its validation, or the way the data volume is mounted changes
+-->
+<h1 id="bring-existing-data"><a class="header" href="#bring-existing-data">Bring existing data</a></h1>
+<p>By default, MCing creates the data volume from <code>volumeClaimTemplates</code>, so a new server starts with an empty world. To run a server on data you already have, put the data in a <code>PersistentVolumeClaim</code> and set <code>existingDataClaimName</code> instead.</p>
+<pre><code class="language-yaml">apiVersion: mcing.kmdkuk.com/v1alpha1
+kind: Minecraft
+metadata:
+  name: minecraft-sample
+spec:
+  podTemplate:
+    spec:
+      containers:
+        - name: minecraft
+          image: itzg/minecraft-server
+          env:
+            - name: EULA
+              value: "true"
+  existingDataClaimName: world-data
+</code></pre>
+<ul>
+<li>The claim must be in the same namespace as the <code>Minecraft</code> resource. It is mounted at <code>/data</code></li>
+<li>Leave <code>volumeClaimTemplates</code> empty. Setting both is rejected</li>
+<li><code>existingDataClaimName</code> cannot be set, changed or removed after the resource is created. To switch, delete the <code>Minecraft</code> resource and create it again</li>
+<li>MCing does not own the claim. Deleting the <code>Minecraft</code> resource keeps the claim and its data. A claim created from <code>volumeClaimTemplates</code> is deleted with the resource</li>
+</ul>
+<h2 id="migrating-a-server-into-mcing"><a class="header" href="#migrating-a-server-into-mcing">Migrating a server into MCing</a></h2>
+<ol>
+<li>
+<p>Stop the old server, so that the world is not written while you copy it.</p>
+</li>
+<li>
+<p>Create a claim for the data:</p>
+<pre><code class="language-yaml">apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: world-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+</code></pre>
+<p>If the data is already on a volume that Kubernetes can use, such as an NFS share or a cloud disk, bind a <code>PersistentVolume</code> for it to the claim instead, and skip the next step.</p>
+</li>
+<li>
+<p>Copy the server directory, which contains <code>world/</code> and the other files, into the claim through a temporary Pod:</p>
+<pre><code class="language-console">kubectl run world-copy --image=busybox --restart=Never \
+  --overrides='{"spec":{"containers":[{"name":"world-copy","image":"busybox","command":["sleep","3600"],"volumeMounts":[{"name":"data","mountPath":"/data"}]}],"volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"world-data"}}]}}'
+kubectl wait --for=condition=Ready pod/world-copy
+kubectl cp ./server/. world-copy:/data
+kubectl delete pod world-copy
+</code></pre>
+<p>The files must be at the top of the claim, for example <code>/data/world/level.dat</code>.</p>
+</li>
+<li>
+<p>Create the <code>Minecraft</code> resource with <code>existingDataClaimName: world-data</code>.</p>
+</li>
+</ol>
+<p>On every start, MCing overwrites <code>server.properties</code>, and copies <code>banned-ips.json</code>, <code>banned-players.json</code>, <code>ops.json</code> and <code>whitelist.json</code> from <code>otherConfigMapName</code> if they are set. Move your settings into ConfigMaps first. See <a href="#server-configuration">Server configuration</a>. If your world is not named <code>world</code>, set <code>level-name</code> there.</p>
+<p>The image must match the server type and version of the data, for example with the <code>TYPE</code> and <code>VERSION</code> variables of <code>itzg/minecraft-server</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - internal/controller/gateway_controller.go
@@ -840,7 +906,8 @@ update_when: a custom resource is added or removed
 </thead>
 <tbody>
 <tr><td>podTemplate</td><td>PodTemplate is a <code>Pod</code> template for Minecraft server container.</td><td><a href="#podtemplatespec">PodTemplateSpec</a></td><td>true</td></tr>
-<tr><td>volumeClaimTemplates</td><td>PersistentVolumeClaimSpec is a specification of <code>PersistentVolumeClaim</code> for persisting data in minecraft. A claim named "minecraft-data" must be included in the list.</td><td>[]<a href="#persistentvolumeclaim">PersistentVolumeClaim</a></td><td>true</td></tr>
+<tr><td>volumeClaimTemplates</td><td>PersistentVolumeClaimSpec is a specification of <code>PersistentVolumeClaim</code> for persisting data in minecraft. A claim named "minecraft-data" must be included in the list unless <code>existingDataClaimName</code> is set. It must be empty when <code>existingDataClaimName</code> is set.</td><td>[]<a href="#persistentvolumeclaim">PersistentVolumeClaim</a></td><td>false</td></tr>
+<tr><td>existingDataClaimName</td><td>ExistingDataClaimName is the name of an existing <code>PersistentVolumeClaim</code> in the same namespace. It is mounted at /data instead of a claim created from <code>volumeClaimTemplates</code>. Use it to bring existing world data into MCing. MCing does not own or delete this claim. It cannot be set, changed or removed after creation.</td><td>*string</td><td>false</td></tr>
 <tr><td>serviceTemplate</td><td>ServiceTemplate is a <code>Service</code> template.</td><td>*<a href="#servicetemplate">ServiceTemplate</a></td><td>false</td></tr>
 <tr><td>ops</td><td>operators on server. exec /op or /deop</td><td><a href="#ops">Ops</a></td><td>false</td></tr>
 <tr><td>whitelist</td><td>whitelist</td><td><a href="#whitelist-1">Whitelist</a></td><td>false</td></tr>
