@@ -19,7 +19,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | `cmd/mcing-controller` | Deployment in `mcing-system` | Operator: reconcilers, webhook, periodic sync. Flags in `cmd/root.go`, wiring in `cmd/run.go` |
 | `cmd/mcing-init` | Init container of each server Pod | Copies config files to `/data`, installs lazymc |
 | `cmd/mcing-agent` | Sidecar of each server Pod | gRPC server that talks RCON, and config file watcher |
-| `cmd/kubectl-mcing` | kubectl plugin | `download` command |
+| `cmd/kubectl-mcing` | kubectl plugin | `download`, `suspend` and `resume` commands |
 
 ## Packages
 
@@ -29,6 +29,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | `internal/controller` | `MinecraftReconciler` (`minecraft_*.go`, one file per resource) and `GatewayReconciler` |
 | `internal/minecraft` | `MinecraftManager`: one goroutine per server that calls the agent periodically |
 | `internal/cli/download` | Logic of `kubectl mcing download` |
+| `internal/cli/suspend` | Logic of `kubectl mcing suspend` and `resume` |
 | `pkg/agent` | gRPC client for mcing-agent |
 | `pkg/server` | gRPC server implementation of mcing-agent |
 | `pkg/watcher` | Detects changes of `server.properties` in the agent |

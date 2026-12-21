@@ -120,12 +120,26 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	if err := r.minecraftManager.Update(client.ObjectKeyFromObject(mc)); err != nil {
+	stopping, suspendErr := r.reconcileSuspendedCondition(ctx, mc)
+	if suspendErr != nil {
+		log.Error(suspendErr, "failed to update the Suspended condition")
+		return ctrl.Result{}, suspendErr
+	}
+
+	// A suspended server has no Pod, so the periodic sync has no agent to talk to.
+	if _, suspended := suspendReason(mc); suspended {
+		r.minecraftManager.Stop(client.ObjectKeyFromObject(mc))
+	} else if err := r.minecraftManager.Update(client.ObjectKeyFromObject(mc)); err != nil {
 		log.Error(err, "failed to update MinecraftManager")
 		return ctrl.Result{}, err
 	}
+	result := ctrl.Result{}
+	if stopping {
+		log.Info("waiting for the Pod to stop")
+		result.RequeueAfter = suspendingRequeueInterval
+	}
 	log.Info("finish reconciliation")
-	return ctrl.Result{}, nil
+	return result, nil
 }
 
 func labelSet(mc *mcingv1alpha1.Minecraft, component string) map[string]string {

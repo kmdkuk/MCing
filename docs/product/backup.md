@@ -30,7 +30,9 @@ The default output file is `<minecraft-name>-data.tar.gz`. This command:
 3. Compresses and downloads the `/data` directory
 4. Executes `save-on` to re-enable auto-save
 
-If the server is paused by [auto-pause](auto-pause.md), only step 3 is executed.
+If the server is paused by [auto-pause](auto-pause.md), only step 3 is executed. A [suspended](suspend.md) server has no Pod, so resume it before downloading.
+
+The plugin also has the `suspend` and `resume` commands. See [Suspend and resume](suspend.md).
 
 ## Excluding files
 
