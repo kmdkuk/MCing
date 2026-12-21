@@ -20,10 +20,19 @@ type MinecraftSpec struct {
 	PodTemplate PodTemplateSpec `json:"podTemplate"`
 
 	// PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft.
-	// A claim named "minecraft-data" must be included in the list.
-	// +kubebuilder:validation:MinItems=1
+	// A claim named "minecraft-data" must be included in the list unless `existingDataClaimName` is set.
+	// It must be empty when `existingDataClaimName` is set.
 	// +kubebuilder:validation:MaxItems=1
-	VolumeClaimTemplates []PersistentVolumeClaim `json:"volumeClaimTemplates"`
+	// +optional
+	VolumeClaimTemplates []PersistentVolumeClaim `json:"volumeClaimTemplates,omitempty"`
+
+	// ExistingDataClaimName is the name of an existing `PersistentVolumeClaim` in the same namespace.
+	// It is mounted at /data instead of a claim created from `volumeClaimTemplates`.
+	// Use it to bring existing world data into MCing. MCing does not own or delete this claim.
+	// It cannot be set, changed or removed after creation.
+	// +nullable
+	// +optional
+	ExistingDataClaimName *string `json:"existingDataClaimName,omitempty"`
 
 	// ServiceTemplate is a `Service` template.
 	// +optional

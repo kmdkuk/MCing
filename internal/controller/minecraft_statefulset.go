@@ -47,7 +47,10 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 			MatchLabels: labels,
 		}
 		sts.Spec.ServiceName = mc.HeadlessServiceName()
-		sts.Spec.VolumeClaimTemplates = make([]corev1.PersistentVolumeClaim, len(mc.Spec.VolumeClaimTemplates))
+		sts.Spec.VolumeClaimTemplates = nil
+		if len(mc.Spec.VolumeClaimTemplates) != 0 {
+			sts.Spec.VolumeClaimTemplates = make([]corev1.PersistentVolumeClaim, len(mc.Spec.VolumeClaimTemplates))
+		}
 		for i, v := range mc.Spec.VolumeClaimTemplates {
 			pvc := v.ToCoreV1()
 			pvc.Namespace = mc.Namespace
@@ -92,6 +95,17 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 				},
 			},
 		)
+
+		if mc.Spec.ExistingDataClaimName != nil {
+			podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{
+				Name: constants.DataVolumeName,
+				VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
+						ClaimName: *mc.Spec.ExistingDataClaimName,
+					},
+				},
+			})
+		}
 
 		if *mc.Spec.AutoPause.Enabled {
 			podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{

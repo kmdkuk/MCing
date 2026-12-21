@@ -167,4 +167,29 @@ var _ = Describe("Minecraft controller", func() {
 		mc.Finalizers = nil
 		Expect(k8sClient.Update(ctx, mc)).To(Succeed())
 	})
+
+	It("should mount an existing PVC as the data volume", func() {
+		// Given: a Minecraft resource that uses an existing claim
+		mc := makeMinecraft("existing-pvc", namespace)
+		mc.Spec.VolumeClaimTemplates = nil
+		mc.Spec.ExistingDataClaimName = new("world-data")
+
+		// When: it is created
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+
+		// Then: the StatefulSet has no claim template and mounts the claim as minecraft-data
+		s := new(appsv1.StatefulSet)
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Name: mc.PrefixedName(), Namespace: namespace}, s)
+		}).Should(Succeed())
+		Expect(s.Spec.VolumeClaimTemplates).To(BeEmpty())
+		Expect(s.Spec.Template.Spec.Volumes).To(ContainElement(MatchFields(IgnoreExtras, Fields{
+			"Name": Equal(constants.DataVolumeName),
+			"VolumeSource": MatchFields(IgnoreExtras, Fields{
+				"PersistentVolumeClaim": PointTo(MatchFields(IgnoreExtras, Fields{
+					"ClaimName": Equal("world-data"),
+				})),
+			}),
+		})))
+	})
 })

@@ -100,6 +100,7 @@ update_when: the resources created for a server, their names, or the way to reac
 | [Auto-pause](auto-pause.md) | Stop the server while nobody is playing |
 | [Operators and whitelist](players.md) | Manage operators and allowed players in the `Minecraft` resource |
 | [Backup and download](backup.md) | Download server data with the kubectl plugin |
+| [Bring existing data](existing-data.md) | Run a server on an existing `PersistentVolumeClaim` with your world data |
 | [mc-router](mc-router.md) | Share one external IP between servers by hostname |
 
 See the [Minecraft custom resource](crd_minecraft.md) for every field.

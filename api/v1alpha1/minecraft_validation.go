@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
+	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/kmdkuk/mcing/pkg/constants"
@@ -20,6 +22,26 @@ func (s *MinecraftSpec) validateCreate() field.ErrorList {
 }
 
 func (s *MinecraftSpec) validateVolumeClaimTemplates(fldPath *field.Path) field.ErrorList {
+	if s.ExistingDataClaimName != nil {
+		var allErrs field.ErrorList
+		claimPath := field.NewPath("spec", "existingDataClaimName")
+		for _, msg := range validation.IsDNS1123Subdomain(*s.ExistingDataClaimName) {
+			allErrs = append(allErrs, field.Invalid(claimPath, *s.ExistingDataClaimName, msg))
+		}
+		if len(s.VolumeClaimTemplates) != 0 {
+			allErrs = append(allErrs, field.Forbidden(fldPath, "must be empty when existingDataClaimName is set"))
+		}
+		volumesPath := field.NewPath("spec", "podTemplate", "spec", "volumes")
+		for i := range s.PodTemplate.Spec.Volumes {
+			if s.PodTemplate.Spec.Volumes[i].Name == constants.DataVolumeName {
+				allErrs = append(
+					allErrs,
+					field.Invalid(volumesPath.Index(i), constants.DataVolumeName, "reserved volume name"),
+				)
+			}
+		}
+		return allErrs
+	}
 	for i := range s.VolumeClaimTemplates {
 		if s.VolumeClaimTemplates[i].Name == constants.DataVolumeName {
 			return nil
@@ -93,8 +115,13 @@ func validateMinecraftContainerEnv(fldPath *field.Path, env []corev1.EnvVar) fie
 	}
 }
 
-func (s *MinecraftSpec) validateUpdate(_ MinecraftSpec) field.ErrorList {
+func (s *MinecraftSpec) validateUpdate(old MinecraftSpec) field.ErrorList {
 	var allErrs field.ErrorList
+	// StatefulSet volumeClaimTemplates are immutable, and switching the data volume would replace the world data.
+	if !apiequality.Semantic.DeepEqual(s.ExistingDataClaimName, old.ExistingDataClaimName) {
+		allErrs = append(allErrs, field.Forbidden(
+			field.NewPath("spec", "existingDataClaimName"), "cannot be set, changed or removed after creation"))
+	}
 
 	return append(allErrs, s.validateCreate()...)
 }
