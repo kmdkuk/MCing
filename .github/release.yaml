@@ -1,3 +1,6 @@
+# Categories of the release notes GitHub generates for a release and for the
+# tagpr release PR. GitHub puts a pull request in the first category whose
+# labels match, so the order here is the order of the sections.
 changelog:
   exclude:
     labels:
@@ -26,9 +29,15 @@ changelog:
     - title: Removed
       labels:
         - remove
-    - title: Dependencies
-      labels:
-        - dependencies
+    # Keep this before Dependencies so that Dependencies is the last section,
+    # and exclude the dependencies label here: "*" matches it too, and the
+    # first matching category wins.
     - title: Others
       labels:
         - "*"
+      exclude:
+        labels:
+          - dependencies
+    - title: Dependencies
+      labels:
+        - dependencies
