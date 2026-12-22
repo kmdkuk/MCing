@@ -89,19 +89,12 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	if mc.DeletionTimestamp != nil {
-		// Stop the periodic sync, which also removes the metrics of the server.
-		r.minecraftManager.Stop(req.NamespacedName)
-
 		return ctrl.Result{}, r.finalize(ctx, log, mc)
 	}
 
-	// The finalizer deletes the certificate of mcing-agent, which is in another namespace.
-	if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {
-		controllerutil.AddFinalizer(mc, constants.Finalizer)
-		if err := r.Update(ctx, mc); err != nil {
-			log.Error(err, "failed to add finalizer")
-			return ctrl.Result{}, err
-		}
+	if err := r.ensureFinalizer(ctx, mc); err != nil {
+		log.Error(err, "failed to add finalizer")
+		return ctrl.Result{}, err
 	}
 
 	props, err := r.reconcileConfigMap(ctx, mc)
@@ -164,8 +157,20 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	return result, nil
 }
 
-// finalize deletes what the owner references of the Minecraft cannot delete, and removes the finalizer.
+// ensureFinalizer adds the finalizer, which deletes the certificate of mcing-agent in another namespace.
+func (r *MinecraftReconciler) ensureFinalizer(ctx context.Context, mc *mcingv1alpha1.Minecraft) error {
+	if !controllerutil.AddFinalizer(mc, constants.Finalizer) {
+		return nil
+	}
+	return r.Update(ctx, mc)
+}
+
+// finalize stops the periodic sync, deletes what the owner references of the Minecraft cannot delete,
+// and removes the finalizer.
 func (r *MinecraftReconciler) finalize(ctx context.Context, log logr.Logger, mc *mcingv1alpha1.Minecraft) error {
+	// This also removes the metrics of the server.
+	r.minecraftManager.Stop(client.ObjectKeyFromObject(mc))
+
 	if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {
 		return nil
 	}

@@ -94,26 +94,9 @@ func subMain(config Config) error {
 		return err
 	}
 
-	// Create gateway config from command-line flags
-	gatewayConfig := controller.GatewayConfig{
-		Enabled:           config.enableMCRouter,
-		DefaultDomain:     config.mcRouterDefaultDomain,
-		Namespace:         config.mcRouterNamespace,
-		ServiceAccount:    config.mcRouterServiceAccount,
-		ServiceType:       corev1.ServiceType(config.mcRouterServiceType),
-		Image:             config.mcRouterImage,
-		ReconcileInterval: config.mcRouterReconcileInterval,
-	}
-
-	// Validate mc-router service type
-	if gatewayConfig.Enabled {
-		if gatewayConfig.ServiceType != corev1.ServiceTypeLoadBalancer &&
-			gatewayConfig.ServiceType != corev1.ServiceTypeNodePort {
-			return fmt.Errorf(
-				"invalid mc-router-service-type %q: must be LoadBalancer or NodePort",
-				config.mcRouterServiceType,
-			)
-		}
+	gatewayConfig, err := newGatewayConfig(config)
+	if err != nil {
+		return err
 	}
 
 	if err = controller.NewMinecraftReconciler(
@@ -177,6 +160,28 @@ func subMain(config Config) error {
 	}
 
 	return nil
+}
+
+// newGatewayConfig creates the gateway config from command-line flags, and validates the mc-router service type.
+func newGatewayConfig(config Config) (controller.GatewayConfig, error) {
+	gatewayConfig := controller.GatewayConfig{
+		Enabled:           config.enableMCRouter,
+		DefaultDomain:     config.mcRouterDefaultDomain,
+		Namespace:         config.mcRouterNamespace,
+		ServiceAccount:    config.mcRouterServiceAccount,
+		ServiceType:       corev1.ServiceType(config.mcRouterServiceType),
+		Image:             config.mcRouterImage,
+		ReconcileInterval: config.mcRouterReconcileInterval,
+	}
+	if gatewayConfig.Enabled &&
+		gatewayConfig.ServiceType != corev1.ServiceTypeLoadBalancer &&
+		gatewayConfig.ServiceType != corev1.ServiceTypeNodePort {
+		return gatewayConfig, fmt.Errorf(
+			"invalid mc-router-service-type %q: must be LoadBalancer or NodePort",
+			config.mcRouterServiceType,
+		)
+	}
+	return gatewayConfig, nil
 }
 
 // setupAgentTLS returns the factory of mTLS connections to mcing-agent,
