@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-f7b3a2f8.js";
+            window.path_to_searchindex_js = "searchindex-160d2331.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -614,26 +614,43 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 </code></pre>
 <p>Or download from <a href="https://github.com/kmdkuk/mcing/releases">GitHub Releases</a>.</p>
 <h2 id="downloading-server-data"><a class="header" href="#downloading-server-data">Downloading server data</a></h2>
-<pre><code class="language-console">kubectl mcing download &lt;minecraft-name&gt; [-o output.tar.gz] [-n namespace]
+<pre><code class="language-console">kubectl mcing download &lt;minecraft-name&gt; [flags]
 </code></pre>
-<p>The default output file is <code>&lt;minecraft-name&gt;-data.tar.gz</code>. This command:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Flag</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>-o</code>, <code>--output</code></td><td><code>&lt;minecraft-name&gt;-data.tar.gz</code></td><td>Output file</td></tr>
+<tr><td><code>-n</code>, <code>--namespace</code></td><td>The namespace of the current context</td><td>Namespace of the <code>Minecraft</code> resource</td></tr>
+<tr><td><code>-c</code>, <code>--container</code></td><td><code>minecraft</code></td><td>Container that runs <code>tar</code>. It must mount <code>/data</code></td></tr>
+<tr><td><code>-e</code>, <code>--exclude</code></td><td>None</td><td>Pattern to exclude. Can be repeated, for example <code>-e logs -e "*.jar"</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>This command:</p>
 <ol>
 <li>Executes <code>save-off</code> to disable auto-save</li>
 <li>Executes <code>save-all flush</code> to ensure all data is written</li>
-<li>Compresses and downloads the <code>/data</code> directory</li>
+<li>Compresses and downloads the <code>/data</code> directory with <code>tar</code> in the Pod</li>
 <li>Executes <code>save-on</code> to re-enable auto-save</li>
 </ol>
-<p>If the server is paused by <a href="#auto-pause">auto-pause</a>, only step 3 is executed. A <a href="#suspend-and-resume">suspended</a> server has no Pod, so resume it before downloading.</p>
+<p>The command sends the commands to mcing-agent through a port-forward to its gRPC port (9080), so the user needs permission to create <code>pods/portforward</code> and <code>pods/exec</code>, and to get <code>minecrafts</code> and <code>statefulsets</code>.</p>
+<p>Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or <code>SIGTERM</code>. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run <code>save-on</code> by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.</p>
+<p>If the server is paused by <a href="#auto-pause">auto-pause</a>, only step 3 is executed. If the server is <a href="#suspend-and-resume">suspended</a>, that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.</p>
 <p>The plugin also has the <code>suspend</code> and <code>resume</code> commands. See <a href="#suspend-and-resume">Suspend and resume</a>.</p>
 <h2 id="excluding-files"><a class="header" href="#excluding-files">Excluding files</a></h2>
-<p><code>session.lock</code> is always excluded. Add file patterns to the <code>backup.excludes</code> field to exclude more:</p>
+<p><code>session.lock</code> is always excluded. The command passes each pattern to <code>tar --exclude</code> in the container. With GNU tar, a pattern without <code>/</code> matches a file or directory of that name at any depth.</p>
+<p>To exclude files at every download, add patterns to the <code>backup.excludes</code> field:</p>
 <pre><code class="language-yaml">spec:
   backup:
     excludes:
       - "*.jar"
-      - "logs/*"
-      - "cache/*"
+      - "logs"
+      - "cache"
 </code></pre>
+<p>To exclude more files at one download, add <code>--exclude</code>. The command uses <code>session.lock</code>, the patterns in <code>backup.excludes</code> and the patterns of <code>--exclude</code> together.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - api/v1alpha1/minecraft_types.go
