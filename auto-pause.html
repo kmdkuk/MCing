@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-df7b58ec.js";
+            window.path_to_searchindex_js = "searchindex-f7b3a2f8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d1d4975b.js"></script>
+        <script src="toc-c41ad0c6.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -230,7 +230,7 @@ spec:
 <ul>
 <li>The Minecraft server listens on port 25566 instead of 25565. MCing sets <code>SERVER_PORT=25566</code> on the <code>minecraft</code> container and overwrites any <code>SERVER_PORT</code> you specify.</li>
 <li><code>command</code> and <code>args</code> of the <code>minecraft</code> container are replaced to run lazymc. Your own <code>command</code> and <code>args</code>, or <code>/start</code> if <code>command</code> is not set, are used by lazymc to start the server.</li>
-<li>The liveness and readiness probes check that port 25565 accepts TCP connections, because <code>mc-health</code> fails while the server is paused.</li>
+<li>The startup, readiness and liveness probes check that port 25565 accepts TCP connections, because <code>mc-health</code> fails while the server is paused. Probes that you set yourself are kept. See <a href="monitoring.html#health-checks">Health checks</a>.</li>
 </ul>
 
                     </main>

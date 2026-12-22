@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-df7b58ec.js";
+            window.path_to_searchindex_js = "searchindex-f7b3a2f8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d1d4975b.js"></script>
+        <script src="toc-c41ad0c6.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -203,6 +203,12 @@
 <p><a href="#pkg_proto_agentrpc-proto">pkg/proto/agentrpc.proto</a></p>
 <ul>
 <li>
+<p><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-ReloadRequest">ReloadRequest</a></p>
 </li>
 <li>
@@ -257,6 +263,24 @@
 <p align="right"><a href="#top">Top</a></p>
 
 <h2 id="pkgprotoagentrpcproto"><a class="header" href="#pkgprotoagentrpcproto">pkg/proto/agentrpc.proto</a></h2>
+<p><a name="mcing-GetPlayerListRequest"></a></p>
+<h3 id="getplayerlistrequest"><a class="header" href="#getplayerlistrequest">GetPlayerListRequest</a></h3>
+<p>GetPlayerListRequest is the request message to execute <code>/list</code> via rcon.</p>
+<p><a name="mcing-GetPlayerListResponse"></a></p>
+<h3 id="getplayerlistresponse"><a class="header" href="#getplayerlistresponse">GetPlayerListResponse</a></h3>
+<p>GetPlayerListResponse is the response message of GetPlayerList.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
+<tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
+<tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-ReloadRequest"></a></p>
 <h3 id="reloadrequest"><a class="header" href="#reloadrequest">ReloadRequest</a></h3>
 <p>ReloadRequest is the request message to execute <code>/reload</code> via rcon.</p>
@@ -332,6 +356,7 @@ has closed the rcon connection, that is, after it has stopped.</p>
 <tr><td>SaveAllFlush</td><td><a href="#mcing-SaveAllFlushRequest">SaveAllFlushRequest</a></td><td><a href="#mcing-SaveAllFlushResponse">SaveAllFlushResponse</a></td><td></td></tr>
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
 <tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
+<tr><td>GetPlayerList</td><td><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></td><td><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>

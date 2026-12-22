@@ -51,10 +51,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-df7b58ec.js";
+            window.path_to_searchindex_js = "searchindex-f7b3a2f8.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d1d4975b.js"></script>
+        <script src="toc-c41ad0c6.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -365,6 +365,7 @@ Alternatively, you can use port-forward to verify access quickly.</p>
 <tr><td><a href="#operators-and-whitelist">Operators and whitelist</a></td><td>Manage operators and allowed players in the <code>Minecraft</code> resource</td></tr>
 <tr><td><a href="#backup-and-download">Backup and download</a></td><td>Download server data with the kubectl plugin</td></tr>
 <tr><td><a href="#bring-existing-data">Bring existing data</a></td><td>Run a server on an existing <code>PersistentVolumeClaim</code> with your world data</td></tr>
+<tr><td><a href="#health-checks-and-metrics">Health checks and metrics</a></td><td>Change the probes of the server and scrape the number of players</td></tr>
 <tr><td><a href="#mc-router">mc-router</a></td><td>Share one external IP between servers by hostname</td></tr>
 <tr><td><a href="#graceful-shutdown">Graceful shutdown</a></td><td>Save the world and stop the server before the Pod is deleted</td></tr>
 </tbody>
@@ -515,7 +516,7 @@ spec:
 <ul>
 <li>The Minecraft server listens on port 25566 instead of 25565. MCing sets <code>SERVER_PORT=25566</code> on the <code>minecraft</code> container and overwrites any <code>SERVER_PORT</code> you specify.</li>
 <li><code>command</code> and <code>args</code> of the <code>minecraft</code> container are replaced to run lazymc. Your own <code>command</code> and <code>args</code>, or <code>/start</code> if <code>command</code> is not set, are used by lazymc to start the server.</li>
-<li>The liveness and readiness probes check that port 25565 accepts TCP connections, because <code>mc-health</code> fails while the server is paused.</li>
+<li>The startup, readiness and liveness probes check that port 25565 accepts TCP connections, because <code>mc-health</code> fails while the server is paused. Probes that you set yourself are kept. See <a href="#health-checks">Health checks</a>.</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
@@ -698,6 +699,65 @@ kubectl delete pod world-copy
 </ol>
 <p>On every start, MCing overwrites <code>server.properties</code>, and copies <code>banned-ips.json</code>, <code>banned-players.json</code>, <code>ops.json</code> and <code>whitelist.json</code> from <code>otherConfigMapName</code> if they are set. Move your settings into ConfigMaps first. See <a href="#server-configuration">Server configuration</a>. If your world is not named <code>world</code>, set <code>level-name</code> there.</p>
 <p>The image must match the server type and version of the data, for example with the <code>TYPE</code> and <code>VERSION</code> variables of <code>itzg/minecraft-server</code>.</p>
+<div style="break-before: page; page-break-before: always;"></div><!--
+related:
+  - internal/controller/minecraft_containers.go
+  - internal/minecraft/metrics.go
+  - internal/minecraft/process.go
+  - pkg/rcon/rcon.go
+update_when: the probes of the minecraft container, or the metrics exported by the controller, change
+-->
+<h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
+<h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
+<p>MCing sets a startup, a readiness and a liveness probe on the <code>minecraft</code> container.
+A probe that you set on the <code>minecraft</code> container in <code>spec.podTemplate</code> is kept as is, so you can replace any of the three.</p>
+<p>Without <a href="#auto-pause">auto-pause</a>, the probes run <code>mc-health</code> of the <a href="https://docker-minecraft-server.readthedocs.io/en/latest/misc/healthcheck/">itzg/minecraft-server</a> image, which pings the server with a status request.
+If you use another image, set your own probes or provide an <code>mc-health</code> command.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Probe</th><th>Period</th><th>Failures allowed</th><th>Effect</th></tr>
+</thead>
+<tbody>
+<tr><td>Startup</td><td>10s</td><td>90 (15 minutes)</td><td>The other probes start after the server answers once. A server that does not answer within 15 minutes is restarted</td></tr>
+<tr><td>Readiness</td><td>10s</td><td>3</td><td>The Pod is removed from the Service endpoints while the server does not answer</td></tr>
+<tr><td>Liveness</td><td>30s</td><td>4 (2 minutes)</td><td>The container is restarted when the server stops answering</td></tr>
+</tbody>
+</table>
+</div>
+<p>Each probe times out after 10 seconds. If the first start of your server takes longer than 15 minutes, for example with many mods, set your own <code>startupProbe</code>:</p>
+<pre><code class="language-yaml">spec:
+  podTemplate:
+    spec:
+      containers:
+        - name: minecraft
+          image: itzg/minecraft-server
+          startupProbe:
+            exec:
+              command: ["mc-health"]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 180  # 30 minutes
+</code></pre>
+<p>With auto-pause, the Minecraft server is stopped while nobody plays, so <code>mc-health</code> would fail.
+The probes then check that lazymc accepts TCP connections on port 25565.
+lazymc starts the server only when a player joins, so the probes do not wake it.</p>
+<h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
+<p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>).
+They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the result of <code>/list</code> over RCON.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Metric</th><th>Type</th><th>Labels</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mcing_players_online</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Number of players online</td></tr>
+<tr><td><code>mcing_players_max</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Maximum number of players</td></tr>
+</tbody>
+</table>
+</div>
+<p>The labels are the name and namespace of the <code>Minecraft</code> resource.
+A series is removed when the controller cannot get the number of players, for example while the server starts or is paused by auto-pause, and when the <code>Minecraft</code> resource is deleted.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - internal/controller/gateway_controller.go
@@ -1154,6 +1214,12 @@ update_when: a custom resource is added or removed
 <p><a href="#pkg_proto_agentrpc-proto">pkg/proto/agentrpc.proto</a></p>
 <ul>
 <li>
+<p><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-ReloadRequest">ReloadRequest</a></p>
 </li>
 <li>
@@ -1208,6 +1274,24 @@ update_when: a custom resource is added or removed
 <p align="right"><a href="#top">Top</a></p>
 
 <h2 id="pkgprotoagentrpcproto"><a class="header" href="#pkgprotoagentrpcproto">pkg/proto/agentrpc.proto</a></h2>
+<p><a name="mcing-GetPlayerListRequest"></a></p>
+<h3 id="getplayerlistrequest"><a class="header" href="#getplayerlistrequest">GetPlayerListRequest</a></h3>
+<p>GetPlayerListRequest is the request message to execute <code>/list</code> via rcon.</p>
+<p><a name="mcing-GetPlayerListResponse"></a></p>
+<h3 id="getplayerlistresponse"><a class="header" href="#getplayerlistresponse">GetPlayerListResponse</a></h3>
+<p>GetPlayerListResponse is the response message of GetPlayerList.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
+<tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
+<tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-ReloadRequest"></a></p>
 <h3 id="reloadrequest"><a class="header" href="#reloadrequest">ReloadRequest</a></h3>
 <p>ReloadRequest is the request message to execute <code>/reload</code> via rcon.</p>
@@ -1283,6 +1367,7 @@ has closed the rcon connection, that is, after it has stopped.</p>
 <tr><td>SaveAllFlush</td><td><a href="#mcing-SaveAllFlushRequest">SaveAllFlushRequest</a></td><td><a href="#mcing-SaveAllFlushResponse">SaveAllFlushResponse</a></td><td></td></tr>
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
 <tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
+<tr><td>GetPlayerList</td><td><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></td><td><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>
