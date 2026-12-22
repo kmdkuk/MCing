@@ -19,6 +19,8 @@ import (
 const (
 	defaultTerminationGracePeriodSeconds = 30
 	defaultConfigMode                    = 0o644
+	// agentTLSMode lets mcing-agent read the key without fsGroup. Only mcing-agent mounts the volume.
+	agentTLSMode = 0o444
 )
 
 //nolint:gocognit,funlen // debug logic increases complexity
@@ -113,6 +115,17 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 				EmptyDir: &corev1.EmptyDirVolumeSource{},
 			},
 		})
+
+		podSpec.Volumes = append(podSpec.Volumes,
+			corev1.Volume{
+				Name: constants.AgentTLSVolumeName, VolumeSource: corev1.VolumeSource{
+					Secret: &corev1.SecretVolumeSource{
+						SecretName:  mc.AgentTLSSecretName(),
+						DefaultMode: ptr.To[int32](agentTLSMode),
+					},
+				},
+			},
+		)
 
 		if *mc.Spec.AutoPause.Enabled {
 			podSpec.Volumes = append(podSpec.Volumes, corev1.Volume{

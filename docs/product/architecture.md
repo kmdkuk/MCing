@@ -100,8 +100,33 @@ Each Minecraft server pod contains the following containers:
 | ----- | ------------- | -------- | --------------------- |
 | 25565 | `server-port` | TCP      | Minecraft server port |
 | 25575 | `rcon-port`   | TCP      | RCON management port  |
-| 9080  | `agent-port`  | TCP      | mcing-agent gRPC port. See [Agent RPC](agentrpc.md) |
+| 9080  | `agent-port`  | TCP      | mcing-agent gRPC port with mutual TLS. See [Agent RPC](agentrpc.md) |
+| 9081  | -             | TCP      | mcing-agent gRPC port without TLS on `127.0.0.1` only, for `kubectl mcing download` and the `preStop` hook of [graceful shutdown](shutdown.md) |
 
 With [auto-pause](auto-pause.md), lazymc listens on 25565 and the Minecraft server on 25566 inside the Pod.
 
+## Connection between the controller and mcing-agent
+
+The controller calls mcing-agent over gRPC with mutual TLS. [cert-manager][] issues all certificates from one CA:
+
+| Resource in `mcing-system` | Role |
+| -------------------------- | ---- |
+| Certificate `mcing-agent-ca`, Issuer `mcing-agent-ca-issuer` | CA, signed by the self-signed issuer of the webhook |
+| Certificate `mcing-agent-client-cert` | Client certificate of the controller, mounted at `/etc/mcing/agent-client-tls` |
+| Certificate `mcing-agent.<namespace>.<name>` | Created by the controller for each `Minecraft`. Its DNS name is `mcing-<name>-0.mcing-<name>-headless.<namespace>.svc` |
+
+The controller copies each issued agent certificate to the Secret `mcing-<name>-agent-tls` next to the `Minecraft`,
+and mounts it into mcing-agent at `/etc/mcing-agent/tls`. It creates the StatefulSet only after the certificate is issued.
+A finalizer on the `Minecraft` deletes the Certificate and its Secret in `mcing-system`.
+
+- The agent accepts only client certificates with the `client auth` usage signed by the CA.
+  Agent certificates have only `server auth`, so one agent cannot call another
+- The controller connects to the Pod IP and checks that the agent certificate has the DNS name of that Pod
+- Both sides read the files again when they change, so renewed certificates are used without restarts.
+  A new CA reaches an agent only when its certificate is renewed and copied, so the CA is valid for 10 years
+- `kubectl mcing download` uses port-forward to the port 9081 without TLS, which listens only on `127.0.0.1`
+  inside the Pod. Kubernetes RBAC for `pods/portforward` authorizes it.
+  The `preStop` hook of the `minecraft` container uses the same port
+
+[cert-manager]: https://cert-manager.io/
 [lazymc]: https://github.com/timvisee/lazymc

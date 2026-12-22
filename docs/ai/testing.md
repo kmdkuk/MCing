@@ -49,6 +49,7 @@ go test ./internal/controller/ -ginkgo.focus 'RCON Secret'
 Call `runMinecraftController(namespace, gatewayConfig)` in the `Describe` (`internal/controller/helper_test.go`). Before each spec it creates the namespace, deletes what is left in it, and starts a manager that watches only that namespace. It returns the mock `MinecraftManager`, so a spec can check which resources the periodic sync tracks.
 
 - Use a different namespace for each top-level `Describe`. Ginkgo does not keep the order between them
+- cert-manager does not run. A fake issuer creates the Secret of each Certificate. `runMinecraftController` uses the namespace also as the controller namespace; `runMinecraftControllerWith(namespace, certNamespace, gatewayConfig, issue)` uses another one, as in a real cluster, and can leave out the fake issuer. The Certificate CRD is in `internal/controller/testdata/crd/`
 - envtest runs no controllers of Kubernetes itself: Pods are never created, and deleting an owner does not delete what it owns
 - Test pure functions such as `makeMinecraftContainer` without the helper
 

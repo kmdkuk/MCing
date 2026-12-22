@@ -10,8 +10,14 @@ const (
 	LabelAppComponent = "app.kubernetes.io/component"
 	LabelAppCreatedBy = "app.kubernetes.io/created-by"
 
+	// LabelMinecraftNamespace and LabelMinecraftName identify the Minecraft of a resource
+	// in another namespace, such as the certificate of mcing-agent.
+	LabelMinecraftNamespace = MetaPrefix + "minecraft-namespace"
+	LabelMinecraftName      = MetaPrefix + "minecraft-name"
+
 	AppName            = "mcing"
 	AppComponentServer = "server"
+	AppComponentAgent  = "agent"
 	ControllerName     = "mcing-controller"
 )
 
@@ -58,6 +64,13 @@ const (
 	InstallToolsContainerName = "mcing-install-tools"
 	ToolsVolumeName           = "mcing-tools"
 	ToolsPath                 = "/mcing-tools"
+
+	// AgentLocalPort is the port of the gRPC API without TLS on the loopback address, for
+	// kubectl port-forward and the preStop hook of the minecraft container.
+	AgentLocalPort = int32(9081)
+	// AgentTLSVolumeName and AgentTLSPath are the volume and the mount path of the certificate of mcing-agent.
+	AgentTLSVolumeName = "agent-tls"
+	AgentTLSPath       = "/etc/mcing-agent/tls"
 
 	InitContainerName  = "mcing-init"
 	ImagePrefix        = "ghcr.io/kmdkuk/"

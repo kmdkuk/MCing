@@ -150,5 +150,5 @@ func (p *managerProcess) newAgent(ctx context.Context, mc *mcingv1alpha1.Minecra
 	if pod.Status.PodIP == "" {
 		return nil, fmt.Errorf("pod %s/%s has no IP", pod.Namespace, pod.Name)
 	}
-	return p.agentf.New(ctx, pod.Status.PodIP)
+	return p.agentf.New(ctx, pod.Status.PodIP, mc.AgentDNSName())
 }

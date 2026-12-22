@@ -8,6 +8,7 @@ related:
   - internal/controller/minecraft_secret.go
   - internal/controller/minecraft_suspend.go
   - internal/controller/minecraft_status.go
+  - internal/controller/minecraft_agent_cert.go
   - api/v1alpha1/minecraft_validation.go
   - api/v1alpha1/minecraft_webhook.go
 update_when: the order of reconciliation, created resources, watched objects, validation rules, or webhook behavior change
@@ -30,15 +31,19 @@ Validation requires:
 
 | Step | File | Result |
 | ---- | ---- | ------ |
+| 0 | `minecraft_controller.go` | Adds the finalizer `mcing.kmdkuk.com/finalizer` if it is missing |
 | 1 | `minecraft_configmap.go` | ConfigMap `mcing-<name>`. See [Config flow](config-flow.md) |
 | 2 | `minecraft_secret.go` | Secret `mcing-<name>-rcon-password`. Skipped if `rconPasswordSecretName` is set. An existing password is kept |
 | 3 | `minecraft_service.go` | Services `mcing-<name>-headless` and `mcing-<name>` |
-| 4 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend) |
-| 5 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
-| 6 | `minecraft_status.go` | Condition `RestartRequired` in `status.conditions`, patched through the status subresource |
-| 7 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
+| 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` stops here and requeues after 10 seconds |
+| 5 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend). Mounts `mcing-<name>-agent-tls` into mcing-agent |
+| 6 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
+| 7 | `minecraft_status.go` | Condition `RestartRequired` in `status.conditions`, patched through the status subresource |
+| 8 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
 
-Steps 1 to 4 use `ctrl.CreateOrUpdate` and set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 4 log a diff of the changed spec.
+Steps 1 to 5 use `ctrl.CreateOrUpdate`. Except for the Certificate and its Secret in the controller namespace, they set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 5 log a diff of the changed spec.
+
+On deletion, the finalizer deletes the Certificate and the issued Secret in the controller namespace, because owner references cannot cross namespaces. The Certificate is handled as `unstructured`, so the cert-manager Go module is not a dependency. Why this layout: [ADR 0008](../adr/0008-mutual-tls-for-agent-grpc.md).
 
 ## Data volume
 
@@ -71,8 +76,9 @@ The StatefulSet is built from `spec.podTemplate`. Only the container named `mine
 
 ## What triggers reconciliation
 
-- Changes of a `Minecraft` resource, or of the StatefulSet, Services and ConfigMap it owns
+- Changes of a `Minecraft` resource, or of the StatefulSet, Services, ConfigMap and Secrets it owns
 - Changes of a Pod with the labels of MCing, mapped by `app.kubernetes.io/instance`. The Pod is owned by the StatefulSet
+- Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
 - A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`
 

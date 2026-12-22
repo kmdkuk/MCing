@@ -38,6 +38,11 @@ patches:
   target:
     kind: Deployment
 
+# [CERTMANAGER] Client certificate of the controller for mcing-agent. Required.
+- path: manager_agent_tls_patch.yaml
+  target:
+    kind: Deployment
+
 # [CERTMANAGER] To enable cert-manager, uncomment all sections with 'CERTMANAGER'.
 # Uncomment 'CERTMANAGER' sections in crd/kustomization.yaml to enable the CA injection in the admission webhooks.
 # 'CERTMANAGER' needs to be enabled to use ca injection
@@ -118,6 +123,7 @@ replacements:
           kind: Certificate
           group: cert-manager.io
           version: v1
+          name: serving-cert # do not add the webhook names to the certificates for mcing-agent
         fieldPaths:
           - .spec.dnsNames.0
           - .spec.dnsNames.1
@@ -135,6 +141,7 @@ replacements:
           kind: Certificate
           group: cert-manager.io
           version: v1
+          name: serving-cert # do not add the webhook names to the certificates for mcing-agent
         fieldPaths:
           - .spec.dnsNames.0
           - .spec.dnsNames.1

@@ -22,7 +22,8 @@ type clientFlags struct {
 
 func newClientCmd() *cobra.Command {
 	f := clientFlags{
-		address: net.JoinHostPort("127.0.0.1", strconv.Itoa(int(constants.AgentPort))),
+		// The loopback listener does not require a client certificate.
+		address: net.JoinHostPort("127.0.0.1", strconv.Itoa(int(constants.AgentLocalPort))),
 		timeout: 0,
 	}
 	clientCmd := &cobra.Command{

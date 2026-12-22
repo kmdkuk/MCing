@@ -23,12 +23,13 @@ const saveOnTimeout = 30 * time.Second
 func (d *Downloader) setupBackup(ctx context.Context, mc *mcingv1alpha1.Minecraft) (func() error, error) {
 	podName := mc.PodName()
 
-	// Port forward to agent
+	// Port forward to the loopback listener of the agent, which does not require a client certificate.
+	// Kubernetes RBAC for pods/portforward authorizes this connection.
 	localPort, stopCh, err := d.kubeExecutor.PortForward(
 		ctx,
 		d.Options.Namespace,
 		podName,
-		int(constants.AgentPort),
+		int(constants.AgentLocalPort),
 		nil,       // No stdout needed for portforward setup logs
 		os.Stderr, // Log errors to stderr
 	)

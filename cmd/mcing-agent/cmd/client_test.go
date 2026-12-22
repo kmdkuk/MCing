@@ -113,6 +113,17 @@ func TestClientStop(t *testing.T) {
 	}
 }
 
+func TestClientDefaultAddress(t *testing.T) {
+	// Given: the client command, which has no client certificate
+	// When: its default address is read
+	got := newClientCmd().PersistentFlags().Lookup("address").DefValue
+
+	// Then: it is the loopback listener without TLS of the agent
+	if got != localDefaultAddr {
+		t.Errorf("default address = %q, want %q", got, localDefaultAddr)
+	}
+}
+
 func TestClientStopNoAgent(t *testing.T) {
 	// Given: an address where nothing listens
 	var lc net.ListenConfig

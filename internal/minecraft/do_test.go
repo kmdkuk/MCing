@@ -26,7 +26,7 @@ type mockAgentFactory struct {
 	err  error
 }
 
-func (f *mockAgentFactory) New(_ context.Context, _ string) (agent.Conn, error) {
+func (f *mockAgentFactory) New(_ context.Context, _, _ string) (agent.Conn, error) {
 	return f.conn, f.err
 }
 

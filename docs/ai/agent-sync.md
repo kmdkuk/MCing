@@ -5,13 +5,25 @@ related:
   - pkg/server/
   - pkg/rcon/
   - pkg/proto/agentrpc.proto
+  - pkg/tlsconfig/
   - cmd/mcing-agent/
-update_when: the periodic sync, an agent RPC, or the RCON connection changes
+update_when: the periodic sync, an agent RPC, the RCON connection, or the TLS of the gRPC connection changes
 ---
 
 # Agent and periodic sync
 
 The controller never connects to RCON itself. It calls the mcing-agent sidecar over gRPC (port 9080), and the agent executes commands over RCON on `127.0.0.1`. For the RPCs, see [Agent RPC](../product/agentrpc.md).
+
+## TLS
+
+The agent serves the same gRPC service on two listeners ([Why?](../adr/0008-mutual-tls-for-agent-grpc.md)):
+
+| Listener | Flag | Security | Used by |
+| -------- | ---- | -------- | ------- |
+| `:9080` | `--address`, `--tls-cert-dir` | Mutual TLS. Without `--tls-cert-dir`, no TLS | Controller |
+| `127.0.0.1:9081` | `--local-address` | None, loopback only | `kubectl mcing download` through port-forward, and the `preStop` hook of `minecraft` |
+
+`pkg/tlsconfig` builds both TLS configurations from `tls.crt`, `tls.key` and `ca.crt` in a directory and reloads them when the files change. The agent requires a client certificate with the `client auth` usage. The controller (`pkg/agent`) dials the Pod IP and verifies `Minecraft.AgentDNSName()`. Where the certificates come from: [Reconcile](reconcile.md). Tests issue certificates with `pkg/tlsconfig/tlsconfigtest`.
 
 | Caller | RPC | Purpose |
 | ------ | --- | ------- |
@@ -24,7 +36,7 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 
 ## Periodic sync
 
-`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0`, updates the player metrics, and syncs the whitelist and then the operators. A failure of the player metrics does not skip the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the player metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
+`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0` over mutual TLS, updates the player metrics, and syncs the whitelist and then the operators. A failure of the player metrics does not skip the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the player metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
 
 - **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. If enabled, adds and removes the difference between the spec and `/whitelist list`.
 - **Operators**: adds and removes the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)

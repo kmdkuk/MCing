@@ -31,6 +31,7 @@ import (
 	"github.com/kmdkuk/mcing/internal/controller"
 	"github.com/kmdkuk/mcing/internal/minecraft"
 	"github.com/kmdkuk/mcing/pkg/agent"
+	"github.com/kmdkuk/mcing/pkg/tlsconfig"
 	//+kubebuilder:scaffold:imports
 )
 
@@ -81,7 +82,11 @@ func subMain(config Config) error {
 		return err
 	}
 
-	af := agent.NewFactory()
+	af, agentCertNamespace, err := setupAgentTLS(config)
+	if err != nil {
+		setupLog.Error(err, "unable to set up TLS for mcing-agent")
+		return err
+	}
 
 	minecraftMgr, err := minecraft.NewManager(af, config.interval, mgr, mcMgrLog)
 	if err != nil {
@@ -89,26 +94,9 @@ func subMain(config Config) error {
 		return err
 	}
 
-	// Create gateway config from command-line flags
-	gatewayConfig := controller.GatewayConfig{
-		Enabled:           config.enableMCRouter,
-		DefaultDomain:     config.mcRouterDefaultDomain,
-		Namespace:         config.mcRouterNamespace,
-		ServiceAccount:    config.mcRouterServiceAccount,
-		ServiceType:       corev1.ServiceType(config.mcRouterServiceType),
-		Image:             config.mcRouterImage,
-		ReconcileInterval: config.mcRouterReconcileInterval,
-	}
-
-	// Validate mc-router service type
-	if gatewayConfig.Enabled {
-		if gatewayConfig.ServiceType != corev1.ServiceTypeLoadBalancer &&
-			gatewayConfig.ServiceType != corev1.ServiceTypeNodePort {
-			return fmt.Errorf(
-				"invalid mc-router-service-type %q: must be LoadBalancer or NodePort",
-				config.mcRouterServiceType,
-			)
-		}
+	gatewayConfig, err := newGatewayConfig(config)
+	if err != nil {
+		return err
 	}
 
 	if err = controller.NewMinecraftReconciler(
@@ -119,6 +107,10 @@ func subMain(config Config) error {
 		config.agentImageName,
 		minecraftMgr,
 		gatewayConfig,
+		controller.AgentCertConfig{
+			Namespace:  agentCertNamespace,
+			IssuerName: config.agentIssuerName,
+		},
 	).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Minecraft")
 		return err
@@ -168,6 +160,45 @@ func subMain(config Config) error {
 	}
 
 	return nil
+}
+
+// newGatewayConfig creates the gateway config from command-line flags, and validates the mc-router service type.
+func newGatewayConfig(config Config) (controller.GatewayConfig, error) {
+	gatewayConfig := controller.GatewayConfig{
+		Enabled:           config.enableMCRouter,
+		DefaultDomain:     config.mcRouterDefaultDomain,
+		Namespace:         config.mcRouterNamespace,
+		ServiceAccount:    config.mcRouterServiceAccount,
+		ServiceType:       corev1.ServiceType(config.mcRouterServiceType),
+		Image:             config.mcRouterImage,
+		ReconcileInterval: config.mcRouterReconcileInterval,
+	}
+	if gatewayConfig.Enabled &&
+		gatewayConfig.ServiceType != corev1.ServiceTypeLoadBalancer &&
+		gatewayConfig.ServiceType != corev1.ServiceTypeNodePort {
+		return gatewayConfig, fmt.Errorf(
+			"invalid mc-router-service-type %q: must be LoadBalancer or NodePort",
+			config.mcRouterServiceType,
+		)
+	}
+	return gatewayConfig, nil
+}
+
+// setupAgentTLS returns the factory of mTLS connections to mcing-agent,
+// and the namespace where the certificates of mcing-agent are created.
+func setupAgentTLS(config Config) (agent.Factory, string, error) {
+	namespace := config.agentCertNamespace
+	if namespace == "" {
+		namespace = os.Getenv(podNamespaceEnv)
+	}
+	if namespace == "" {
+		return nil, "", fmt.Errorf("--agent-cert-namespace or the %s environment variable is required", podNamespaceEnv)
+	}
+	clientCert, err := tlsconfig.NewSource(config.agentClientCertDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("unable to load the client certificate for mcing-agent: %w", err)
+	}
+	return agent.NewFactory(clientCert), namespace, nil
 }
 
 func setupWebhookCertWatcher(

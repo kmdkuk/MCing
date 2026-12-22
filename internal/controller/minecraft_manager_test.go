@@ -27,6 +27,7 @@ var _ = Describe("Stopping the periodic sync", func() {
 			"agent",
 			mgr,
 			GatewayConfig{}, //nolint:exhaustruct_v5 // mc-router disabled
+			AgentCertConfig{Namespace: "default", IssuerName: testIssuerName},
 		)
 	}
 
