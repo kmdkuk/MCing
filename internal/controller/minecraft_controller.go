@@ -85,6 +85,7 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 
 	if mc.DeletionTimestamp != nil {
+		// Stop the periodic sync, which also removes the metrics of the server.
 		r.minecraftManager.Stop(req.NamespacedName)
 
 		if !controllerutil.ContainsFinalizer(mc, constants.Finalizer) {

@@ -4,6 +4,8 @@
 ## Table of Contents
 
 - [pkg/proto/agentrpc.proto](#pkg_proto_agentrpc-proto)
+    - [GetPlayerListRequest](#mcing-GetPlayerListRequest)
+    - [GetPlayerListResponse](#mcing-GetPlayerListResponse)
     - [ReloadRequest](#mcing-ReloadRequest)
     - [ReloadResponse](#mcing-ReloadResponse)
     - [SaveAllFlushRequest](#mcing-SaveAllFlushRequest)
@@ -29,6 +31,33 @@
 <p align="right"><a href="#top">Top</a></p>
 
 ## pkg/proto/agentrpc.proto
+
+
+
+<a name="mcing-GetPlayerListRequest"></a>
+
+### GetPlayerListRequest
+GetPlayerListRequest is the request message to execute `/list` via rcon.
+
+
+
+
+
+
+<a name="mcing-GetPlayerListResponse"></a>
+
+### GetPlayerListResponse
+GetPlayerListResponse is the response message of GetPlayerList.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| online | [int32](#int32) |  | online is the number of players online. |
+| max | [int32](#int32) |  | max is the maximum number of players. |
+| players | [string](#string) | repeated | players is the names of the players online. |
+
+
+
 
 
 
@@ -205,6 +234,7 @@ Agent provides services for MCing.
 | SaveAllFlush | [SaveAllFlushRequest](#mcing-SaveAllFlushRequest) | [SaveAllFlushResponse](#mcing-SaveAllFlushResponse) |  |
 | SaveOn | [SaveOnRequest](#mcing-SaveOnRequest) | [SaveOnResponse](#mcing-SaveOnResponse) |  |
 | Stop | [StopRequest](#mcing-StopRequest) | [StopResponse](#mcing-StopResponse) |  |
+| GetPlayerList | [GetPlayerListRequest](#mcing-GetPlayerListRequest) | [GetPlayerListResponse](#mcing-GetPlayerListResponse) |  |
 
  
 

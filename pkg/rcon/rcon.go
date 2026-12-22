@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/james4k/rcon"
@@ -169,4 +171,64 @@ func Stop(remoteConsole Console) error {
 		}
 		return nil
 	}
+}
+
+// PlayerList is the result of the `list` command.
+type PlayerList struct {
+	// Online is the number of players online.
+	Online int32
+	// Max is the maximum number of players.
+	Max int32
+	// Players is the names of the players online.
+	Players []string
+}
+
+var (
+	// listPattern matches the output of `list`, for example
+	// "There are 1 of a max of 20 players online: alice" (1.16 and later),
+	// "There are 1 of a max 20 players online: alice" (1.13 to 1.15) or
+	// "There are 1/20 players online:alice" (earlier versions).
+	listPattern = regexp.MustCompile(
+		`(?s)There are (\d+)\s*(?:/|of a max(?: of)?)\s*(\d+) players online:?(.*)`,
+	)
+	// formatCodePattern matches the formatting codes that some servers add to the output.
+	formatCodePattern = regexp.MustCompile(`§.`)
+)
+
+// ListPlayers returns the players online.
+func ListPlayers(remoteConsole Console) (PlayerList, error) {
+	out, err := exec(remoteConsole, "list")
+	if err != nil {
+		return PlayerList{}, err
+	}
+	return parseList(out)
+}
+
+func parseList(out string) (PlayerList, error) {
+	m := listPattern.FindStringSubmatch(formatCodePattern.ReplaceAllString(out, ""))
+	if m == nil {
+		return PlayerList{}, fmt.Errorf("unexpected output of list: %q", out)
+	}
+	online, err := strconv.ParseInt(m[1], 10, 32)
+	if err != nil {
+		return PlayerList{}, fmt.Errorf("failed to parse the number of players: %w", err)
+	}
+	maxPlayers, err := strconv.ParseInt(m[2], 10, 32)
+	if err != nil {
+		return PlayerList{}, fmt.Errorf("failed to parse the maximum number of players: %w", err)
+	}
+	// Do not allocate by the number in the output, which the server controls.
+	players := []string{}
+	for name := range strings.FieldsFuncSeq(m[3], func(r rune) bool {
+		return r == ',' || r == '\n' || r == '\r'
+	}) {
+		if name = strings.TrimSpace(name); name != "" {
+			players = append(players, name)
+		}
+	}
+	return PlayerList{
+		Online:  int32(online),
+		Max:     int32(maxPlayers),
+		Players: players,
+	}, nil
 }

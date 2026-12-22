@@ -14,6 +14,7 @@ service Agent {
     rpc SaveAllFlush(SaveAllFlushRequest) returns (SaveAllFlushResponse);
     rpc SaveOn(SaveOnRequest) returns (SaveOnResponse);
     rpc Stop(StopRequest) returns (StopResponse);
+    rpc GetPlayerList(GetPlayerListRequest) returns (GetPlayerListResponse);
 }
 
 /**
@@ -73,3 +74,20 @@ message StopRequest {}
  * StopResponse is the response message of Stop
 */
 message StopResponse {}
+
+/**
+ * GetPlayerListRequest is the request message to execute `/list` via rcon.
+*/
+message GetPlayerListRequest {}
+
+/**
+ * GetPlayerListResponse is the response message of GetPlayerList.
+*/
+message GetPlayerListResponse {
+    // online is the number of players online.
+    int32 online = 1;
+    // max is the maximum number of players.
+    int32 max = 2;
+    // players is the names of the players online.
+    repeated string players = 3;
+}

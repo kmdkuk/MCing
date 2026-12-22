@@ -72,6 +72,70 @@ var _ = Describe("makeMinecraftContainer and setEnvVar", func() {
 			}))
 		})
 
+		It("should set mc-health probes with a generous startup probe when AutoPause is disabled", func() {
+			// Given: AutoPause disabled and no probes in the pod template
+			mc := makeMinecraft("unit-probes-default", "default")
+			mc.Spec.AutoPause.Enabled = new(false)
+			desired := []corev1.Container{{Name: constants.MinecraftContainerName}}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: all probes run mc-health, and the startup probe allows a slow first start
+			Expect(err).NotTo(HaveOccurred())
+			for _, p := range []*corev1.Probe{got.StartupProbe, got.ReadinessProbe, got.LivenessProbe} {
+				Expect(p).NotTo(BeNil())
+				Expect(p.Exec).NotTo(BeNil())
+				Expect(p.Exec.Command).To(Equal([]string{constants.HealthCommand}))
+				Expect(p.TimeoutSeconds).To(BeEquivalentTo(probeTimeoutSeconds))
+			}
+			Expect(got.StartupProbe.PeriodSeconds * got.StartupProbe.FailureThreshold).To(BeNumerically(">=", 600))
+		})
+
+		It("should use tcpSocket probes on the public port when AutoPause is enabled", func() {
+			// Given: AutoPause enabled and no probes in the pod template
+			mc := makeMinecraft("unit-probes-autopause", "default")
+			mc.Spec.AutoPause.Enabled = new(true)
+			desired := []corev1.Container{{Name: constants.MinecraftContainerName}}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: all probes connect to the lazymc port instead of running mc-health
+			Expect(err).NotTo(HaveOccurred())
+			for _, p := range []*corev1.Probe{got.StartupProbe, got.ReadinessProbe, got.LivenessProbe} {
+				Expect(p).NotTo(BeNil())
+				Expect(p.Exec).To(BeNil())
+				Expect(p.TCPSocket).NotTo(BeNil())
+				Expect(p.TCPSocket.Port.IntVal).To(Equal(constants.ServerPort))
+			}
+		})
+
+		It("should keep probes set by the user", func() {
+			// Given: a readiness probe in the pod template, and no other probes
+			mc := makeMinecraft("unit-probes-user", "default")
+			mc.Spec.AutoPause.Enabled = new(false)
+			userProbe := &corev1.Probe{
+				ProbeHandler: corev1.ProbeHandler{
+					Exec: &corev1.ExecAction{Command: []string{"true"}},
+				},
+				PeriodSeconds: 42,
+			}
+			desired := []corev1.Container{{
+				Name:           constants.MinecraftContainerName,
+				ReadinessProbe: userProbe,
+			}}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: the user probe is kept, and the others get defaults
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.ReadinessProbe).To(Equal(userProbe))
+			Expect(got.StartupProbe.Exec.Command).To(Equal([]string{constants.HealthCommand}))
+			Expect(got.LivenessProbe.Exec.Command).To(Equal([]string{constants.HealthCommand}))
+		})
+
 		It("should preserve user-specified SERVER_PORT when AutoPause is disabled", func() {
 			// Given: AutoPause disabled and user-specified SERVER_PORT
 			mc := makeMinecraft("unit-no-autopause-preserve", "default")

@@ -14,6 +14,7 @@
   - [Operators and whitelist](players.md)
   - [Backup and download](backup.md)
   - [Bring existing data](existing-data.md)
+  - [Health checks and metrics](monitoring.md)
   - [mc-router](mc-router.md)
   - [Graceful shutdown](shutdown.md)
 - [Architecture](architecture.md)

@@ -567,6 +567,109 @@ func (*StopResponse) Descriptor() ([]byte, []int) {
 	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{13}
 }
 
+// *
+// GetPlayerListRequest is the request message to execute `/list` via rcon.
+type GetPlayerListRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPlayerListRequest) Reset() {
+	*x = GetPlayerListRequest{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPlayerListRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPlayerListRequest) ProtoMessage() {}
+
+func (x *GetPlayerListRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPlayerListRequest.ProtoReflect.Descriptor instead.
+func (*GetPlayerListRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{14}
+}
+
+// *
+// GetPlayerListResponse is the response message of GetPlayerList.
+type GetPlayerListResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// online is the number of players online.
+	Online int32 `protobuf:"varint,1,opt,name=online,proto3" json:"online,omitempty"`
+	// max is the maximum number of players.
+	Max int32 `protobuf:"varint,2,opt,name=max,proto3" json:"max,omitempty"`
+	// players is the names of the players online.
+	Players       []string `protobuf:"bytes,3,rep,name=players,proto3" json:"players,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetPlayerListResponse) Reset() {
+	*x = GetPlayerListResponse{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetPlayerListResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetPlayerListResponse) ProtoMessage() {}
+
+func (x *GetPlayerListResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetPlayerListResponse.ProtoReflect.Descriptor instead.
+func (*GetPlayerListResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *GetPlayerListResponse) GetOnline() int32 {
+	if x != nil {
+		return x.Online
+	}
+	return 0
+}
+
+func (x *GetPlayerListResponse) GetMax() int32 {
+	if x != nil {
+		return x.Max
+	}
+	return 0
+}
+
+func (x *GetPlayerListResponse) GetPlayers() []string {
+	if x != nil {
+		return x.Players
+	}
+	return nil
+}
+
 var File_pkg_proto_agentrpc_proto protoreflect.FileDescriptor
 
 const file_pkg_proto_agentrpc_proto_rawDesc = "" +
@@ -588,7 +691,12 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\rSaveOnRequest\"\x10\n" +
 	"\x0eSaveOnResponse\"\r\n" +
 	"\vStopRequest\"\x0e\n" +
-	"\fStopResponse2\xaf\x03\n" +
+	"\fStopResponse\"\x16\n" +
+	"\x14GetPlayerListRequest\"[\n" +
+	"\x15GetPlayerListResponse\x12\x16\n" +
+	"\x06online\x18\x01 \x01(\x05R\x06online\x12\x10\n" +
+	"\x03max\x18\x02 \x01(\x05R\x03max\x12\x18\n" +
+	"\aplayers\x18\x03 \x03(\tR\aplayers2\xfb\x03\n" +
 	"\x05Agent\x125\n" +
 	"\x06Reload\x12\x14.mcing.ReloadRequest\x1a\x15.mcing.ReloadResponse\x12J\n" +
 	"\rSyncWhitelist\x12\x1b.mcing.SyncWhitelistRequest\x1a\x1c.mcing.SyncWhitelistResponse\x128\n" +
@@ -596,7 +704,8 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\aSaveOff\x12\x15.mcing.SaveOffRequest\x1a\x16.mcing.SaveOffResponse\x12G\n" +
 	"\fSaveAllFlush\x12\x1a.mcing.SaveAllFlushRequest\x1a\x1b.mcing.SaveAllFlushResponse\x125\n" +
 	"\x06SaveOn\x12\x14.mcing.SaveOnRequest\x1a\x15.mcing.SaveOnResponse\x12/\n" +
-	"\x04Stop\x12\x12.mcing.StopRequest\x1a\x13.mcing.StopResponseB#Z!github.com/kmdkuk/mcing/pkg/protob\x06proto3"
+	"\x04Stop\x12\x12.mcing.StopRequest\x1a\x13.mcing.StopResponse\x12J\n" +
+	"\rGetPlayerList\x12\x1b.mcing.GetPlayerListRequest\x1a\x1c.mcing.GetPlayerListResponseB#Z!github.com/kmdkuk/mcing/pkg/protob\x06proto3"
 
 var (
 	file_pkg_proto_agentrpc_proto_rawDescOnce sync.Once
@@ -610,7 +719,7 @@ func file_pkg_proto_agentrpc_proto_rawDescGZIP() []byte {
 	return file_pkg_proto_agentrpc_proto_rawDescData
 }
 
-var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_pkg_proto_agentrpc_proto_goTypes = []any{
 	(*ReloadRequest)(nil),         // 0: mcing.ReloadRequest
 	(*ReloadResponse)(nil),        // 1: mcing.ReloadResponse
@@ -626,6 +735,8 @@ var file_pkg_proto_agentrpc_proto_goTypes = []any{
 	(*SaveOnResponse)(nil),        // 11: mcing.SaveOnResponse
 	(*StopRequest)(nil),           // 12: mcing.StopRequest
 	(*StopResponse)(nil),          // 13: mcing.StopResponse
+	(*GetPlayerListRequest)(nil),  // 14: mcing.GetPlayerListRequest
+	(*GetPlayerListResponse)(nil), // 15: mcing.GetPlayerListResponse
 }
 var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
 	0,  // 0: mcing.Agent.Reload:input_type -> mcing.ReloadRequest
@@ -635,15 +746,17 @@ var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
 	8,  // 4: mcing.Agent.SaveAllFlush:input_type -> mcing.SaveAllFlushRequest
 	10, // 5: mcing.Agent.SaveOn:input_type -> mcing.SaveOnRequest
 	12, // 6: mcing.Agent.Stop:input_type -> mcing.StopRequest
-	1,  // 7: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
-	3,  // 8: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
-	5,  // 9: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
-	7,  // 10: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
-	9,  // 11: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
-	11, // 12: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
-	13, // 13: mcing.Agent.Stop:output_type -> mcing.StopResponse
-	7,  // [7:14] is the sub-list for method output_type
-	0,  // [0:7] is the sub-list for method input_type
+	14, // 7: mcing.Agent.GetPlayerList:input_type -> mcing.GetPlayerListRequest
+	1,  // 8: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
+	3,  // 9: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
+	5,  // 10: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
+	7,  // 11: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
+	9,  // 12: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
+	11, // 13: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
+	13, // 14: mcing.Agent.Stop:output_type -> mcing.StopResponse
+	15, // 15: mcing.Agent.GetPlayerList:output_type -> mcing.GetPlayerListResponse
+	8,  // [8:16] is the sub-list for method output_type
+	0,  // [0:8] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
@@ -660,7 +773,7 @@ func file_pkg_proto_agentrpc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_proto_agentrpc_proto_rawDesc), len(file_pkg_proto_agentrpc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   14,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

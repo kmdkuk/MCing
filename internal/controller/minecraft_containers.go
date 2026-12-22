@@ -13,20 +13,19 @@ import (
 )
 
 const (
-	livenessInitialDelaySeconds  = 120
-	livenessPeriodSeconds        = 60
-	readinessInitialDelaySeconds = 20
-	readinessPeriodSeconds       = 10
-	readinessFailureThreshold    = 12
-	// Autopause probe constants.
-	autopauseLivenessInitialDelay      = 30
-	autopauseLivenessPeriodSeconds     = 60
-	autopauseReadinessInitialDelay     = 10
-	autopauseReadinessPeriodSeconds    = 10
-	autopauseReadinessFailureThreshold = 12
+	// probeTimeoutSeconds bounds one probe run. mc-health starts a shell and mc-monitor,
+	// which can take longer than the Kubernetes default of 1 second on a busy node.
+	probeTimeoutSeconds = 10
+	probePeriodSeconds  = 10
+	// startupFailureThreshold allows 15 minutes for the first start, which can include
+	// downloading the server and mods and generating the world.
+	startupFailureThreshold   = 90
+	readinessFailureThreshold = 3
+	livenessPeriodSeconds     = 30
+	// livenessFailureThreshold restarts a server that stops answering for 2 minutes.
+	livenessFailureThreshold = 4
 )
 
-//nolint:funlen // container setup requires many fields
 func makeMinecraftContainer(
 	mc *mcingv1alpha1.Minecraft,
 	desired, _ []corev1.Container,
@@ -46,29 +45,6 @@ func makeMinecraftContainer(
 	c := source.DeepCopy()
 	c.Stdin = true
 	c.TTY = true
-	c.LivenessProbe = &corev1.Probe{
-		ProbeHandler: corev1.ProbeHandler{
-			Exec: &corev1.ExecAction{
-				Command: []string{
-					"mc-health",
-				},
-			},
-		},
-		InitialDelaySeconds: livenessInitialDelaySeconds,
-		PeriodSeconds:       livenessPeriodSeconds,
-	}
-	c.ReadinessProbe = &corev1.Probe{
-		ProbeHandler: corev1.ProbeHandler{
-			Exec: &corev1.ExecAction{
-				Command: []string{
-					"mc-health",
-				},
-			},
-		},
-		InitialDelaySeconds: readinessInitialDelaySeconds,
-		PeriodSeconds:       readinessPeriodSeconds,
-		FailureThreshold:    readinessFailureThreshold,
-	}
 	rconSecretName := mc.RconSecretName()
 	c.Env = append(c.Env, corev1.EnvVar{
 		Name: constants.RconPasswordEnvName,
@@ -121,28 +97,6 @@ func makeMinecraftContainer(
 	}
 
 	if *mc.Spec.AutoPause.Enabled {
-		// Override probes to check the public port (lazymc)
-		// Use tcpSocket because lazymc accepts connections even when backend is sleeping
-		c.LivenessProbe = &corev1.Probe{
-			ProbeHandler: corev1.ProbeHandler{
-				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(constants.ServerPort),
-				},
-			},
-			InitialDelaySeconds: autopauseLivenessInitialDelay,
-			PeriodSeconds:       autopauseLivenessPeriodSeconds,
-		}
-		c.ReadinessProbe = &corev1.Probe{
-			ProbeHandler: corev1.ProbeHandler{
-				TCPSocket: &corev1.TCPSocketAction{
-					Port: intstr.FromInt32(constants.ServerPort),
-				},
-			},
-			InitialDelaySeconds: autopauseReadinessInitialDelay,
-			PeriodSeconds:       autopauseReadinessPeriodSeconds,
-			FailureThreshold:    autopauseReadinessFailureThreshold,
-		}
-
 		c.Command = []string{filepath.Join(constants.LazymcPath, constants.LazymcBinName)}
 		c.Args = []string{"--config", filepath.Join(constants.LazymcPath, constants.LazymcConfigName)}
 		c.Env = setEnvVar(c.Env, corev1.EnvVar{
@@ -154,7 +108,56 @@ func makeMinecraftContainer(
 			MountPath: constants.LazymcPath,
 		})
 	}
+	setDefaultProbes(c, *mc.Spec.AutoPause.Enabled)
 	return *c, nil
+}
+
+// setDefaultProbes sets the startup, readiness and liveness probes of the Minecraft container.
+// A probe that the user set in spec.podTemplate is kept as is.
+//
+// Without autoPause, the probes run mc-health of the itzg/minecraft-server image, which pings
+// the server at SERVER_PORT. With autoPause, SERVER_PORT is the port of the server behind
+// lazymc, which is stopped while lazymc sleeps, so mc-health would fail. The probes then only
+// open a TCP connection to the public port of lazymc. lazymc starts the server only when a
+// player joins, so the probes do not wake it.
+func setDefaultProbes(c *corev1.Container, autoPause bool) {
+	handler := corev1.ProbeHandler{
+		Exec: &corev1.ExecAction{
+			Command: []string{constants.HealthCommand},
+		},
+	}
+	if autoPause {
+		handler = corev1.ProbeHandler{
+			TCPSocket: &corev1.TCPSocketAction{
+				Port: intstr.FromInt32(constants.ServerPort),
+			},
+		}
+	}
+
+	if c.StartupProbe == nil {
+		c.StartupProbe = &corev1.Probe{
+			ProbeHandler:     *handler.DeepCopy(),
+			TimeoutSeconds:   probeTimeoutSeconds,
+			PeriodSeconds:    probePeriodSeconds,
+			FailureThreshold: startupFailureThreshold,
+		}
+	}
+	if c.ReadinessProbe == nil {
+		c.ReadinessProbe = &corev1.Probe{
+			ProbeHandler:     *handler.DeepCopy(),
+			TimeoutSeconds:   probeTimeoutSeconds,
+			PeriodSeconds:    probePeriodSeconds,
+			FailureThreshold: readinessFailureThreshold,
+		}
+	}
+	if c.LivenessProbe == nil {
+		c.LivenessProbe = &corev1.Probe{
+			ProbeHandler:     *handler.DeepCopy(),
+			TimeoutSeconds:   probeTimeoutSeconds,
+			PeriodSeconds:    livenessPeriodSeconds,
+			FailureThreshold: livenessFailureThreshold,
+		}
+	}
 }
 
 // setEnvVar sets or replaces an environment variable in envs, removing duplicates.

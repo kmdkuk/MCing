@@ -85,6 +85,10 @@ var _ = Describe("Minecraft controller", func() {
 		Expect(
 			s.Spec.Template.Spec.Containers[0].ReadinessProbe.TCPSocket.Port.IntVal,
 		).To(Equal(constants.ServerPort))
+		Expect(s.Spec.Template.Spec.Containers[0].StartupProbe.TCPSocket).NotTo(BeNil())
+		Expect(
+			s.Spec.Template.Spec.Containers[0].StartupProbe.TCPSocket.Port.IntVal,
+		).To(Equal(constants.ServerPort))
 
 		// Verify ConfigMap override
 		generatedCm = &corev1.ConfigMap{}
@@ -141,6 +145,9 @@ var _ = Describe("Minecraft controller", func() {
 			"Command": Equal([]string{"mc-health"}),
 		})))
 		Expect(s.Spec.Template.Spec.Containers[0].ReadinessProbe.Exec).To(PointTo(MatchFields(IgnoreExtras, Fields{
+			"Command": Equal([]string{"mc-health"}),
+		})))
+		Expect(s.Spec.Template.Spec.Containers[0].StartupProbe.Exec).To(PointTo(MatchFields(IgnoreExtras, Fields{
 			"Command": Equal([]string{"mc-health"}),
 		})))
 	})

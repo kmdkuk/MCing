@@ -83,7 +83,11 @@ func subMain(config Config) error {
 
 	af := agent.NewFactory()
 
-	minecraftMgr := minecraft.NewManager(af, config.interval, mgr, mcMgrLog)
+	minecraftMgr, err := minecraft.NewManager(af, config.interval, mgr, mcMgrLog)
+	if err != nil {
+		setupLog.Error(err, "unable to create Minecraft manager")
+		return err
+	}
 
 	// Create gateway config from command-line flags
 	gatewayConfig := controller.GatewayConfig{
