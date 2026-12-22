@@ -18,7 +18,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | ---- | ------- | ---- |
 | `cmd/mcing-controller` | Deployment in `mcing-system` | Operator: reconcilers, webhook, periodic sync. Flags in `cmd/root.go`, wiring in `cmd/run.go` |
 | `cmd/mcing-init` | Init container of each server Pod | Copies config files to `/data`, installs lazymc, records the hash of the config in its termination message |
-| `cmd/mcing-agent` | Sidecar of each server Pod | gRPC server that talks RCON, and config file watcher |
+| `cmd/mcing-agent` | Sidecar of each server Pod | gRPC server that talks RCON, and config file watcher. Also `client stop` for the `preStop` hook and `install-tools` for the init container that copies the binary |
 | `cmd/kubectl-mcing` | kubectl plugin | `download`, `suspend` and `resume` commands |
 
 ## Packages

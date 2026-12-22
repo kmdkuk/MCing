@@ -49,6 +49,13 @@ const (
 	AgentContainerName = "mcing-agent"
 	AgentPort          = int32(9080)
 	AgentPortName      = "agent-port"
+	AgentBinName       = "mcing-agent"
+
+	// InstallToolsContainerName is the init container that copies mcing-agent to ToolsPath,
+	// so that the minecraft container can run it as its preStop hook.
+	InstallToolsContainerName = "mcing-install-tools"
+	ToolsVolumeName           = "mcing-tools"
+	ToolsPath                 = "/mcing-tools"
 
 	InitContainerName  = "mcing-init"
 	ImagePrefix        = "ghcr.io/kmdkuk/"

@@ -74,6 +74,7 @@ func TestSyncWhitelist(t *testing.T) {
 				logger:                   logger,
 				conn:                     tt.mock,
 				dataPath:                 tempDir,
+				stopper:                  nil,
 			}
 			_, err := s.SyncWhitelist(context.Background(), tt.req)
 			if (err != nil) != tt.wantErr {
@@ -127,6 +128,7 @@ func TestSyncOps(t *testing.T) {
 				logger:                   logger,
 				conn:                     tt.mock,
 				dataPath:                 tempDir,
+				stopper:                  nil,
 			}
 			_, err := s.SyncOps(context.Background(), tt.req)
 			if (err != nil) != tt.wantErr {

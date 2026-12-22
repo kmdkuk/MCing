@@ -15,6 +15,7 @@
   - [Backup and download](backup.md)
   - [Bring existing data](existing-data.md)
   - [mc-router](mc-router.md)
+  - [Graceful shutdown](shutdown.md)
 - [Architecture](architecture.md)
 
 # References

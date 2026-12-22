@@ -151,4 +151,37 @@ var _ = Describe("makeMinecraftContainer and setEnvVar", func() {
 			Expect(orig).To(Equal(snapshot))
 		})
 	})
+
+	Context("graceful shutdown", func() {
+		It("should stop the server through mcing-agent in the preStop hook", func() {
+			// Given: AutoPause disabled and a minecraft container with its own preStop hook
+			mc := makeMinecraft("unit-prestop", "default")
+			mc.Spec.AutoPause.Enabled = new(false)
+			desired := []corev1.Container{
+				{
+					Name:  constants.MinecraftContainerName,
+					Image: constants.DefaultServerImage,
+					Lifecycle: &corev1.Lifecycle{
+						PreStop: &corev1.LifecycleHandler{
+							Exec: &corev1.ExecAction{Command: []string{"true"}},
+						},
+					},
+				},
+			}
+
+			// When: makeMinecraftContainer is called
+			got, err := makeMinecraftContainer(mc, desired, nil)
+
+			// Then: the preStop hook runs mcing-agent from the tools volume, which is mounted read-only
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.Lifecycle.PreStop.Exec.Command).To(Equal(
+				[]string{"/mcing-tools/mcing-agent", "client", "stop"},
+			))
+			Expect(got.VolumeMounts).To(ContainElement(corev1.VolumeMount{
+				Name:      constants.ToolsVolumeName,
+				MountPath: constants.ToolsPath,
+				ReadOnly:  true,
+			}))
+		})
+	})
 })

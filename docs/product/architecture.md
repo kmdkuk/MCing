@@ -25,10 +25,11 @@ graph TD
             subgraph STS ["StatefulSet mcing-NAME"]
                 subgraph Pod ["Pod"]
                     Init["init: mcing-init"]
+                    Tools["init: mcing-install-tools"]
                     MC["minecraft<br/>(user image)"]
                     Agent["mcing-agent<br/>(sidecar)"]
                 end
-                Volumes["Volumes:<br/>minecraft-data PVC<br/>config ConfigMap"]
+                Volumes["Volumes:<br/>minecraft-data PVC<br/>config ConfigMap<br/>mcing-tools emptyDir"]
             end
 
             Svc["Service mcing-NAME<br/>:25565 server-port<br/>:25575 rcon-port"]
@@ -81,6 +82,7 @@ Each Minecraft server pod contains the following containers:
 | Container     | Image                           | Description                                      |
 | ------------- | ------------------------------- | ------------------------------------------------ |
 | `mcing-init`  | `ghcr.io/kmdkuk/mcing-init`     | Init container that prepares config files        |
+| `mcing-install-tools` | `ghcr.io/kmdkuk/mcing-agent` | Init container that copies `mcing-agent` for the `preStop` hook. See [Graceful shutdown](shutdown.md) |
 | `minecraft`   | User-specified (e.g., `itzg/minecraft-server`) | The actual Minecraft server       |
 | `mcing-agent` | `ghcr.io/kmdkuk/mcing-agent`    | Sidecar for RCON operations and server management |
 

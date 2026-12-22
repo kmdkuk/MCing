@@ -9,12 +9,13 @@ import (
 )
 
 // NewAgentService creates a new AgentServer.
-// NewAgentService creates a new AgentServer.
-func NewAgentService(logger *zap.Logger, conn rcon.Console) proto.AgentServer {
+// The Stop RPC uses stopper, which the caller may share with other triggers of the shutdown.
+func NewAgentService(logger *zap.Logger, conn rcon.Console, stopper *Stopper) proto.AgentServer {
 	return agentService{ //nolint:exhaustruct_v5 // unimplemented embedded struct
 		logger:   logger.With(zap.String("service", "mcing-agent")),
 		conn:     conn,
 		dataPath: constants.DataPath,
+		stopper:  stopper,
 	}
 }
 
@@ -24,4 +25,5 @@ type agentService struct {
 	logger   *zap.Logger
 	conn     rcon.Console
 	dataPath string
+	stopper  *Stopper
 }

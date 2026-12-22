@@ -103,5 +103,6 @@ update_when: the resources created for a server, their names, or the way to reac
 | [Backup and download](backup.md) | Download server data with the kubectl plugin |
 | [Bring existing data](existing-data.md) | Run a server on an existing `PersistentVolumeClaim` with your world data |
 | [mc-router](mc-router.md) | Share one external IP between servers by hostname |
+| [Graceful shutdown](shutdown.md) | Save the world and stop the server before the Pod is deleted |
 
 See the [Minecraft custom resource](crd_minecraft.md) for every field.

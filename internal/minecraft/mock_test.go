@@ -72,6 +72,14 @@ func (m *mockAgentConn) SaveOn(
 	return &proto.SaveOnResponse{}, nil
 }
 
+func (m *mockAgentConn) Stop(
+	_ context.Context,
+	_ *proto.StopRequest,
+	_ ...grpc.CallOption,
+) (*proto.StopResponse, error) {
+	return &proto.StopResponse{}, nil
+}
+
 func (m *mockAgentConn) Close() error {
 	return nil
 }

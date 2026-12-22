@@ -13,6 +13,7 @@ service Agent {
     rpc SaveOff(SaveOffRequest) returns (SaveOffResponse);
     rpc SaveAllFlush(SaveAllFlushRequest) returns (SaveAllFlushResponse);
     rpc SaveOn(SaveOnRequest) returns (SaveOnResponse);
+    rpc Stop(StopRequest) returns (StopResponse);
 }
 
 /**
@@ -60,3 +61,15 @@ message SaveAllFlushResponse {}
 
 message SaveOnRequest {}
 message SaveOnResponse {}
+
+/**
+ * StopRequest is the request message to execute `/save-all flush` and then `/stop` via rcon.
+ * The agent runs this sequence at most once, and the response is returned after the server
+ * has closed the rcon connection, that is, after it has stopped.
+*/
+message StopRequest {}
+
+/**
+ * StopResponse is the response message of Stop
+*/
+message StopResponse {}

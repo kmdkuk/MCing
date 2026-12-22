@@ -12,6 +12,8 @@
     - [SaveOffResponse](#mcing-SaveOffResponse)
     - [SaveOnRequest](#mcing-SaveOnRequest)
     - [SaveOnResponse](#mcing-SaveOnResponse)
+    - [StopRequest](#mcing-StopRequest)
+    - [StopResponse](#mcing-StopResponse)
     - [SyncOpsRequest](#mcing-SyncOpsRequest)
     - [SyncOpsResponse](#mcing-SyncOpsResponse)
     - [SyncWhitelistRequest](#mcing-SyncWhitelistRequest)
@@ -110,6 +112,28 @@ ReloadResponse is the response message of Reload
 
 
 
+<a name="mcing-StopRequest"></a>
+
+### StopRequest
+StopRequest is the request message to execute `/save-all flush` and then `/stop` via rcon.
+The agent runs this sequence at most once, and the response is returned after the server
+has closed the rcon connection, that is, after it has stopped.
+
+
+
+
+
+
+<a name="mcing-StopResponse"></a>
+
+### StopResponse
+StopResponse is the response message of Stop
+
+
+
+
+
+
 <a name="mcing-SyncOpsRequest"></a>
 
 ### SyncOpsRequest
@@ -180,6 +204,7 @@ Agent provides services for MCing.
 | SaveOff | [SaveOffRequest](#mcing-SaveOffRequest) | [SaveOffResponse](#mcing-SaveOffResponse) |  |
 | SaveAllFlush | [SaveAllFlushRequest](#mcing-SaveAllFlushRequest) | [SaveAllFlushResponse](#mcing-SaveAllFlushResponse) |  |
 | SaveOn | [SaveOnRequest](#mcing-SaveOnRequest) | [SaveOnResponse](#mcing-SaveOnResponse) |  |
+| Stop | [StopRequest](#mcing-StopRequest) | [StopResponse](#mcing-StopResponse) |  |
 
  
 

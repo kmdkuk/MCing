@@ -80,6 +80,11 @@ var _ = Describe("Minecraft controller", func() {
 					"MountPath": Equal(constants.ConfigPath),
 				}),
 				"2": MatchFields(IgnoreExtras, Fields{
+					"Name":      Equal(constants.ToolsVolumeName),
+					"MountPath": Equal(constants.ToolsPath),
+					"ReadOnly":  BeTrue(),
+				}),
+				"3": MatchFields(IgnoreExtras, Fields{
 					"Name":      Equal(constants.LazymcVolumeName),
 					"MountPath": Equal(constants.LazymcPath),
 				}),
@@ -88,9 +93,9 @@ var _ = Describe("Minecraft controller", func() {
 				"PreStop": PointTo(MatchFields(IgnoreExtras, Fields{
 					"Exec": PointTo(MatchFields(IgnoreExtras, Fields{
 						"Command": Equal([]string{
-							"/bin/sh",
-							"-c",
-							"rcon-cli stop || true",
+							"/mcing-tools/mcing-agent",
+							"client",
+							"stop",
 						}),
 					})),
 				})),
@@ -117,6 +122,29 @@ var _ = Describe("Minecraft controller", func() {
 				}),
 			}),
 		}))
+		Expect(s.Spec.Template.Spec.InitContainers).To(MatchAllElementsWithIndex(IndexIdentity, Elements{
+			"0": MatchFields(IgnoreExtras, Fields{
+				"Name": Equal(constants.InitContainerName),
+			}),
+			"1": MatchFields(IgnoreExtras, Fields{
+				"Name":  Equal(constants.InstallToolsContainerName),
+				"Image": Equal("ghcr.io/kmdkuk/mcing-agent:" + strings.TrimPrefix(version.Version, "v")),
+				"Args":  Equal([]string{"install-tools", "--dest", constants.ToolsPath}),
+				"VolumeMounts": MatchAllElementsWithIndex(IndexIdentity, Elements{
+					"0": MatchFields(IgnoreExtras, Fields{
+						"Name":      Equal(constants.ToolsVolumeName),
+						"MountPath": Equal(constants.ToolsPath),
+					}),
+				}),
+			}),
+		}))
+		Expect(s.Spec.Template.Spec.Volumes).To(ContainElement(MatchFields(IgnoreExtras, Fields{
+			"Name": Equal(constants.ToolsVolumeName),
+			"VolumeSource": MatchFields(IgnoreExtras, Fields{
+				"EmptyDir": Not(BeNil()),
+			}),
+		})))
+		Expect(s.Spec.Template.Spec.TerminationGracePeriodSeconds).To(PointTo(BeNumerically("==", 30)))
 		Expect(s.Spec.VolumeClaimTemplates).To(HaveLen(1))
 		Expect(s.Spec.VolumeClaimTemplates[0].ObjectMeta.Name).To(Equal("minecraft-data"))
 	})
@@ -191,5 +219,29 @@ var _ = Describe("Minecraft controller", func() {
 				})),
 			}),
 		})))
+	})
+
+	It("should keep the termination grace period and init containers of the pod template", func() {
+		// Given: a Minecraft resource with a longer grace period and an init container of the user
+		mc := makeMinecraft("test-grace-period", namespace)
+		mc.Spec.PodTemplate.Spec.TerminationGracePeriodSeconds = new(int64(300))
+		mc.Spec.PodTemplate.Spec.InitContainers = []corev1.Container{
+			{Name: "user-init", Image: "busybox"},
+		}
+
+		// When: the resource is created
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+
+		// Then: the StatefulSet keeps both, and the init container of the user runs last
+		s := new(appsv1.StatefulSet)
+		Eventually(func() error {
+			return k8sClient.Get(ctx, types.NamespacedName{Name: mc.PrefixedName(), Namespace: namespace}, s)
+		}).Should(Succeed())
+		Expect(s.Spec.Template.Spec.TerminationGracePeriodSeconds).To(PointTo(BeNumerically("==", 300)))
+		Expect(s.Spec.Template.Spec.InitContainers).To(MatchAllElementsWithIndex(IndexIdentity, Elements{
+			"0": MatchFields(IgnoreExtras, Fields{"Name": Equal(constants.InitContainerName)}),
+			"1": MatchFields(IgnoreExtras, Fields{"Name": Equal(constants.InstallToolsContainerName)}),
+			"2": MatchFields(IgnoreExtras, Fields{"Name": Equal("user-init")}),
+		}))
 	})
 })
