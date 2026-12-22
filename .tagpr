@@ -6,6 +6,8 @@
 	vPrefix = true
 	# tagpr rewrites newTag, the controller image tag, in this file.
 	versionFile = kustomization.yaml
+	# Sets version and appVersion of the Helm chart to the version of the release PR.
+	postVersionCommand = make helm-chart-version CHART_VERSION="$TAGPR_NEXT_VERSION"
 	# Release notes are on the GitHub release page; CHANGELOG.md is no longer updated.
 	changelog = false
 	# GoReleaser in release.yaml creates the GitHub release from the tag.

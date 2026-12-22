@@ -4,6 +4,7 @@ name: tagpr
 # has unreleased changes, and pushes the tag v<version> when that PR is
 # merged. The tag starts release.yaml, which runs GoReleaser.
 # Configuration: .tagpr. Procedure: docs/human/release.md.
+# postVersionCommand in .tagpr runs `make helm-chart-version`, which needs the tools from aqua.
 #
 # Uses the repository's GitHub App token, not GITHUB_TOKEN: a tag or a PR
 # branch pushed with GITHUB_TOKEN does not start other workflows, so
@@ -36,6 +37,11 @@ jobs:
         with:
           token: ${{ steps.generate.outputs.token }}
           persist-credentials: false
+      - uses: aquaproj/aqua-installer@v4.2.1
+        with:
+          aqua_version: v2.66.6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: Songmu/tagpr@v1.22.1
         env:
           GITHUB_TOKEN: ${{ steps.generate.outputs.token }}

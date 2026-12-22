@@ -45,7 +45,7 @@ make manifests generate apidoc proto helm-chart
 
 A hand-written file in `config/` that the chart needs, such as a new Role, needs a line in `hack/sync-chart.sh` and a template in `charts/mcing/templates/`. `hack/chart/` compares the rendered chart with `config/`.
 
-The `version` and `appVersion` of `charts/mcing/Chart.yaml` must equal `newTag` of `kustomization.yaml`; `TestChartVersion` checks it. A release PR sets both with `make helm-chart-version CHART_VERSION=<version>`, and the release workflow packages the chart with the version of the tag.
+The `version` and `appVersion` of `charts/mcing/Chart.yaml` must equal `newTag` of `kustomization.yaml`; `TestChartVersion` checks it. tagpr sets both in the release PR by running `make helm-chart-version` through `postVersionCommand` in `.tagpr`, and the release workflow packages the chart with the version of the tag.
 
 ## Check in CI
 
