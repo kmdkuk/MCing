@@ -15,7 +15,14 @@ spec:
     singular: minecraft
   scope: Namespaced
   versions:
-    - name: v1alpha1
+    - additionalPrinterColumns:
+        - jsonPath: .status.conditions[?(@.type=="RestartRequired")].status
+          name: Restart Required
+          type: string
+        - jsonPath: .metadata.creationTimestamp
+          name: Age
+          type: date
+      name: v1alpha1
       schema:
         openAPIV3Schema:
           description: Minecraft is the Schema for the minecrafts API.
@@ -63,10 +70,18 @@ spec:
                         type: string
                       type: array
                   type: object
+                existingDataClaimName:
+                  description: |-
+                    ExistingDataClaimName is the name of an existing `PersistentVolumeClaim` in the same namespace.
+                    It is mounted at /data instead of a claim created from `volumeClaimTemplates`.
+                    Use it to bring existing world data into MCing. MCing does not own or delete this claim.
+                    It cannot be set, changed or removed after creation.
+                  nullable: true
+                  type: string
                 externalHostname:
                   description: |-
                     ExternalHostname is the custom hostname for mc-router routing.
-                    If not set, FQDN will be generated as <name>.<namespace>.<default-domain>.
+                    If not set, FQDN will be generated as `<name>.<namespace>.<default-domain>`.
                     Only used when mc-router is enabled on the controller.
                   type: string
                 ops:
@@ -8882,10 +8897,18 @@ spec:
                           type: string
                       type: object
                   type: object
+                suspend:
+                  default: false
+                  description: |-
+                    Suspend stops the server by scaling its StatefulSet to zero replicas while keeping its data.
+                    Set it back to false to start the server again.
+                    This field records the intent of a user; the controller never changes it.
+                  type: boolean
                 volumeClaimTemplates:
                   description: |-
                     PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft.
-                    A claim named "minecraft-data" must be included in the list.
+                    A claim named "minecraft-data" must be included in the list unless `existingDataClaimName` is set.
+                    It must be empty when `existingDataClaimName` is set.
                   items:
                     description: |-
                       PersistentVolumeClaim is a user's request for and claim to a persistent volume.
@@ -9103,7 +9126,6 @@ spec:
                       - spec
                     type: object
                   maxItems: 1
-                  minItems: 1
                   type: array
                 whitelist:
                   description: whitelist
@@ -9121,10 +9143,71 @@ spec:
                   type: object
               required:
                 - podTemplate
-                - volumeClaimTemplates
               type: object
             status:
               description: MinecraftStatus defines the observed state of Minecraft.
+              properties:
+                conditions:
+                  description: |-
+                    Conditions represent the latest available observations of the Minecraft server.
+                    The RestartRequired condition is True when the configuration has changed since the server started.
+                  items:
+                    description: Condition contains details for one aspect of the current state of this API Resource.
+                    properties:
+                      lastTransitionTime:
+                        description: |-
+                          lastTransitionTime is the last time the condition transitioned from one status to another.
+                          This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+                        format: date-time
+                        type: string
+                      message:
+                        description: |-
+                          message is a human readable message indicating details about the transition.
+                          This may be an empty string.
+                        maxLength: 32768
+                        type: string
+                      observedGeneration:
+                        description: |-
+                          observedGeneration represents the .metadata.generation that the condition was set based upon.
+                          For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                          with respect to the current state of the instance.
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      reason:
+                        description: |-
+                          reason contains a programmatic identifier indicating the reason for the condition's last transition.
+                          Producers of specific condition types may define expected values and meanings for this field,
+                          and whether the values are considered a guaranteed API.
+                          The value should be a CamelCase string.
+                          This field may not be empty.
+                        maxLength: 1024
+                        minLength: 1
+                        pattern: ^[A-Za-z]([A-Za-z0-9_,:]*[A-Za-z0-9_])?$
+                        type: string
+                      status:
+                        description: status of the condition, one of True, False, Unknown.
+                        enum:
+                          - "True"
+                          - "False"
+                          - Unknown
+                        type: string
+                      type:
+                        description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                        maxLength: 316
+                        pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?(([A-Za-z0-9][-A-Za-z0-9_.]*)?[A-Za-z0-9])$
+                        type: string
+                    required:
+                      - lastTransitionTime
+                      - message
+                      - reason
+                      - status
+                      - type
+                    type: object
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - type
+                  x-kubernetes-list-type: map
               type: object
           type: object
       served: true

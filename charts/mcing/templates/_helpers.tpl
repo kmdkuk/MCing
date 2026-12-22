@@ -56,6 +56,26 @@ app.kubernetes.io/component: controller
 {{- printf "%s-serving-cert" (include "mcing.fullname" .) }}
 {{- end }}
 
+{{/* Name of the self-signed cert-manager Issuer, which signs the agent CA. */}}
+{{- define "mcing.selfSignedIssuerName" -}}
+{{- printf "%s-selfsigned-issuer" (include "mcing.fullname" .) }}
+{{- end }}
+
+{{/* Name of the Certificate and the Secret of the CA for mcing-agent. */}}
+{{- define "mcing.agentCAName" -}}
+{{- printf "%s-agent-ca" (include "mcing.fullname" .) }}
+{{- end }}
+
+{{/* Name of the Issuer backed by the CA for mcing-agent. */}}
+{{- define "mcing.agentCAIssuerName" -}}
+{{- printf "%s-agent-ca-issuer" (include "mcing.fullname" .) }}
+{{- end }}
+
+{{/* Name of the Certificate and the Secret of the client certificate of the controller. */}}
+{{- define "mcing.agentClientCertName" -}}
+{{- printf "%s-agent-client-cert" (include "mcing.fullname" .) }}
+{{- end }}
+
 {{/*
 Webhook configuration from files/generated, with the names, the Service
 and the CA of this release. Call it with (list . "file name").

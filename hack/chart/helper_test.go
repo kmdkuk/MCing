@@ -107,6 +107,26 @@ func readConfig[T any](t *testing.T, path, kind string) *T {
 	return nil
 }
 
+// readConfigSpec returns the spec of the object "Kind/name" from a multi-document file in config/.
+func readConfigSpec(t *testing.T, path, key string) map[string]any {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(rootDir(t), path))
+	require.NoError(t, err)
+	return specOf(t, splitObjects(t, content), key)
+}
+
+// specOf returns the spec of the object "Kind/name".
+func specOf(t *testing.T, objects map[string][]byte, key string) map[string]any {
+	t.Helper()
+	doc, ok := objects[key]
+	require.True(t, ok, "%s is not rendered; got %v", key, keys(objects))
+	obj := map[string]any{}
+	require.NoError(t, yaml.Unmarshal(doc, &obj))
+	spec, ok := obj["spec"].(map[string]any)
+	require.True(t, ok, key)
+	return spec
+}
+
 func keys(objects map[string][]byte) []string {
 	result := make([]string, 0, len(objects))
 	for k := range objects {

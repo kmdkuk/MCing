@@ -52,6 +52,7 @@ spec:
             - --agent-image-name={{ . }}
             {{- end }}
             {{- end }}
+            - --agent-issuer-name={{ include "mcing.agentCAIssuerName" . }}
             - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
             {{- with .Values.mcRouter }}
             {{- if .enabled }}
@@ -67,6 +68,11 @@ spec:
             {{- with .Values.controller.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
           ports:
             - name: webhook-server
               containerPort: 9443
@@ -98,10 +104,16 @@ spec:
             - name: webhook-certs
               mountPath: /tmp/k8s-webhook-server/serving-certs
               readOnly: true
+            - name: agent-client-cert
+              mountPath: /etc/mcing/agent-client-tls
+              readOnly: true
       volumes:
         - name: webhook-certs
           secret:
             secretName: {{ include "mcing.webhookSecretName" . }}
+        - name: agent-client-cert
+          secret:
+            secretName: {{ include "mcing.agentClientCertName" . }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

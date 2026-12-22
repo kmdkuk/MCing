@@ -70,6 +70,7 @@ webhook:
   caBundle: ""
   certManager:
     # -- Issue the webhook certificate with cert-manager and inject its CA into the webhook configurations.
+    # When false, bring your own webhook certificate. cert-manager is still required for the certificates of mcing-agent.
     enabled: true
     # -- Issuer of the certificate. If empty, the chart creates a self-signed Issuer.
     issuerRef: {}

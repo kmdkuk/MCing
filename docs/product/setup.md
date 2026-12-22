@@ -17,7 +17,7 @@ The chart is published as an OCI artifact on GitHub Container Registry. Its vers
 
 1. Install [cert-manager][]
 
-    The chart issues the certificate for the admission webhooks with cert-manager by default.
+    cert-manager is required. It issues the certificates of the admission webhooks and of the [connection between the controller and mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent).
 
     ```console
     $ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
@@ -66,7 +66,7 @@ $ helm show values oci://ghcr.io/kmdkuk/charts/mcing
 | `webhook.certManager.enabled` | `true` | Issue the webhook certificate with cert-manager |
 | `webhook.certManager.issuerRef` | A self-signed Issuer | Issuer of the webhook certificate |
 | `webhook.secretName` | `<fullname>-webhook-server-cert` | Secret with the webhook certificate |
-| `webhook.caBundle` | | CA of the webhook certificate, when cert-manager is disabled |
+| `webhook.caBundle` | | CA of the webhook certificate, when `webhook.certManager.enabled` is false |
 
 For example, to enable mc-router:
 
@@ -79,9 +79,9 @@ $ helm upgrade --install mcing oci://ghcr.io/kmdkuk/charts/mcing \
 
 The chart grants permissions to the service account of mc-router in `mcRouter.namespace`, so you do not need to change any binding.
 
-### Without cert-manager
+### Bringing your own webhook certificate
 
-Set `webhook.certManager.enabled=false`. Then create a TLS Secret for the DNS name `<fullname>-webhook-service.<namespace>.svc` yourself, name it in `webhook.secretName`, and set `webhook.caBundle` to the base64 encoded CA certificate that signed it.
+cert-manager is still needed for the certificates of mcing-agent. Only the webhook certificate is yours: set `webhook.certManager.enabled=false`. Then create a TLS Secret for the DNS name `<fullname>-webhook-service.<namespace>.svc` yourself, name it in `webhook.secretName`, and set `webhook.caBundle` to the base64 encoded CA certificate that signed it.
 
 ## Installing with manifests
 
@@ -146,6 +146,8 @@ From this version, the controller connects to mcing-agent over mutual TLS. Upgra
    Until then, it does not change the existing StatefulSet
 3. The controller updates the StatefulSet, which restarts the Pod with the new mcing-agent and its certificate
 
+This section is about `install.yaml`. Every version of the Helm chart already has mutual TLS.
+
 Between steps 1 and 3, the [periodic sync](players.md) of operators and the whitelist fails and is retried.
 Use a `kubectl-mcing` of the same version, because `kubectl mcing download` connects to another port of the agent.
 
@@ -176,5 +178,7 @@ $ kubectl -n mcing-system delete secrets mcing-agent-client-cert
 
 cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
 The periodic sync fails until all of them are issued again.
+
+With Helm, the CA Secret is `<fullname>-agent-ca` and the client certificate Secret is `<fullname>-agent-client-cert`, in the release namespace.
 
 [cert-manager]: https://cert-manager.io/

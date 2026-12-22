@@ -76,13 +76,51 @@ func TestDefaultValues(t *testing.T) {
 		"--health-probe-bind-address=:8081",
 		"--metrics-bind-address=:8080",
 		"--check-interval=1m",
+		"--agent-issuer-name=mcing-agent-ca-issuer",
 		"--webhook-cert-path=/tmp/k8s-webhook-server/serving-certs",
 	}, container.Args)
-	require.Equal(t, "mcing-webhook-server-cert", deploy.Spec.Template.Spec.Volumes[0].Secret.SecretName)
+	require.Equal(t, "mcing-webhook-server-cert", volumeSecret(t, deploy, "webhook-certs"))
+
+	// Then: the controller knows its namespace and mounts the client certificate for mcing-agent
+	require.Contains(t, container.Env, corev1.EnvVar{
+		Name: "POD_NAMESPACE",
+		ValueFrom: &corev1.EnvVarSource{
+			FieldRef: &corev1.ObjectFieldSelector{FieldPath: "metadata.namespace"},
+		},
+	})
+	require.Equal(t, "mcing-agent-client-cert", volumeSecret(t, deploy, "agent-client-cert"))
+	require.Contains(t, container.VolumeMounts, corev1.VolumeMount{
+		Name: "agent-client-cert", MountPath: "/etc/mcing/agent-client-tls", ReadOnly: true,
+	})
 
 	// Then: the webhook Service selects the controller Pods
 	svc := decode[corev1.Service](t, objects, "Service/mcing-webhook-service")
 	require.Equal(t, deploy.Spec.Selector.MatchLabels, svc.Spec.Selector)
+}
+
+func TestAgentCertificates(t *testing.T) {
+	t.Parallel()
+
+	// Given: the default values
+	// When: the chart is rendered
+	objects := mustRender(t)
+
+	// Then: the certificates for mcing-agent are those in config/, except the names
+	for _, key := range []string{
+		"Certificate/mcing-agent-ca", "Issuer/mcing-agent-ca-issuer", "Certificate/mcing-agent-client-cert",
+		"Issuer/mcing-selfsigned-issuer",
+	} {
+		require.Contains(t, objects, key)
+	}
+	const agentCerts = "config/certmanager/agent_certificate.yaml"
+	wantCA := readConfigSpec(t, agentCerts, "Certificate/agent-ca")
+	wantCA["issuerRef"] = map[string]any{"kind": "Issuer", "name": "mcing-selfsigned-issuer"}
+	require.Equal(t, wantCA, specOf(t, objects, "Certificate/mcing-agent-ca"))
+	require.Equal(t, readConfigSpec(t, agentCerts, "Issuer/agent-ca-issuer"),
+		specOf(t, objects, "Issuer/mcing-agent-ca-issuer"))
+	wantClient := readConfigSpec(t, agentCerts, "Certificate/agent-client-cert")
+	wantClient["issuerRef"] = map[string]any{"kind": "Issuer", "name": "mcing-agent-ca-issuer"}
+	require.Equal(t, wantClient, specOf(t, objects, "Certificate/mcing-agent-client-cert"))
 }
 
 func TestMCRouter(t *testing.T) {
@@ -136,9 +174,12 @@ func TestWithoutCertManager(t *testing.T) {
 		"--set", "webhook.caBundle=Y2EK",
 	)
 
-	// Then: no cert-manager resources and no CRD are rendered
+	// Then: no webhook certificate and no CRD are rendered, but the certificates for mcing-agent are
 	require.NotContains(t, objects, "Certificate/mcing-serving-cert")
-	require.NotContains(t, objects, "Issuer/mcing-selfsigned-issuer")
+	require.Contains(t, objects, "Issuer/mcing-selfsigned-issuer")
+	require.Contains(t, objects, "Certificate/mcing-agent-ca")
+	require.Contains(t, objects, "Issuer/mcing-agent-ca-issuer")
+	require.Contains(t, objects, "Certificate/mcing-agent-client-cert")
 	require.NotContains(t, objects, "CustomResourceDefinition/minecrafts.mcing.kmdkuk.com")
 
 	// Then: the webhooks have the CA bundle and the controller mounts the Secret
@@ -149,7 +190,7 @@ func TestWithoutCertManager(t *testing.T) {
 		require.Equal(t, []byte("ca\n"), w.ClientConfig.CABundle)
 	}
 	deploy := decode[appsv1.Deployment](t, objects, "Deployment/mcing-controller")
-	require.Equal(t, "my-cert", deploy.Spec.Template.Spec.Volumes[0].Secret.SecretName)
+	require.Equal(t, "my-cert", volumeSecret(t, deploy, "webhook-certs"))
 }
 
 func TestIssuerRef(t *testing.T) {
@@ -162,13 +203,25 @@ func TestIssuerRef(t *testing.T) {
 		"--set", "webhook.certManager.issuerRef.name=my-issuer",
 	)
 
-	// Then: the certificate uses it, and no Issuer is created
-	require.NotContains(t, objects, "Issuer/mcing-selfsigned-issuer")
+	// Then: the webhook certificate uses it; the self-signed Issuer is still created for the agent CA
+	require.Contains(t, objects, "Issuer/mcing-selfsigned-issuer")
 	cert := map[string]any{}
 	require.NoError(t, yaml.Unmarshal(objects["Certificate/mcing-serving-cert"], &cert))
 	spec, ok := cert["spec"].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, map[string]any{"kind": "ClusterIssuer", "name": "my-issuer"}, spec["issuerRef"])
+}
+
+func volumeSecret(t *testing.T, deploy *appsv1.Deployment, name string) string {
+	t.Helper()
+	for _, v := range deploy.Spec.Template.Spec.Volumes {
+		if v.Name == name {
+			require.NotNil(t, v.Secret, name)
+			return v.Secret.SecretName
+		}
+	}
+	require.FailNow(t, "volume not found", name)
+	return ""
 }
 
 func TestInvalidValues(t *testing.T) {
@@ -211,4 +264,13 @@ func TestLongName(t *testing.T) {
 	for _, w := range mutating.Webhooks {
 		require.Equal(t, name, w.ClientConfig.Service.Name)
 	}
+
+	// Then: the controller refers to the rendered agent CA Issuer
+	decode[map[string]any](t, objects, "Issuer/"+fullname+"-agent-ca-issuer")
+	deploy := decode[appsv1.Deployment](t, objects, "Deployment/"+fullname+"-controller")
+	require.Contains(
+		t,
+		deploy.Spec.Template.Spec.Containers[0].Args,
+		"--agent-issuer-name="+fullname+"-agent-ca-issuer",
+	)
 }
