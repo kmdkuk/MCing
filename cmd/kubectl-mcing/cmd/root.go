@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/cli-runtime/pkg/genericclioptions"
@@ -62,6 +63,9 @@ This plugin provides commands to interact with Minecraft servers managed by MCin
 				return err
 			}
 			if err = corev1.AddToScheme(scheme); err != nil {
+				return err
+			}
+			if err = appsv1.AddToScheme(scheme); err != nil {
 				return err
 			}
 

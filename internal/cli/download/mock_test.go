@@ -17,6 +17,7 @@ type MockKubeExecutor struct {
 
 //nolint:errcheck // mock implementation
 func (m *MockKubeExecutor) PortForward(
+	_ context.Context,
 	namespace, podName string,
 	remotePort int,
 	out, errOut io.Writer,

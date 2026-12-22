@@ -19,7 +19,12 @@ import (
 
 // Executor abstracts Kubernetes operations.
 type Executor interface {
-	PortForward(namespace, podName string, remotePort int, out, errOut io.Writer) (int, chan struct{}, error)
+	PortForward(
+		ctx context.Context,
+		namespace, podName string,
+		remotePort int,
+		out, errOut io.Writer,
+	) (int, chan struct{}, error)
 	Exec(
 		ctx context.Context,
 		namespace, podName, container string,
@@ -37,7 +42,10 @@ type DefaultExecutor struct {
 
 // PortForward establishes a port forwarding session to a pod.
 // It returns the local port, a stop channel to close the connection, and an error.
+// The caller must close the stop channel exactly once when it no longer needs the connection.
+// If ctx is done before the connection is ready, it gives up and returns ctx.Err().
 func (e *DefaultExecutor) PortForward(
+	ctx context.Context,
 	namespace string,
 	podName string,
 	remotePort int,
@@ -85,18 +93,32 @@ func (e *DefaultExecutor) PortForward(
 		return 0, nil, fmt.Errorf("failed to create port forwarder: %w", err)
 	}
 
+	// The caller owns stopCh and closes it exactly once. This goroutine never closes it,
+	// so that a broken connection does not cause a second close in the caller.
+	errCh := make(chan error, 1)
 	go func() {
-		if forwardErr := pf.ForwardPorts(); forwardErr != nil {
-			// If provided, log to errStream. We can't really return this error easily since it's async.
-			// The caller might see a closed channel or connection error.
-			if errOut != nil {
-				fmt.Fprintf(errOut, "PortForward error: %v\n", forwardErr)
-			}
-			close(stopCh)
+		errCh <- pf.ForwardPorts()
+	}()
+
+	select {
+	case <-readyCh:
+	case <-ctx.Done():
+		// errCh is buffered, so the ForwardPorts goroutine exits without a reader.
+		close(stopCh)
+		return 0, nil, fmt.Errorf("port forwarding was cancelled: %w", ctx.Err())
+	case forwardErr := <-errCh:
+		if forwardErr == nil {
+			forwardErr = errors.New("port forwarding ended before it was ready")
+		}
+		return 0, nil, fmt.Errorf("failed to forward ports: %w", forwardErr)
+	}
+
+	go func() {
+		if forwardErr := <-errCh; forwardErr != nil {
+			fmt.Fprintf(errOut, "PortForward error: %v\n", forwardErr)
 		}
 	}()
 
-	<-readyCh
 	ports, err := pf.GetPorts()
 	if err != nil {
 		close(stopCh)
