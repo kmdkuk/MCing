@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-160d2331.js";
+            window.path_to_searchindex_js = "searchindex-85e8fbc0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -230,10 +230,11 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 <li>Compresses and downloads the <code>/data</code> directory with <code>tar</code> in the Pod</li>
 <li>Executes <code>save-on</code> to re-enable auto-save</li>
 </ol>
-<p>The command sends the commands to mcing-agent through a port-forward to its gRPC port (9080), so the user needs permission to create <code>pods/portforward</code> and <code>pods/exec</code>, and to get <code>minecrafts</code> and <code>statefulsets</code>.</p>
+<p>The command sends the commands to mcing-agent through a port-forward to the port 9081 on the loopback address of the Pod, which needs no client certificate, so the user needs permission to create <code>pods/portforward</code> and <code>pods/exec</code>, and to get <code>minecrafts</code> and <code>statefulsets</code>.</p>
 <p>Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or <code>SIGTERM</code>. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run <code>save-on</code> by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.</p>
 <p>If the server is paused by <a href="auto-pause.html">auto-pause</a>, only step 3 is executed. If the server is <a href="suspend.html">suspended</a>, that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.</p>
 <p>The plugin also has the <code>suspend</code> and <code>resume</code> commands. See <a href="suspend.html">Suspend and resume</a>.</p>
+<p>Use the same version of <code>kubectl-mcing</code> as the controller.</p>
 <h2 id="excluding-files"><a class="header" href="#excluding-files">Excluding files</a></h2>
 <p><code>session.lock</code> is always excluded. The command passes each pattern to <code>tar --exclude</code> in the container. With GNU tar, a pattern without <code>/</code> matches a file or directory of that name at any depth.</p>
 <p>To exclude files at every download, add patterns to the <code>backup.excludes</code> field:</p>

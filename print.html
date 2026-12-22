@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-160d2331.js";
+            window.path_to_searchindex_js = "searchindex-85e8fbc0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -220,8 +220,9 @@ update_when: the installation steps or controller flags change
 <h2 id="basic-installation"><a class="header" href="#basic-installation">Basic Installation</a></h2>
 <ol>
 <li>
-<p>(Optional) Prepare cert-manager</p>
-<p>MCing depends on <a href="https://cert-manager.io/">cert-manager</a> to issue TLS certificate for admission webhooks.
+<p>Prepare cert-manager</p>
+<p>MCing depends on <a href="https://cert-manager.io/">cert-manager</a> to issue the TLS certificates for the admission webhooks
+and for the <a href="#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.
 If cert-manager is not installed on your cluster, install it as follows:</p>
 <pre><code class="language-console">$ curl -fsLO https://github.com/jetstack/cert-manager/releases/latest/download/cert-manager.yaml
 $ kubectl apply -f cert-manager.yaml
@@ -259,10 +260,41 @@ $ kubectl apply --server-side -f install.yaml
 <tr><td><code>--webhook-cert-path</code></td><td><code>/tmp/k8s-webhook-server/serving-certs</code></td><td>Directory of the webhook certificate</td></tr>
 <tr><td><code>--webhook-cert-name</code></td><td><code>tls.crt</code></td><td>File name of the webhook certificate</td></tr>
 <tr><td><code>--webhook-cert-key</code></td><td><code>tls.key</code></td><td>File name of the webhook key</td></tr>
+<tr><td><code>--agent-client-cert-dir</code></td><td><code>/etc/mcing/agent-client-tls</code></td><td>Directory of <code>tls.crt</code>, <code>tls.key</code> and <code>ca.crt</code> of the client certificate for mcing-agent</td></tr>
+<tr><td><code>--agent-cert-namespace</code></td><td><code>$POD_NAMESPACE</code></td><td>Namespace of the Issuer and the Certificates of mcing-agent</td></tr>
+<tr><td><code>--agent-issuer-name</code></td><td><code>mcing-agent-ca-issuer</code></td><td>cert-manager Issuer that signs the certificates of mcing-agent</td></tr>
 </tbody>
 </table>
 </div>
 <p>For the <code>--enable-mc-router</code> and <code>--mc-router-*</code> flags, see <a href="#enabling-mc-router">mc-router</a>.</p>
+<h2 id="upgrading-to-the-version-with-mutual-tls"><a class="header" href="#upgrading-to-the-version-with-mutual-tls">Upgrading to the version with mutual TLS</a></h2>
+<p>From this version, the controller connects to mcing-agent over mutual TLS. Upgrading works as follows:</p>
+<ol>
+<li><code>install.yaml</code> creates the CA and the client certificate of the controller in <code>mcing-system</code></li>
+<li>For each <code>Minecraft</code>, the controller creates a Certificate and waits until cert-manager issues it.
+Until then, it does not change the existing StatefulSet</li>
+<li>The controller updates the StatefulSet, which restarts the Pod with the new mcing-agent and its certificate</li>
+</ol>
+<p>Between steps 1 and 3, the <a href="#operators-and-whitelist">periodic sync</a> of operators and the whitelist fails and is retried.
+Use a <code>kubectl-mcing</code> of the same version, because <code>kubectl mcing download</code> connects to another port of the agent.</p>
+<h3 id="rolling-back"><a class="header" href="#rolling-back">Rolling back</a></h3>
+<p>Apply the <code>install.yaml</code> of the previous version. Its controller updates the StatefulSets back, so the Pods restart
+with the agent without TLS. It does not delete what this version created; delete it if you do not upgrade again:</p>
+<pre><code class="language-console">$ kubectl -n mcing-system delete certificates.cert-manager.io -l mcing.kmdkuk.com/minecraft-name
+$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
+$ kubectl -n mcing-system delete certificates.cert-manager.io mcing-agent-ca mcing-agent-client-cert
+$ kubectl -n mcing-system delete issuers.cert-manager.io mcing-agent-ca-issuer
+$ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
+</code></pre>
+<p>The Secrets <code>mcing-&lt;name&gt;-agent-tls</code> in the namespaces of the servers are deleted with each <code>Minecraft</code>.</p>
+<h2 id="replacing-the-ca"><a class="header" href="#replacing-the-ca">Replacing the CA</a></h2>
+<p>cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
+To use a new CA at once, delete the issued Secrets in <code>mcing-system</code> after the CA Secret <code>mcing-agent-ca</code> is renewed:</p>
+<pre><code class="language-console">$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
+$ kubectl -n mcing-system delete secrets mcing-agent-client-cert
+</code></pre>
+<p>cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
+The periodic sync fails until all of them are issued again.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - config/samples/
@@ -636,10 +668,11 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 <li>Compresses and downloads the <code>/data</code> directory with <code>tar</code> in the Pod</li>
 <li>Executes <code>save-on</code> to re-enable auto-save</li>
 </ol>
-<p>The command sends the commands to mcing-agent through a port-forward to its gRPC port (9080), so the user needs permission to create <code>pods/portforward</code> and <code>pods/exec</code>, and to get <code>minecrafts</code> and <code>statefulsets</code>.</p>
+<p>The command sends the commands to mcing-agent through a port-forward to the port 9081 on the loopback address of the Pod, which needs no client certificate, so the user needs permission to create <code>pods/portforward</code> and <code>pods/exec</code>, and to get <code>minecrafts</code> and <code>statefulsets</code>.</p>
 <p>Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or <code>SIGTERM</code>. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run <code>save-on</code> by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.</p>
 <p>If the server is paused by <a href="#auto-pause">auto-pause</a>, only step 3 is executed. If the server is <a href="#suspend-and-resume">suspended</a>, that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.</p>
 <p>The plugin also has the <code>suspend</code> and <code>resume</code> commands. See <a href="#suspend-and-resume">Suspend and resume</a>.</p>
+<p>Use the same version of <code>kubectl-mcing</code> as the controller.</p>
 <h2 id="excluding-files"><a class="header" href="#excluding-files">Excluding files</a></h2>
 <p><code>session.lock</code> is always excluded. The command passes each pattern to <code>tar --exclude</code> in the container. With GNU tar, a pattern without <code>/</code> matches a file or directory of that name at any depth.</p>
 <p>To exclude files at every download, add patterns to the <code>backup.excludes</code> field:</p>
@@ -1013,11 +1046,39 @@ update_when: containers, images, ports, or the resources created by the controll
 <tbody>
 <tr><td>25565</td><td><code>server-port</code></td><td>TCP</td><td>Minecraft server port</td></tr>
 <tr><td>25575</td><td><code>rcon-port</code></td><td>TCP</td><td>RCON management port</td></tr>
-<tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port. See <a href="#protocol-documentation">Agent RPC</a></td></tr>
+<tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port with mutual TLS. See <a href="#protocol-documentation">Agent RPC</a></td></tr>
+<tr><td>9081</td><td>-</td><td>TCP</td><td>mcing-agent gRPC port without TLS on <code>127.0.0.1</code> only, for <code>kubectl mcing download</code> and the <code>preStop</code> hook of <a href="#graceful-shutdown">graceful shutdown</a></td></tr>
 </tbody>
 </table>
 </div>
 <p>With <a href="#auto-pause">auto-pause</a>, lazymc listens on 25565 and the Minecraft server on 25566 inside the Pod.</p>
+<h2 id="connection-between-the-controller-and-mcing-agent"><a class="header" href="#connection-between-the-controller-and-mcing-agent">Connection between the controller and mcing-agent</a></h2>
+<p>The controller calls mcing-agent over gRPC with mutual TLS. <a href="https://cert-manager.io/">cert-manager</a> issues all certificates from one CA:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Resource in <code>mcing-system</code></th><th>Role</th></tr>
+</thead>
+<tbody>
+<tr><td>Certificate <code>mcing-agent-ca</code>, Issuer <code>mcing-agent-ca-issuer</code></td><td>CA, signed by the self-signed issuer of the webhook</td></tr>
+<tr><td>Certificate <code>mcing-agent-client-cert</code></td><td>Client certificate of the controller, mounted at <code>/etc/mcing/agent-client-tls</code></td></tr>
+<tr><td>Certificate <code>mcing-agent.&lt;namespace&gt;.&lt;name&gt;</code></td><td>Created by the controller for each <code>Minecraft</code>. Its DNS name is <code>mcing-&lt;name&gt;-0.mcing-&lt;name&gt;-headless.&lt;namespace&gt;.svc</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The controller copies each issued agent certificate to the Secret <code>mcing-&lt;name&gt;-agent-tls</code> next to the <code>Minecraft</code>,
+and mounts it into mcing-agent at <code>/etc/mcing-agent/tls</code>. It creates the StatefulSet only after the certificate is issued.
+A finalizer on the <code>Minecraft</code> deletes the Certificate and its Secret in <code>mcing-system</code>.</p>
+<ul>
+<li>The agent accepts only client certificates with the <code>client auth</code> usage signed by the CA.
+Agent certificates have only <code>server auth</code>, so one agent cannot call another</li>
+<li>The controller connects to the Pod IP and checks that the agent certificate has the DNS name of that Pod</li>
+<li>Both sides read the files again when they change, so renewed certificates are used without restarts.
+A new CA reaches an agent only when its certificate is renewed and copied, so the CA is valid for 10 years</li>
+<li><code>kubectl mcing download</code> uses port-forward to the port 9081 without TLS, which listens only on <code>127.0.0.1</code>
+inside the Pod. Kubernetes RBAC for <code>pods/portforward</code> authorizes it.
+The <code>preStop</code> hook of the <code>minecraft</code> container uses the same port</li>
+</ul>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - api/v1alpha1/

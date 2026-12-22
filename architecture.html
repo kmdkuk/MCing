@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-160d2331.js";
+            window.path_to_searchindex_js = "searchindex-85e8fbc0.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -305,11 +305,39 @@ update_when: containers, images, ports, or the resources created by the controll
 <tbody>
 <tr><td>25565</td><td><code>server-port</code></td><td>TCP</td><td>Minecraft server port</td></tr>
 <tr><td>25575</td><td><code>rcon-port</code></td><td>TCP</td><td>RCON management port</td></tr>
-<tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port. See <a href="agentrpc.html">Agent RPC</a></td></tr>
+<tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port with mutual TLS. See <a href="agentrpc.html">Agent RPC</a></td></tr>
+<tr><td>9081</td><td>-</td><td>TCP</td><td>mcing-agent gRPC port without TLS on <code>127.0.0.1</code> only, for <code>kubectl mcing download</code> and the <code>preStop</code> hook of <a href="shutdown.html">graceful shutdown</a></td></tr>
 </tbody>
 </table>
 </div>
 <p>With <a href="auto-pause.html">auto-pause</a>, lazymc listens on 25565 and the Minecraft server on 25566 inside the Pod.</p>
+<h2 id="connection-between-the-controller-and-mcing-agent"><a class="header" href="#connection-between-the-controller-and-mcing-agent">Connection between the controller and mcing-agent</a></h2>
+<p>The controller calls mcing-agent over gRPC with mutual TLS. <a href="https://cert-manager.io/">cert-manager</a> issues all certificates from one CA:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Resource in <code>mcing-system</code></th><th>Role</th></tr>
+</thead>
+<tbody>
+<tr><td>Certificate <code>mcing-agent-ca</code>, Issuer <code>mcing-agent-ca-issuer</code></td><td>CA, signed by the self-signed issuer of the webhook</td></tr>
+<tr><td>Certificate <code>mcing-agent-client-cert</code></td><td>Client certificate of the controller, mounted at <code>/etc/mcing/agent-client-tls</code></td></tr>
+<tr><td>Certificate <code>mcing-agent.&lt;namespace&gt;.&lt;name&gt;</code></td><td>Created by the controller for each <code>Minecraft</code>. Its DNS name is <code>mcing-&lt;name&gt;-0.mcing-&lt;name&gt;-headless.&lt;namespace&gt;.svc</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The controller copies each issued agent certificate to the Secret <code>mcing-&lt;name&gt;-agent-tls</code> next to the <code>Minecraft</code>,
+and mounts it into mcing-agent at <code>/etc/mcing-agent/tls</code>. It creates the StatefulSet only after the certificate is issued.
+A finalizer on the <code>Minecraft</code> deletes the Certificate and its Secret in <code>mcing-system</code>.</p>
+<ul>
+<li>The agent accepts only client certificates with the <code>client auth</code> usage signed by the CA.
+Agent certificates have only <code>server auth</code>, so one agent cannot call another</li>
+<li>The controller connects to the Pod IP and checks that the agent certificate has the DNS name of that Pod</li>
+<li>Both sides read the files again when they change, so renewed certificates are used without restarts.
+A new CA reaches an agent only when its certificate is renewed and copied, so the CA is valid for 10 years</li>
+<li><code>kubectl mcing download</code> uses port-forward to the port 9081 without TLS, which listens only on <code>127.0.0.1</code>
+inside the Pod. Kubernetes RBAC for <code>pods/portforward</code> authorizes it.
+The <code>preStop</code> hook of the <code>minecraft</code> container uses the same port</li>
+</ul>
 
                     </main>
 
