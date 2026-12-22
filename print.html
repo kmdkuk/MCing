@@ -51,10 +51,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d94487fb.js";
+            window.path_to_searchindex_js = "searchindex-df7b58ec.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-600822e3.js"></script>
+        <script src="toc-d1d4975b.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -366,6 +366,7 @@ Alternatively, you can use port-forward to verify access quickly.</p>
 <tr><td><a href="#backup-and-download">Backup and download</a></td><td>Download server data with the kubectl plugin</td></tr>
 <tr><td><a href="#bring-existing-data">Bring existing data</a></td><td>Run a server on an existing <code>PersistentVolumeClaim</code> with your world data</td></tr>
 <tr><td><a href="#mc-router">mc-router</a></td><td>Share one external IP between servers by hostname</td></tr>
+<tr><td><a href="#graceful-shutdown">Graceful shutdown</a></td><td>Save the world and stop the server before the Pod is deleted</td></tr>
 </tbody>
 </table>
 </div>
@@ -782,6 +783,51 @@ update_when: the mc-router flags, hostnames, or the gateway resources change
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
+  - internal/controller/minecraft_containers.go
+  - internal/controller/minecraft_statefulset.go
+  - cmd/mcing-agent/
+  - pkg/server/stop.go
+update_when: the preStop hook, the shutdown sequence of the agent, or the default termination grace period change
+-->
+<h1 id="graceful-shutdown"><a class="header" href="#graceful-shutdown">Graceful shutdown</a></h1>
+<p>When a server Pod is deleted, for example by <code>kubectl rollout restart</code> or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends <code>SIGTERM</code> to it.</p>
+<ol>
+<li>The init container <code>mcing-install-tools</code> copies the <code>mcing-agent</code> binary to the <code>mcing-tools</code> volume, mounted at <code>/mcing-tools</code> in the <code>minecraft</code> container</li>
+<li>When the Pod is deleted, the <code>preStop</code> hook of the <code>minecraft</code> container runs <code>/mcing-tools/mcing-agent client stop</code></li>
+<li>The command calls the <code>Stop</code> <a href="#protocol-documentation">RPC</a> of the <code>mcing-agent</code> sidecar, which runs <code>save-all flush</code> and then <code>stop</code> over RCON. It sends <code>stop</code> even if <code>save-all flush</code> fails, because the server also saves the world while it stops</li>
+<li>The hook returns when the server has closed the RCON connection, that is, when it has stopped. Then Kubernetes sends <code>SIGTERM</code></li>
+</ol>
+<p>The <code>mcing-agent</code> sidecar also receives <code>SIGTERM</code> when the Pod is deleted. It runs the same sequence and exits only after the server has stopped, so the <code>Stop</code> call is not cut off. The sequence runs only once. If the agent finishes the sequence and exits before the hook connects to it, the Pod gets a <code>FailedPreStopHook</code> event. The event is harmless, because the server has already stopped.</p>
+<p>With a vanilla server, the log of the <code>minecraft</code> container shows the steps:</p>
+<pre><code class="language-text">[Server thread/INFO]: Saving the game (this may take a moment!)
+[Server thread/INFO]: Stopping the server
+</code></pre>
+<h2 id="termination-grace-period"><a class="header" href="#termination-grace-period">Termination grace period</a></h2>
+<p>Kubernetes kills every container when <code>terminationGracePeriodSeconds</code> has passed since the deletion, even if the server is still saving. MCing sets it to 30 seconds unless you set it in the Pod template. Raise it for large worlds:</p>
+<pre><code class="language-yaml">apiVersion: mcing.kmdkuk.com/v1alpha1
+kind: Minecraft
+metadata:
+  name: minecraft-sample
+spec:
+  podTemplate:
+    spec:
+      terminationGracePeriodSeconds: 300
+      containers:
+        - name: minecraft
+          image: itzg/minecraft-server:java21
+          env:
+            - name: EULA
+              value: "true"
+  # ...
+</code></pre>
+<h2 id="limitations"><a class="header" href="#limitations">Limitations</a></h2>
+<ul>
+<li>MCing replaces the <code>lifecycle</code> of the <code>minecraft</code> container with its own <code>preStop</code> hook</li>
+<li>The <code>minecraft</code> image must be able to run a statically linked Linux binary, which most images can</li>
+<li>If the hook fails, for example because the server is paused by <a href="#auto-pause">auto-pause</a> or the agent is not ready, Kubernetes records an event and sends <code>SIGTERM</code> as usual</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div><!--
+related:
   - internal/controller/
   - pkg/constants/constants.go
   - Dockerfile
@@ -801,10 +847,11 @@ update_when: containers, images, ports, or the resources created by the controll
             subgraph STS ["StatefulSet mcing-NAME"]
                 subgraph Pod ["Pod"]
                     Init["init: mcing-init"]
+                    Tools["init: mcing-install-tools"]
                     MC["minecraft&lt;br/&gt;(user image)"]
                     Agent["mcing-agent&lt;br/&gt;(sidecar)"]
                 end
-                Volumes["Volumes:&lt;br/&gt;minecraft-data PVC&lt;br/&gt;config ConfigMap"]
+                Volumes["Volumes:&lt;br/&gt;minecraft-data PVC&lt;br/&gt;config ConfigMap&lt;br/&gt;mcing-tools emptyDir"]
             end
 
             Svc["Service mcing-NAME&lt;br/&gt;:25565 server-port&lt;br/&gt;:25575 rcon-port"]
@@ -861,6 +908,7 @@ update_when: containers, images, ports, or the resources created by the controll
 </thead>
 <tbody>
 <tr><td><code>mcing-init</code></td><td><code>ghcr.io/kmdkuk/mcing-init</code></td><td>Init container that prepares config files</td></tr>
+<tr><td><code>mcing-install-tools</code></td><td><code>ghcr.io/kmdkuk/mcing-agent</code></td><td>Init container that copies <code>mcing-agent</code> for the <code>preStop</code> hook. See <a href="#graceful-shutdown">Graceful shutdown</a></td></tr>
 <tr><td><code>minecraft</code></td><td>User-specified (e.g., <code>itzg/minecraft-server</code>)</td><td>The actual Minecraft server</td></tr>
 <tr><td><code>mcing-agent</code></td><td><code>ghcr.io/kmdkuk/mcing-agent</code></td><td>Sidecar for RCON operations and server management</td></tr>
 </tbody>
@@ -1130,6 +1178,12 @@ update_when: a custom resource is added or removed
 <p><a href="#mcing-SaveOnResponse">SaveOnResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-StopRequest">StopRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-StopResponse">StopResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-SyncOpsRequest">SyncOpsRequest</a></p>
 </li>
 <li>
@@ -1172,6 +1226,14 @@ update_when: a custom resource is added or removed
 <h3 id="saveonrequest"><a class="header" href="#saveonrequest">SaveOnRequest</a></h3>
 <p><a name="mcing-SaveOnResponse"></a></p>
 <h3 id="saveonresponse"><a class="header" href="#saveonresponse">SaveOnResponse</a></h3>
+<p><a name="mcing-StopRequest"></a></p>
+<h3 id="stoprequest"><a class="header" href="#stoprequest">StopRequest</a></h3>
+<p>StopRequest is the request message to execute <code>/save-all flush</code> and then <code>/stop</code> via rcon.
+The agent runs this sequence at most once, and the response is returned after the server
+has closed the rcon connection, that is, after it has stopped.</p>
+<p><a name="mcing-StopResponse"></a></p>
+<h3 id="stopresponse"><a class="header" href="#stopresponse">StopResponse</a></h3>
+<p>StopResponse is the response message of Stop</p>
 <p><a name="mcing-SyncOpsRequest"></a></p>
 <h3 id="syncopsrequest"><a class="header" href="#syncopsrequest">SyncOpsRequest</a></h3>
 <p>SyncOpsRequest is the request message to exec /op or /deop via rcon</p>
@@ -1220,6 +1282,7 @@ update_when: a custom resource is added or removed
 <tr><td>SaveOff</td><td><a href="#mcing-SaveOffRequest">SaveOffRequest</a></td><td><a href="#mcing-SaveOffResponse">SaveOffResponse</a></td><td></td></tr>
 <tr><td>SaveAllFlush</td><td><a href="#mcing-SaveAllFlushRequest">SaveAllFlushRequest</a></td><td><a href="#mcing-SaveAllFlushResponse">SaveAllFlushResponse</a></td><td></td></tr>
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
+<tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>

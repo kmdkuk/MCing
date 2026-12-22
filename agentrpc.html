@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d94487fb.js";
+            window.path_to_searchindex_js = "searchindex-df7b58ec.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-600822e3.js"></script>
+        <script src="toc-d1d4975b.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -227,6 +227,12 @@
 <p><a href="#mcing-SaveOnResponse">SaveOnResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-StopRequest">StopRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-StopResponse">StopResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-SyncOpsRequest">SyncOpsRequest</a></p>
 </li>
 <li>
@@ -269,6 +275,14 @@
 <h3 id="saveonrequest"><a class="header" href="#saveonrequest">SaveOnRequest</a></h3>
 <p><a name="mcing-SaveOnResponse"></a></p>
 <h3 id="saveonresponse"><a class="header" href="#saveonresponse">SaveOnResponse</a></h3>
+<p><a name="mcing-StopRequest"></a></p>
+<h3 id="stoprequest"><a class="header" href="#stoprequest">StopRequest</a></h3>
+<p>StopRequest is the request message to execute <code>/save-all flush</code> and then <code>/stop</code> via rcon.
+The agent runs this sequence at most once, and the response is returned after the server
+has closed the rcon connection, that is, after it has stopped.</p>
+<p><a name="mcing-StopResponse"></a></p>
+<h3 id="stopresponse"><a class="header" href="#stopresponse">StopResponse</a></h3>
+<p>StopResponse is the response message of Stop</p>
 <p><a name="mcing-SyncOpsRequest"></a></p>
 <h3 id="syncopsrequest"><a class="header" href="#syncopsrequest">SyncOpsRequest</a></h3>
 <p>SyncOpsRequest is the request message to exec /op or /deop via rcon</p>
@@ -317,6 +331,7 @@
 <tr><td>SaveOff</td><td><a href="#mcing-SaveOffRequest">SaveOffRequest</a></td><td><a href="#mcing-SaveOffResponse">SaveOffResponse</a></td><td></td></tr>
 <tr><td>SaveAllFlush</td><td><a href="#mcing-SaveAllFlushRequest">SaveAllFlushRequest</a></td><td><a href="#mcing-SaveAllFlushResponse">SaveAllFlushResponse</a></td><td></td></tr>
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
+<tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>
