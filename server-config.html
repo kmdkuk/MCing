@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e41c22ee.js";
+            window.path_to_searchindex_js = "searchindex-d94487fb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-600822e3.js"></script>
@@ -201,6 +201,7 @@ related:
   - pkg/config/server_props.go
   - pkg/watcher/
   - cmd/mcing-init/
+  - internal/controller/minecraft_status.go
 update_when: the ConfigMap fields, default or fixed properties, or reload behavior change
 -->
 <h1 id="server-configuration"><a class="header" href="#server-configuration">Server configuration</a></h1>
@@ -242,6 +243,27 @@ data:
 This means any in-game changes (e.g. <code>/ban</code>, <code>/op</code>) that are not reflected in the ConfigMap will be lost when the Pod restarts.
 This behavior is a known issue.</p>
 </blockquote>
+<h2 id="knowing-when-a-restart-is-required"><a class="header" href="#knowing-when-a-restart-is-required">Knowing when a restart is required</a></h2>
+<p>MCing does not restart the server when the configuration changes. Instead, the <code>RestartRequired</code> condition of the <code>Minecraft</code> resource tells whether the configuration has changed since the Pod started.</p>
+<pre><code class="language-console">$ kubectl get minecraft
+NAME              RESTART REQUIRED   AGE
+minecraft-sample  True               3d
+$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="RestartRequired")].message}'
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>True</code></td><td>The configuration has changed since the Pod started. Delete the Pod <code>mcing-&lt;name&gt;-0</code> to restart the server with it</td></tr>
+<tr><td><code>False</code></td><td>The Pod runs with the current configuration, or will start with it</td></tr>
+<tr><td><code>Unknown</code></td><td>The Pod was started by an older MCing that did not record its configuration. Restart it once</td></tr>
+</tbody>
+</table>
+</div>
+<p>The condition covers <code>server.properties</code>, the JSON files and the lazymc configuration. It stays <code>True</code> after a change of <code>server.properties</code>, even if <code>/reload</code> has already applied some properties.
+MCing does not watch the ConfigMap in <code>.spec.otherConfigMapName</code>, so a change of it shows up only at the next reconciliation of the <code>Minecraft</code> resource.</p>
 <p>To manage operators and the whitelist without JSON files, see <a href="players.html">Operators and whitelist</a>.</p>
 
                     </main>

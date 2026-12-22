@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e41c22ee.js";
+            window.path_to_searchindex_js = "searchindex-d94487fb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-600822e3.js"></script>
@@ -302,7 +302,7 @@
 <tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
 </thead>
 <tbody>
-<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server.</td><td>[]metav1.Condition</td><td>false</td></tr>
+<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started.</td><td>[]metav1.Condition</td><td>false</td></tr>
 </tbody>
 </table>
 </div>
