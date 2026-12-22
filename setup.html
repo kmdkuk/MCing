@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-85e8fbc0.js";
+            window.path_to_searchindex_js = "searchindex-9b58cac9.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -200,10 +200,73 @@ related:
   - cmd/mcing-controller/cmd/root.go
   - config/
   - kustomization.yaml
+  - charts/mcing/
 update_when: the installation steps or controller flags change
 -->
 <h1 id="deploying-mcing"><a class="header" href="#deploying-mcing">Deploying MCing</a></h1>
-<h2 id="basic-installation"><a class="header" href="#basic-installation">Basic Installation</a></h2>
+<p>You can install MCing with <a href="#installing-with-helm">Helm</a> or with the <a href="#installing-with-manifests">manifests</a>.</p>
+<h2 id="installing-with-helm"><a class="header" href="#installing-with-helm">Installing with Helm</a></h2>
+<p>The chart is published as an OCI artifact on GitHub Container Registry. Its version is the version of MCing. Helm 3.8 or later is needed.</p>
+<ol>
+<li>
+<p>Install <a href="https://cert-manager.io/">cert-manager</a></p>
+<p>cert-manager is required. It issues the certificates of the admission webhooks and of the <a href="architecture.html#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.</p>
+<pre><code class="language-console">$ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
+</code></pre>
+</li>
+<li>
+<p>Install the chart</p>
+<pre><code class="language-console">$ helm install mcing oci://ghcr.io/kmdkuk/charts/mcing \
+    --namespace mcing-system --create-namespace
+</code></pre>
+<p>Add <code>--version &lt;version&gt;</code> to install a version other than the latest.</p>
+</li>
+</ol>
+<p>To upgrade, run <code>helm upgrade</code> with the same arguments. The chart upgrades the <code>Minecraft</code> CRD too.</p>
+<p><code>helm uninstall</code> keeps the CRD, so that it does not delete your <code>Minecraft</code> resources. Delete it yourself with <code>kubectl delete crd minecrafts.mcing.kmdkuk.com</code> if you want to remove them all.</p>
+<h3 id="values"><a class="header" href="#values">Values</a></h3>
+<p>The names of the resources start with <code>&lt;fullname&gt;</code>: the release name, followed by <code>-mcing</code> unless it already contains <code>mcing</code>. For the release <code>mcing</code>, it is <code>mcing</code>.</p>
+<p>Show all values and their defaults with:</p>
+<pre><code class="language-console">$ helm show values oci://ghcr.io/kmdkuk/charts/mcing
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Default</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>image.repository</code></td><td><code>ghcr.io/kmdkuk/mcing-controller</code></td><td>Image of the controller</td></tr>
+<tr><td><code>image.tag</code></td><td>The version of the chart</td><td>Tag of the image</td></tr>
+<tr><td><code>resources</code></td><td>10m CPU and 64Mi memory requested</td><td>Resources of the controller</td></tr>
+<tr><td><code>crds.enabled</code></td><td><code>true</code></td><td>Install the <code>Minecraft</code> CRD</td></tr>
+<tr><td><code>crds.keep</code></td><td><code>true</code></td><td>Keep the CRD on <code>helm uninstall</code></td></tr>
+<tr><td><code>controller.leaderElect</code></td><td><code>true</code></td><td><code>--leader-elect</code></td></tr>
+<tr><td><code>controller.checkInterval</code></td><td><code>1m</code></td><td><code>--check-interval</code></td></tr>
+<tr><td><code>controller.metricsBindAddress</code></td><td><code>:8080</code></td><td><code>--metrics-bind-address</code></td></tr>
+<tr><td><code>controller.healthProbePort</code></td><td><code>8081</code></td><td>Port of <code>--health-probe-bind-address</code></td></tr>
+<tr><td><code>controller.initImage</code></td><td>Same version as the controller</td><td><code>--init-image-name</code></td></tr>
+<tr><td><code>controller.agentImage</code></td><td>Same version as the controller</td><td><code>--agent-image-name</code></td></tr>
+<tr><td><code>controller.extraArgs</code></td><td><code>[]</code></td><td>Other flags, such as <code>--zap-log-level=debug</code></td></tr>
+<tr><td><code>mcRouter.enabled</code></td><td><code>false</code></td><td><code>--enable-mc-router</code></td></tr>
+<tr><td><code>mcRouter.defaultDomain</code></td><td><code>minecraft.local</code></td><td><code>--mc-router-default-domain</code></td></tr>
+<tr><td><code>mcRouter.*</code></td><td></td><td>The other <code>--mc-router-*</code> flags, see <a href="mc-router.html#enabling-mc-router">mc-router</a></td></tr>
+<tr><td><code>webhook.certManager.enabled</code></td><td><code>true</code></td><td>Issue the webhook certificate with cert-manager</td></tr>
+<tr><td><code>webhook.certManager.issuerRef</code></td><td>A self-signed Issuer</td><td>Issuer of the webhook certificate</td></tr>
+<tr><td><code>webhook.secretName</code></td><td><code>&lt;fullname&gt;-webhook-server-cert</code></td><td>Secret with the webhook certificate</td></tr>
+<tr><td><code>webhook.caBundle</code></td><td></td><td>CA of the webhook certificate, when <code>webhook.certManager.enabled</code> is false</td></tr>
+</tbody>
+</table>
+</div>
+<p>For example, to enable mc-router:</p>
+<pre><code class="language-console">$ helm upgrade --install mcing oci://ghcr.io/kmdkuk/charts/mcing \
+    --namespace mcing-system --create-namespace \
+    --set mcRouter.enabled=true \
+    --set mcRouter.defaultDomain=mc.example.com
+</code></pre>
+<p>The chart grants permissions to the service account of mc-router in <code>mcRouter.namespace</code>, so you do not need to change any binding.</p>
+<h3 id="bringing-your-own-webhook-certificate"><a class="header" href="#bringing-your-own-webhook-certificate">Bringing your own webhook certificate</a></h3>
+<p>cert-manager is still needed for the certificates of mcing-agent. Only the webhook certificate is yours: set <code>webhook.certManager.enabled=false</code>. Then create a TLS Secret for the DNS name <code>&lt;fullname&gt;-webhook-service.&lt;namespace&gt;.svc</code> yourself, name it in <code>webhook.secretName</code>, and set <code>webhook.caBundle</code> to the base64 encoded CA certificate that signed it.</p>
+<h2 id="installing-with-manifests"><a class="header" href="#installing-with-manifests">Installing with manifests</a></h2>
 <ol>
 <li>
 <p>Prepare cert-manager</p>
@@ -224,7 +287,7 @@ which stores the whole object in the <code>kubectl.kubernetes.io/last-applied-co
 </li>
 </ol>
 <h2 id="customizing-controller-settings"><a class="header" href="#customizing-controller-settings">Customizing Controller Settings</a></h2>
-<p>To customize the MCing controller, download and edit <code>install.yaml</code> before applying:</p>
+<p>With Helm, set the <a href="#values">values</a>. With the manifests, download and edit <code>install.yaml</code> before applying:</p>
 <pre><code class="language-console">$ curl -fsLO https://github.com/kmdkuk/MCing/releases/latest/download/install.yaml
 # Edit install.yaml to add/modify controller flags
 $ kubectl apply --server-side -f install.yaml
@@ -261,6 +324,7 @@ $ kubectl apply --server-side -f install.yaml
 Until then, it does not change the existing StatefulSet</li>
 <li>The controller updates the StatefulSet, which restarts the Pod with the new mcing-agent and its certificate</li>
 </ol>
+<p>This section is about <code>install.yaml</code>. Every version of the Helm chart already has mutual TLS.</p>
 <p>Between steps 1 and 3, the <a href="players.html">periodic sync</a> of operators and the whitelist fails and is retried.
 Use a <code>kubectl-mcing</code> of the same version, because <code>kubectl mcing download</code> connects to another port of the agent.</p>
 <h3 id="rolling-back"><a class="header" href="#rolling-back">Rolling back</a></h3>
@@ -281,6 +345,7 @@ $ kubectl -n mcing-system delete secrets mcing-agent-client-cert
 </code></pre>
 <p>cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
 The periodic sync fails until all of them are issued again.</p>
+<p>With Helm, the CA Secret is <code>&lt;fullname&gt;-agent-ca</code> and the client certificate Secret is <code>&lt;fullname&gt;-agent-client-cert</code>, in the release namespace.</p>
 
                     </main>
 
