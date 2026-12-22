@@ -1,7 +1,8 @@
 MCing {{ .Chart.AppVersion }} is installed in the namespace {{ .Release.Namespace }}.
 {{- if not .Values.webhook.certManager.enabled }}
 
-cert-manager is disabled. Create the Secret {{ include "mcing.webhookSecretName" . }}
+cert-manager does not issue the webhook certificate, but it is still required
+for the certificates of mcing-agent. Create the Secret {{ include "mcing.webhookSecretName" . }}
 with tls.crt and tls.key for {{ include "mcing.webhookServiceName" . }}.{{ .Release.Namespace }}.svc,
 and set webhook.caBundle to the CA that signed it.
 {{- end }}

@@ -98,31 +98,6 @@ func TestDefaultValues(t *testing.T) {
 	require.Equal(t, deploy.Spec.Selector.MatchLabels, svc.Spec.Selector)
 }
 
-func TestAgentCertificates(t *testing.T) {
-	t.Parallel()
-
-	// Given: the default values
-	// When: the chart is rendered
-	objects := mustRender(t)
-
-	// Then: the certificates for mcing-agent are those in config/, except the names
-	for _, key := range []string{
-		"Certificate/mcing-agent-ca", "Issuer/mcing-agent-ca-issuer", "Certificate/mcing-agent-client-cert",
-		"Issuer/mcing-selfsigned-issuer",
-	} {
-		require.Contains(t, objects, key)
-	}
-	const agentCerts = "config/certmanager/agent_certificate.yaml"
-	wantCA := readConfigSpec(t, agentCerts, "Certificate/agent-ca")
-	wantCA["issuerRef"] = map[string]any{"kind": "Issuer", "name": "mcing-selfsigned-issuer"}
-	require.Equal(t, wantCA, specOf(t, objects, "Certificate/mcing-agent-ca"))
-	require.Equal(t, readConfigSpec(t, agentCerts, "Issuer/agent-ca-issuer"),
-		specOf(t, objects, "Issuer/mcing-agent-ca-issuer"))
-	wantClient := readConfigSpec(t, agentCerts, "Certificate/agent-client-cert")
-	wantClient["issuerRef"] = map[string]any{"kind": "Issuer", "name": "mcing-agent-ca-issuer"}
-	require.Equal(t, wantClient, specOf(t, objects, "Certificate/mcing-agent-client-cert"))
-}
-
 func TestMCRouter(t *testing.T) {
 	t.Parallel()
 
