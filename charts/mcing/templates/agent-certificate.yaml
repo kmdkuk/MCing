@@ -1,0 +1,57 @@
+# CA for the gRPC connection between mcing-controller and mcing-agent.
+# The self-signed issuer signs the CA certificate, and the CA issuer signs
+# the client certificate of the controller and the certificates of the agents,
+# which the controller creates per Minecraft resource in this namespace.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "mcing.agentCAName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  isCA: true
+  commonName: mcing-agent-ca
+  # Agents trust the CA in their own Secret, so a new CA reaches them only when their
+  # certificates are renewed. Keep the CA long-lived. See "Replacing the CA" in docs/product/setup.md.
+  duration: 87600h # 10 years
+  secretName: {{ include "mcing.agentCAName" . }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    kind: Issuer
+    name: {{ include "mcing.selfSignedIssuerName" . }}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "mcing.agentCAIssuerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  ca:
+    secretName: {{ include "mcing.agentCAName" . }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "mcing.agentClientCertName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  commonName: mcing-controller
+  # mcing-agent accepts only certificates with the client auth usage.
+  usages:
+    - client auth
+    - digital signature
+  secretName: {{ include "mcing.agentClientCertName" . }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: {{ include "mcing.agentCAIssuerName" . }}

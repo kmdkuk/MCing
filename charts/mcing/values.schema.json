@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "replicaCount": { "type": "integer", "minimum": 0 },
+    "crds": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "keep": { "type": "boolean" }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "type": "object" }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "properties": {
+        "leaderElect": { "type": "boolean" },
+        "checkInterval": { "type": "string", "minLength": 1 },
+        "metricsBindAddress": { "type": "string" },
+        "healthProbePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "initImage": { "type": "string" },
+        "agentImage": { "type": "string" },
+        "extraArgs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "mcRouter": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "defaultDomain": { "type": "string", "minLength": 1 },
+        "namespace": { "type": "string", "minLength": 1 },
+        "serviceAccount": { "type": "string", "minLength": 1 },
+        "serviceType": { "enum": ["LoadBalancer", "NodePort"] },
+        "image": { "type": "string", "minLength": 1 },
+        "reconcileInterval": { "type": "string", "minLength": 1 }
+      }
+    },
+    "webhook": {
+      "type": "object",
+      "properties": {
+        "secretName": { "type": "string" },
+        "caBundle": { "type": "string" },
+        "certManager": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "issuerRef": { "type": "object" }
+          }
+        }
+      }
+    },
+    "resources": { "type": "object" },
+    "podAnnotations": { "type": "object" },
+    "podLabels": { "type": "object" },
+    "podSecurityContext": { "type": "object" },
+    "securityContext": { "type": "object" },
+    "nodeSelector": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "affinity": { "type": "object" }
+  }
+}

@@ -1,0 +1,9 @@
+{{- if .Values.crds.enabled }}
+{{- $crd := .Files.Get "files/generated/crd-minecrafts.yaml" | fromYaml }}
+{{- $labels := include "mcing.labels" . | fromYaml }}
+{{- $_ := set $crd.metadata "labels" (merge $labels (default dict $crd.metadata.labels)) }}
+{{- if .Values.crds.keep }}
+{{- $_ := set $crd.metadata "annotations" (merge (dict "helm.sh/resource-policy" "keep") (default dict $crd.metadata.annotations)) }}
+{{- end }}
+{{ toYaml $crd }}
+{{- end }}

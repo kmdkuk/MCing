@@ -22,7 +22,8 @@ Decisions and their reasons are in `docs/adr/`. The user documentation in [docs/
 | Change the Pod of a server | [Reconcile](reconcile.md) | `internal/controller/minecraft_containers.go`, `minecraft_statefulset.go` |
 | Change how `server.properties` is built or reloaded | [Config flow](config-flow.md) | `pkg/config/`, `internal/controller/minecraft_configmap.go`, `pkg/watcher/` |
 | Add an agent RPC or RCON command | [Agent and periodic sync](agent-sync.md) | `pkg/proto/agentrpc.proto`, `pkg/server/`, `pkg/rcon/` |
-| Add a controller flag | [Code map](code-map.md) | `cmd/mcing-controller/cmd/`, [Deploying MCing](../product/setup.md) |
+| Add a controller flag | [Code map](code-map.md) | `cmd/mcing-controller/cmd/`, [Deploying MCing](../product/setup.md), `charts/mcing/values.yaml`, `charts/mcing/templates/deployment.yaml` |
+| Change the Helm chart | [Generated files](codegen.md#helm-chart) | `charts/mcing/`, `hack/chart/` |
 | Run a single test | [Testing](testing.md) | |
 
 ## Updating

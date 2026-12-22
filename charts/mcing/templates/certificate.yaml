@@ -1,0 +1,33 @@
+# The self-signed Issuer signs the CA of mcing-agent, so it is always created.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ include "mcing.selfSignedIssuerName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+{{- if .Values.webhook.certManager.enabled }}
+{{- $service := include "mcing.webhookServiceName" . }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ include "mcing.certificateName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  dnsNames:
+    - {{ $service }}.{{ .Release.Namespace }}.svc
+    - {{ $service }}.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    {{- if .Values.webhook.certManager.issuerRef }}
+    {{- toYaml .Values.webhook.certManager.issuerRef | nindent 4 }}
+    {{- else }}
+    kind: Issuer
+    name: {{ include "mcing.selfSignedIssuerName" . }}
+    {{- end }}
+  secretName: {{ include "mcing.webhookSecretName" . }}
+{{- end }}

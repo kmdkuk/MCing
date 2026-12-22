@@ -4,6 +4,7 @@ related:
   - internal/controller/minecraft_service.go
   - cmd/mcing-controller/cmd/root.go
   - config/rbac/mc_router_role_binding.yaml
+  - charts/mcing/values.yaml
 update_when: the mc-router flags, hostnames, or the gateway resources change
 -->
 
@@ -13,7 +14,7 @@ update_when: the mc-router flags, hostnames, or the gateway resources change
 
 ## Enabling mc-router
 
-Add flags to the controller deployment. See [Customizing Controller Settings](setup.md#customizing-controller-settings) for how to edit it.
+Add flags to the controller deployment. See [Customizing Controller Settings](setup.md#customizing-controller-settings) for how to edit it. With Helm, set the `mcRouter.*` [values](setup.md#values) instead.
 
 | Flag                             | Default                 | Description                                                        |
 | -------------------------------- | ----------------------- | ------------------------------------------------------------------ |
@@ -25,7 +26,7 @@ Add flags to the controller deployment. See [Customizing Controller Settings](se
 | `--mc-router-image`              | `itzg/mc-router:latest` | mc-router container image                                          |
 | `--mc-router-reconcile-interval` | `3m`                    | Interval for mc-router gateway reconciliation                      |
 
-The manifests grant permissions to the service account `mc-router` in the namespace `mcing-gateway`. If you change either flag, change the subject of the `mcing-mc-router-rolebinding` ClusterRoleBinding too.
+The manifests grant permissions to the service account `mc-router` in the namespace `mcing-gateway`. If you change either flag, change the subject of the `mcing-mc-router-rolebinding` ClusterRoleBinding too. The Helm chart does this for you.
 
 Example deployment patch:
 

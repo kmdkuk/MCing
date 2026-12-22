@@ -3,6 +3,8 @@ related:
   - Makefile
   - e2e/
   - hack/verify/
+  - hack/chart/
+  - charts/mcing/ci/
   - internal/controller/suite_test.go
   - internal/controller/helper_test.go
   - api/v1alpha1/webhook_suite_test.go
@@ -18,16 +20,19 @@ update_when: a test command, test helper, or CI job changes
 | envtest | `internal/controller`, `api/v1alpha1` (Ginkgo) | `KUBEBUILDER_ASSETS` |
 | End-to-end | `e2e/` (Ginkgo) | Docker, kind |
 | Docs | `hack/verify/` | Nothing |
+| Helm chart | `hack/chart/`, `make helm-lint` | `helm` from aqua |
 
 ## Commands
 
-`make test` runs code generation, `go vet`, golangci-lint with fixes, the docs checks, then the unit and envtest tests. It rewrites files. CI runs `make test LINT_TARGET=lint`, which only checks lint and formatting. Run `make setup` once before it.
+`make test` runs code generation including the Helm chart, `go vet`, golangci-lint with fixes, `make helm-lint`, the docs and chart checks, then the unit and envtest tests. It rewrites files. CI runs `make test LINT_TARGET=lint`, which only checks lint and formatting. Run `make setup` once before it.
 
 For a quick check while editing:
 
 ```sh
 go test ./pkg/config/ -run TestParseServerProps
 go test -count=1 ./hack/verify/...
+go test -count=1 ./hack/chart/...
+make helm-lint
 golangci-lint run ./internal/controller/...
 ```
 
@@ -52,6 +57,10 @@ Call `runMinecraftController(namespace, gatewayConfig)` in the `Describe` (`inte
 - cert-manager does not run. A fake issuer creates the Secret of each Certificate. `runMinecraftController` uses the namespace also as the controller namespace; `runMinecraftControllerWith(namespace, certNamespace, gatewayConfig, issue)` uses another one, as in a real cluster, and can leave out the fake issuer. The Certificate CRD is in `internal/controller/testdata/crd/`
 - envtest runs no controllers of Kubernetes itself: Pods are never created, and deleting an owner does not delete what it owns
 - Test pure functions such as `makeMinecraftContainer` without the helper
+
+### Helm chart
+
+`make helm-lint` runs `helm lint --strict` and `helm template` with each `charts/mcing/ci/*-values.yaml`; add a file there for a new combination of values. `hack/chart/` renders the chart with `--set` and decodes the objects strictly into Kubernetes types, so add a spec there for a new value.
 
 ## End-to-end tests
 

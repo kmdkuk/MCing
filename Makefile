@@ -9,6 +9,11 @@ ENVTEST_K8S_VERSION = 1.37.0
 # `make test` fixes lint issues in place. CI sets LINT_TARGET=lint to only check them.
 LINT_TARGET ?= lint-fix
 
+# Helm chart settings
+CHART_DIR := charts/mcing
+# Version for helm-chart-version and helm-package, with or without a leading "v".
+CHART_VERSION ?= $(shell yq '.version' $(CHART_DIR)/Chart.yaml)
+
 # Image settings
 IMAGE_PREFIX :=
 IMAGE_TAG := latest
@@ -96,8 +101,8 @@ lint-fix: ## Run golangci-lint linter and perform fixes
 	golangci-lint fmt
 
 .PHONY: test
-test: manifests generate vet $(LINT_TARGET) ## Run tests.
-	go test -count=1 ./hack/verify/...
+test: manifests generate helm-chart vet $(LINT_TARGET) helm-lint ## Run tests.
+	go test -count=1 ./hack/verify/... ./hack/chart/...
 	KUBEBUILDER_ASSETS="$(shell setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" go test ./api/... ./cmd/... ./internal/... ./pkg/... -coverprofile cover.out
 
 .PHONY: start
@@ -139,11 +144,33 @@ book: ## Generate book
 	rm -rf docs/book
 	cd docs; mdbook build
 
+##@ Helm chart
+
+.PHONY: helm-chart
+helm-chart: manifests ## Copy the generated CRD, RBAC and webhook manifests from config/ into the Helm chart.
+	hack/sync-chart.sh $(CHART_DIR)
+
+.PHONY: helm-lint
+helm-lint: ## Lint the Helm chart and render it with each values file in its ci/ directory.
+	helm lint --strict $(CHART_DIR)
+	set -e; for f in $(CHART_DIR)/ci/*-values.yaml; do \
+		helm lint --strict -f $$f $(CHART_DIR); \
+		helm template mcing $(CHART_DIR) --namespace mcing-system -f $$f > /dev/null; \
+	done
+
+.PHONY: helm-chart-version
+helm-chart-version: ## Set version and appVersion of the Helm chart to CHART_VERSION, e.g. make helm-chart-version CHART_VERSION=v1.2.3
+	v="$(CHART_VERSION:v%=%)" yq -i '.version = strenv(v) | .appVersion = strenv(v)' $(CHART_DIR)/Chart.yaml
+
+.PHONY: helm-package
+helm-package: ## Package the Helm chart with CHART_VERSION into dist/chart.
+	helm package $(CHART_DIR) --version "$(CHART_VERSION:v%=%)" --app-version "$(CHART_VERSION:v%=%)" --destination dist/chart
+
 .PHONY: check-generate
 check-generate: ## Check generated files
 	# In a fresh checkout, an output can look as new as the source and be skipped.
 	touch pkg/proto/agentrpc.proto
-	$(MAKE) manifests generate apidoc proto
+	$(MAKE) manifests generate apidoc proto helm-chart
 	git diff --exit-code --name-only
 
 ##@ Build

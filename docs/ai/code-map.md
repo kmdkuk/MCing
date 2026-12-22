@@ -7,6 +7,7 @@ related:
   - config/
   - e2e/
   - hack/
+  - charts/
 update_when: a package or binary is added, removed, renamed, or takes on another role
 ---
 
@@ -47,6 +48,8 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | Path | Role |
 | ---- | ---- |
 | `config/` | Kustomize manifests. `config/samples` is also used by Tilt and the e2e setup |
+| `charts/mcing/` | Helm chart. Its CRD, RBAC rules and webhooks come from `config/`, see [Generated files](codegen.md#helm-chart) |
+| `hack/chart/` | Tests that render the Helm chart and compare it with `config/` |
 | `e2e/` | [End-to-end tests](testing.md#end-to-end-tests) on kind |
 | `hack/verify/` | Checks of the Markdown files: links, `related` paths and indexes |
 | `.claude/hooks/` | Hook that stops Claude Code from editing [generated files](codegen.md) |

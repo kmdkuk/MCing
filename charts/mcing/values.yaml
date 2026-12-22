@@ -1,0 +1,104 @@
+# Default values for mcing.
+
+# -- Override the name of the chart.
+nameOverride: ""
+# -- Override the full name of the resources.
+fullnameOverride: ""
+
+image:
+  # -- Image of mcing-controller.
+  repository: ghcr.io/kmdkuk/mcing-controller
+  # -- Tag of the image. Defaults to the appVersion of the chart.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 1
+
+crds:
+  # -- Install the Minecraft CRD with the chart.
+  enabled: true
+  # -- Keep the CRD when the release is uninstalled, so that Minecraft resources are not deleted.
+  keep: true
+
+serviceAccount:
+  # -- Create the service account of the controller.
+  create: true
+  # -- Name of the service account. Defaults to the full name.
+  name: ""
+  annotations: {}
+
+# Flags of mcing-controller. See https://kmdk.uk/MCing/setup.html#controller-flags
+controller:
+  # -- `--leader-elect`
+  leaderElect: true
+  # -- `--check-interval`
+  checkInterval: 1m
+  # -- `--metrics-bind-address`. Set "0" to disable the metrics endpoint.
+  metricsBindAddress: ":8080"
+  # -- Port of `--health-probe-bind-address`, also used by the probes.
+  healthProbePort: 8081
+  # -- `--init-image-name`. Defaults to ghcr.io/kmdkuk/mcing-init with the version of the controller.
+  initImage: ""
+  # -- `--agent-image-name`. Defaults to ghcr.io/kmdkuk/mcing-agent with the version of the controller.
+  agentImage: ""
+  # -- Other flags, for example `--zap-log-level=debug`.
+  extraArgs: []
+
+# Flags of the mc-router gateway. See https://kmdk.uk/MCing/mc-router.html
+mcRouter:
+  # -- `--enable-mc-router`
+  enabled: false
+  # -- `--mc-router-default-domain`. Servers get the hostname `<name>.<namespace>.<defaultDomain>`.
+  defaultDomain: minecraft.local
+  # -- `--mc-router-namespace`
+  namespace: mcing-gateway
+  # -- `--mc-router-service-account`
+  serviceAccount: mc-router
+  # -- `--mc-router-service-type`: LoadBalancer or NodePort
+  serviceType: LoadBalancer
+  # -- `--mc-router-image`
+  image: itzg/mc-router:latest
+  # -- `--mc-router-reconcile-interval`
+  reconcileInterval: 3m
+
+webhook:
+  # -- Secret with `tls.crt` and `tls.key` of the webhook server. Defaults to `<fullname>-webhook-server-cert`.
+  secretName: ""
+  # -- Base64 encoded CA bundle of the webhook certificate. Needed when certManager.enabled is false.
+  caBundle: ""
+  certManager:
+    # -- Issue the webhook certificate with cert-manager and inject its CA into the webhook configurations.
+    # When false, bring your own webhook certificate. cert-manager is still required for the certificates of mcing-agent.
+    enabled: true
+    # -- Issuer of the certificate. If empty, the chart creates a self-signed Issuer.
+    issuerRef: {}
+    #  kind: ClusterIssuer
+    #  name: my-issuer
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
