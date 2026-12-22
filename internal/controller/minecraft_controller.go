@@ -8,10 +8,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
@@ -126,6 +130,11 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, suspendErr
 	}
 
+	if err := r.reconcileStatus(ctx, mc, props); err != nil {
+		log.Error(err, "failed to reconcile status")
+		return ctrl.Result{}, err
+	}
+
 	// A suspended server has no Pod, so the periodic sync has no agent to talk to.
 	if _, suspended := suspendReason(mc); suspended {
 		r.minecraftManager.Stop(client.ObjectKeyFromObject(mc))
@@ -174,11 +183,49 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			return reqs
 		},
 	)
+	// The Pod is owned by the StatefulSet, not by the Minecraft resource, so map it by its labels.
+	// Its status tells which configuration the server started with.
+	podHandler := handler.EnqueueRequestsFromMapFunc(
+		func(_ context.Context, a client.Object) []reconcile.Request {
+			labels := a.GetLabels()
+			if labels[constants.LabelAppCreatedBy] != constants.ControllerName ||
+				labels[constants.LabelAppName] != constants.AppName ||
+				labels[constants.LabelAppComponent] != constants.AppComponentServer {
+				return nil
+			}
+			name := labels[constants.LabelAppInstance]
+			if name == "" {
+				return nil
+			}
+			return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: a.GetNamespace(), Name: name}}}
+		},
+	)
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&mcingv1alpha1.Minecraft{}).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ConfigMap{}).
 		Watches(&corev1.ConfigMap{}, configMapHandler).
+		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(startedConfigHashChanged())).
 		Complete(r)
+}
+
+// startedConfigHashChanged passes Pod updates only when the configuration hash recorded by mcing-init changes,
+// so probe and other status updates of the Pod do not trigger a reconcile. Creates and deletes always pass.
+func startedConfigHashChanged() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldPod, ok := e.ObjectOld.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			newPod, ok := e.ObjectNew.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			oldHash, oldOK := startedConfigHash(oldPod)
+			newHash, newOK := startedConfigHash(newPod)
+			return oldOK != newOK || oldHash != newHash
+		},
+	}
 }

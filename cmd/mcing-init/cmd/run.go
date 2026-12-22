@@ -3,24 +3,106 @@ package cmd
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
+	"github.com/kmdkuk/mcing/pkg/config"
 	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
+// configCopyAttempts is how many times mcing-init copies the configuration
+// when the kubelet updates the mounted ConfigMap during the copy.
+const configCopyAttempts = 3
+
 func subMain(cfg Config) error {
-	if err := copyFiles(cfg); err != nil {
+	configData, consistent, err := copyConsistently(constants.ConfigPath, configCopyAttempts, func() error {
+		if err := copyFiles(cfg); err != nil {
+			return err
+		}
+		return buildSaveLazymcConfig(cfg)
+	})
+	if err != nil {
 		return err
 	}
-
-	if err := buildSaveLazymcConfig(cfg); err != nil {
-		return err
+	if !consistent {
+		// Without a hash the condition is Unknown, which is better than a hash of files that were not copied.
+		fmt.Fprintln(os.Stderr, "the configuration kept changing while it was copied; not recording its hash")
+		return nil
 	}
 
+	// The hash only reports whether a restart is required, so failing to record it must not stop the server.
+	if err := writeConfigHash(constants.InitTerminationMessagePath, configData); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to record the configuration hash: %v\n", err)
+	}
 	return nil
+}
+
+// copyConsistently runs copyFn and returns the configuration in dir that it copied, and whether it is consistent.
+// The kubelet can switch the mounted ConfigMap to a new version during the copy, so dir is read before
+// and after copyFn, and copyFn runs again when the two differ. The second result is false when they still
+// differ after the given number of attempts; no configuration is returned then.
+func copyConsistently(
+	dir string,
+	attempts int,
+	copyFn func() error,
+) (map[string]string, bool, error) {
+	before, err := readConfigDir(dir)
+	if err != nil {
+		return nil, false, err
+	}
+	for range attempts {
+		if err := copyFn(); err != nil {
+			return nil, false, err
+		}
+		after, err := readConfigDir(dir)
+		if err != nil {
+			return nil, false, err
+		}
+		if config.HashConfigData(before) == config.HashConfigData(after) {
+			return after, true, nil
+		}
+		before = after
+	}
+	return nil, false, nil
+}
+
+// readConfigDir reads the files of a mounted ConfigMap into a map keyed by file name.
+// Kubernetes stores the files in hidden directories whose names start with "..", so those are skipped.
+func readConfigDir(dir string) (map[string]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	data := make(map[string]string, len(entries))
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "..") {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		info, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		if info.IsDir() {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		data[e.Name()] = string(b)
+	}
+	return data, nil
+}
+
+// writeConfigHash writes the hash of the copied configuration to the termination message of mcing-init.
+// The controller compares it with the current configuration to tell whether a restart is required.
+func writeConfigHash(path string, data map[string]string) error {
+	//nolint:gosec // G306: the termination message is not secret, and the kubelet reads it
+	return os.WriteFile(path, []byte(config.HashConfigData(data)), 0o644)
 }
 
 func isFileExists(filename string) bool {

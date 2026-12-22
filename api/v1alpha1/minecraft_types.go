@@ -212,6 +212,7 @@ type ObjectMeta struct {
 // MinecraftStatus defines the observed state of Minecraft.
 type MinecraftStatus struct {
 	// Conditions represent the latest available observations of the Minecraft server.
+	// The RestartRequired condition is True when the configuration has changed since the server started.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -220,25 +221,10 @@ type MinecraftStatus struct {
 	Conditions []metav1.Condition `json:"conditions,omitempty" patchStrategy:"merge" patchMergeKey:"type"`
 }
 
-// Condition types of a Minecraft resource.
-const (
-	// ConditionSuspended is True when the server is stopped on purpose: its StatefulSet has zero replicas and its Pod is gone.
-	// When it is True, the reason tells who suspended it.
-	ConditionSuspended = "Suspended"
-)
-
-// Reasons of the Suspended condition.
-const (
-	// SuspendedReasonManual means that spec.suspend is true and the server has stopped.
-	SuspendedReasonManual = "Manual"
-	// SuspendedReasonSuspending means that the server is asked to stop and its Pod still exists.
-	SuspendedReasonSuspending = "Suspending"
-	// SuspendedReasonNotSuspended means that nothing suspends the server.
-	SuspendedReasonNotSuspended = "NotSuspended"
-)
-
 //+kubebuilder:object:root=true
 //+kubebuilder:subresource:status
+//+kubebuilder:printcolumn:name="Restart Required",type="string",JSONPath=".status.conditions[?(@.type==\"RestartRequired\")].status"
+//+kubebuilder:printcolumn:name="Age",type="date",JSONPath=".metadata.creationTimestamp"
 
 // Minecraft is the Schema for the minecrafts API.
 type Minecraft struct {

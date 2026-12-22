@@ -4,6 +4,7 @@ related:
   - pkg/config/server_props.go
   - pkg/watcher/
   - cmd/mcing-init/
+  - internal/controller/minecraft_status.go
 update_when: the ConfigMap fields, default or fixed properties, or reload behavior change
 -->
 
@@ -57,5 +58,25 @@ This ConfigMap must exist. Until MCing can read it, MCing does not create or upd
 > Currently, these files are **overwritten** by the ConfigMap content on every Pod startup.
 > This means any in-game changes (e.g. `/ban`, `/op`) that are not reflected in the ConfigMap will be lost when the Pod restarts.
 > This behavior is a known issue.
+
+## Knowing when a restart is required
+
+MCing does not restart the server when the configuration changes. Instead, the `RestartRequired` condition of the `Minecraft` resource tells whether the configuration has changed since the Pod started.
+
+```console
+$ kubectl get minecraft
+NAME              RESTART REQUIRED   AGE
+minecraft-sample  True               3d
+$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="RestartRequired")].message}'
+```
+
+| Status | Meaning |
+| ------ | ------- |
+| `True` | The configuration has changed since the Pod started. Delete the Pod `mcing-<name>-0` to restart the server with it |
+| `False` | The Pod runs with the current configuration, or will start with it |
+| `Unknown` | The Pod was started by an older MCing that did not record its configuration. Restart it once |
+
+The condition covers `server.properties`, the JSON files and the lazymc configuration. It stays `True` after a change of `server.properties`, even if `/reload` has already applied some properties.
+MCing does not watch the ConfigMap in `.spec.otherConfigMapName`, so a change of it shows up only at the next reconciliation of the `Minecraft` resource.
 
 To manage operators and the whitelist without JSON files, see [Operators and whitelist](players.md).

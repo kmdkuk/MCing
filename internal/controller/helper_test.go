@@ -113,6 +113,7 @@ func cleanupNamespace(ctx context.Context, namespace string) {
 		&appsv1.StatefulSet{},
 		&corev1.ConfigMap{},
 		&corev1.Secret{},
+		&corev1.Pod{},
 	} {
 		Expect(k8sClient.DeleteAllOf(ctx, obj, client.InNamespace(namespace))).To(Succeed())
 	}

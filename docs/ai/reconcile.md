@@ -7,6 +7,7 @@ related:
   - internal/controller/minecraft_service.go
   - internal/controller/minecraft_secret.go
   - internal/controller/minecraft_suspend.go
+  - internal/controller/minecraft_status.go
   - api/v1alpha1/minecraft_validation.go
   - api/v1alpha1/minecraft_webhook.go
 update_when: the order of reconciliation, created resources, watched objects, validation rules, or webhook behavior change
@@ -34,7 +35,8 @@ Validation requires:
 | 3 | `minecraft_service.go` | Services `mcing-<name>-headless` and `mcing-<name>` |
 | 4 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend) |
 | 5 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
-| 6 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
+| 6 | `minecraft_status.go` | Condition `RestartRequired` in `status.conditions`, patched through the status subresource |
+| 7 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
 
 Steps 1 to 4 use `ctrl.CreateOrUpdate` and set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 4 log a diff of the changed spec.
 
@@ -46,7 +48,7 @@ With `volumeClaimTemplates`, the StatefulSet creates the claim `minecraft-data-m
 
 `suspendReason` in `minecraft_suspend.go` decides whether the server must be stopped and the reason of the `Suspended` condition. Only `spec.suspend` (reason `Manual`) exists now. Automatic suspension and the lock of restore will add their own sources there, without writing the spec. [Why split by actor?](../adr/0003-split-suspend-by-actor.md)
 
-The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`, and `Reconcile` requeues every 5 seconds (`suspendingRequeueInterval`), because Pods are not watched.
+The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`, and `Reconcile` requeues every 5 seconds (`suspendingRequeueInterval`). The deletion of the Pod also triggers a reconcile through the Pod watch, but the requeue does not depend on it.
 
 The condition is written with a merge patch of the status subresource, only when it changes. `status.conditions` is a list of `metav1.Condition` keyed by `type`; add other conditions to it.
 
@@ -54,9 +56,21 @@ The condition is written with a merge patch of the status subresource, only when
 
 The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` runs before the init containers of the user.
 
+## Status
+
+`RestartRequired` compares `config.HashConfigData` of the ConfigMap `mcing-<name>` with the hash that mcing-init wrote to its termination message when the Pod `mcing-<name>-0` started. See [ADR 0004](../adr/0004-record-config-hash-in-init-termination-message.md).
+
+| Status | Reason | When |
+| ------ | ------ | ---- |
+| `True` | `ConfigChanged` | The hashes differ |
+| `False` | `ConfigUpToDate` | The hashes are equal |
+| `False` | `PodNotStarted` | The Pod does not exist, or mcing-init has not succeeded yet |
+| `Unknown` | `ConfigHashUnknown` | mcing-init succeeded without a hash, for example an older image |
+
 ## What triggers reconciliation
 
 - Changes of a `Minecraft` resource, or of the StatefulSet, Services and ConfigMap it owns
+- Changes of a Pod with the labels of MCing, mapped by `app.kubernetes.io/instance`. The Pod is owned by the StatefulSet
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
 - A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`
 
