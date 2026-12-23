@@ -15,6 +15,7 @@ service Agent {
     rpc SaveOn(SaveOnRequest) returns (SaveOnResponse);
     rpc Stop(StopRequest) returns (StopResponse);
     rpc GetPlayerList(GetPlayerListRequest) returns (GetPlayerListResponse);
+    rpc GetTickRate(GetTickRateRequest) returns (GetTickRateResponse);
     rpc Kick(KickRequest) returns (KickResponse);
     rpc Say(SayRequest) returns (SayResponse);
     rpc Tell(TellRequest) returns (TellResponse);
@@ -93,6 +94,23 @@ message GetPlayerListResponse {
     int32 max = 2;
     // players is the names of the players online.
     repeated string players = 3;
+}
+
+/**
+ * GetTickRateRequest is the request message to get the tick rate of the server via rcon.
+ * The agent executes `/tps`, and `/tick query` if the server does not answer `/tps`.
+ * A request fails with Unimplemented when the server supports neither.
+*/
+message GetTickRateRequest {}
+
+/**
+ * GetTickRateResponse is the response message of GetTickRate.
+*/
+message GetTickRateResponse {
+    // ticks_per_second is the number of ticks per second of the server.
+    // It is the 1-minute value that the server measures with `/tps`,
+    // or a value converted from the average time per tick of `/tick query`.
+    double ticks_per_second = 1;
 }
 
 /**

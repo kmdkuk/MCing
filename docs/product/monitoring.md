@@ -11,6 +11,7 @@ related:
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
+  - pkg/rcon/tick.go
 update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
 -->
 
@@ -83,15 +84,34 @@ The condition follows the readiness of the Pod, so a probe that you set yourself
 ## Metrics
 
 The controller exports the following metrics on its metrics endpoint (`--metrics-bind-address`, `/metrics`), see [Reading the metrics](#reading-the-metrics).
-They are updated at every `--check-interval` by the periodic sync, which asks the agent for the result of `/list` over RCON.
+They are updated at every `--check-interval` by the periodic sync, which asks the agent for the players and the tick rate over RCON.
 
 | Metric | Type | Labels | Description |
 | ------ | ---- | ------ | ----------- |
 | `mcing_players_online` | Gauge | `name`, `namespace` | Number of players online |
 | `mcing_players_max` | Gauge | `name`, `namespace` | Maximum number of players |
+| `mcing_ticks_per_second` | Gauge | `name`, `namespace` | Number of ticks per second, [measured or converted](#tick-rate) |
 
 The labels are the name and namespace of the `Minecraft` resource.
-A series is removed when the controller cannot get the number of players, for example while the server starts or is paused by auto-pause, and when the `Minecraft` resource is deleted.
+The players come from `/list`. Each metric is removed on its own when the controller cannot get its value, for example while the server starts or is paused by auto-pause.
+All series of a server are removed when the `Minecraft` resource is deleted.
+
+### Tick rate
+
+`mcing_ticks_per_second` holds one of two kinds of values, depending on what the server answers.
+
+| Server | Command | Value |
+| ------ | ------- | ----- |
+| Spigot, Paper and others with `/tps` | `/tps` | Measured by the server, the average of the last minute. It can be a little over 20 |
+| Vanilla 1.20.3 and later | `/tick query` | Converted from the average time per tick of recent ticks (100 in the output): `min(target, 1000 / milliseconds)` |
+| Vanilla before 1.20.3 | None | No series |
+
+A converted value tells what the server can keep up with, so it reacts faster than the 1-minute value and never exceeds the target tick rate. Keep this in mind when you compare servers of different types.
+
+- While the game is sprinting (`/tick sprint`), the converted value has no upper limit
+- While the game is frozen (`/tick freeze`), the converted value is normally the target, 20 by default. It is the rate of the server loop, not of the frozen world
+
+A server without a value has no series. It is never 0 or 20 as a filler.
 
 ## Reading the metrics
 

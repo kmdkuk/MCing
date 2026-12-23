@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -22,7 +24,7 @@ type managerProcess struct {
 	k8sclient client.Client
 	name      types.NamespacedName
 	log       logr.Logger
-	metrics   *playerMetrics
+	metrics   *serverMetrics
 	cancel    func()
 }
 
@@ -31,7 +33,7 @@ func newManagerProcess(
 	c client.Client,
 	name types.NamespacedName,
 	log logr.Logger,
-	metrics *playerMetrics,
+	metrics *serverMetrics,
 	cancel func(),
 ) *managerProcess {
 	return &managerProcess{
@@ -92,18 +94,39 @@ func (p *managerProcess) do(ctx context.Context) error {
 		}
 	}()
 
-	return errors.Join(p.updatePlayerMetrics(ctx, agent), p.sync(ctx, mc, agent))
+	return errors.Join(
+		p.updatePlayerMetrics(ctx, agent),
+		p.updateTickRateMetric(ctx, agent),
+		p.sync(ctx, mc, agent),
+	)
 }
 
 // updatePlayerMetrics exports the player count. If the agent cannot tell it, for example
-// because the server is still starting or sleeping with autoPause, the series is removed.
+// because the server is still starting or sleeping with autoPause, the player series are removed.
 func (p *managerProcess) updatePlayerMetrics(ctx context.Context, agent agent.Conn) error {
 	list, err := GetPlayerList(ctx, agent)
 	if err != nil {
-		p.metrics.delete(p.name)
+		p.metrics.deletePlayers(p.name)
 		return fmt.Errorf("failed to get player list: %w", err)
 	}
-	p.metrics.set(p.name, list)
+	p.metrics.setPlayers(p.name, list)
+	return nil
+}
+
+// updateTickRateMetric exports the tick rate. If the agent cannot tell it, the series is removed.
+// Unimplemented is not an error, because the server may have no command for the tick rate,
+// and an agent older than the controller has no RPC for it.
+func (p *managerProcess) updateTickRateMetric(ctx context.Context, agent agent.Conn) error {
+	rate, err := GetTickRate(ctx, agent)
+	if err != nil {
+		p.metrics.deleteTickRate(p.name)
+		if status.Code(err) == codes.Unimplemented {
+			p.log.Info("the tick rate is not available", "reason", err.Error())
+			return nil
+		}
+		return fmt.Errorf("failed to get tick rate: %w", err)
+	}
+	p.metrics.setTickRate(p.name, rate)
 	return nil
 }
 

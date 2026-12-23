@@ -18,6 +18,11 @@ type mockAgentConn struct {
 		in *proto.GetPlayerListRequest,
 		opts ...grpc.CallOption,
 	) (*proto.GetPlayerListResponse, error)
+	getTickRateFunc func(
+		ctx context.Context,
+		in *proto.GetTickRateRequest,
+		opts ...grpc.CallOption,
+	) (*proto.GetTickRateResponse, error)
 	closeErr   error
 	closeCount int
 }
@@ -31,6 +36,17 @@ func (m *mockAgentConn) GetPlayerList(
 		return m.getPlayerListFunc(ctx, in, opts...)
 	}
 	return &proto.GetPlayerListResponse{}, nil
+}
+
+func (m *mockAgentConn) GetTickRate(
+	ctx context.Context,
+	in *proto.GetTickRateRequest,
+	opts ...grpc.CallOption,
+) (*proto.GetTickRateResponse, error) {
+	if m.getTickRateFunc != nil {
+		return m.getTickRateFunc(ctx, in, opts...)
+	}
+	return &proto.GetTickRateResponse{}, nil
 }
 
 func (m *mockAgentConn) Reload(

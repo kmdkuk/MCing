@@ -16,29 +16,29 @@ import (
 	"github.com/kmdkuk/mcing/pkg/proto"
 )
 
-func newTestPlayerMetrics(t *testing.T) (*playerMetrics, *prometheus.Registry) {
+func newTestServerMetrics(t *testing.T) (*serverMetrics, *prometheus.Registry) {
 	t.Helper()
 	reg := prometheus.NewRegistry()
-	m, err := newPlayerMetrics(reg)
+	m, err := newServerMetrics(reg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return m, reg
 }
 
-func Test_newPlayerMetrics_reusesRegistered(t *testing.T) {
-	m1, reg := newTestPlayerMetrics(t)
-	m2, err := newPlayerMetrics(reg)
+func Test_newServerMetrics_reusesRegistered(t *testing.T) {
+	m1, reg := newTestServerMetrics(t)
+	m2, err := newServerMetrics(reg)
 	if err != nil {
-		t.Fatalf("newPlayerMetrics() error = %v", err)
+		t.Fatalf("newServerMetrics() error = %v", err)
 	}
-	if m1.online != m2.online || m1.max != m2.max {
-		t.Error("newPlayerMetrics() did not reuse the registered collectors")
+	if m1.online != m2.online || m1.max != m2.max || m1.ticksPerSecond != m2.ticksPerSecond {
+		t.Error("newServerMetrics() did not reuse the registered collectors")
 	}
 }
 
 func Test_managerProcess_updatePlayerMetrics(t *testing.T) {
-	m, reg := newTestPlayerMetrics(t)
+	m, reg := newTestServerMetrics(t)
 	name := types.NamespacedName{Namespace: "ns", Name: "mc"}
 	p := &managerProcess{ //nolint:exhaustruct_v5 // internal struct
 		name:    name,
@@ -88,9 +88,10 @@ mcing_players_online{name="mc",namespace="ns"} 3
 }
 
 func Test_managerProcess_StartRemovesMetricsOnStop(t *testing.T) {
-	m, reg := newTestPlayerMetrics(t)
+	m, reg := newTestServerMetrics(t)
 	name := types.NamespacedName{Namespace: "ns", Name: "mc"}
-	m.set(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+	m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+	m.setTickRate(name, 20)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	p := newManagerProcess(nil, nil, name, logr.Discard(), m, cancel)
