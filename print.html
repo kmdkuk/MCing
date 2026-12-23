@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-79d067cc.js";
+            window.path_to_searchindex_js = "searchindex-36cd3857.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -1118,7 +1118,7 @@ update_when: the preStop hook, the shutdown sequence of the agent, or the defaul
 <li>The command calls the <code>Stop</code> <a href="#protocol-documentation">RPC</a> of the <code>mcing-agent</code> sidecar, which runs <code>save-all flush</code> and then <code>stop</code> over RCON. It sends <code>stop</code> even if <code>save-all flush</code> fails, because the server also saves the world while it stops</li>
 <li>The hook returns when the server has closed the RCON connection, that is, when it has stopped. Then Kubernetes sends <code>SIGTERM</code></li>
 </ol>
-<p>The <code>mcing-agent</code> sidecar also receives <code>SIGTERM</code> when the Pod is deleted. It runs the same sequence and exits only after the server has stopped, so the <code>Stop</code> call is not cut off. The sequence runs only once. If the agent finishes the sequence and exits before the hook connects to it, the Pod gets a <code>FailedPreStopHook</code> event. The event is harmless, because the server has already stopped.</p>
+<p>The <code>mcing-agent</code> sidecar also receives <code>SIGTERM</code> when the Pod is deleted. It runs the same sequence and exits only after the server has stopped, so the <code>Stop</code> call is not cut off. Both share one run of the sequence. If only the <code>minecraft</code> container restarts, for example after a failed liveness probe, the sequence runs again for the new server when the Pod is deleted later. If the new server does not accept RCON connections yet, it gets only <code>SIGTERM</code>. If the agent finishes the sequence and exits before the hook connects to it, the Pod gets a <code>FailedPreStopHook</code> event. The event is harmless, because the server has already stopped.</p>
 <p>With a vanilla server, the log of the <code>minecraft</code> container shows the steps:</p>
 <pre><code class="language-text">[Server thread/INFO]: Saving the game (this may take a moment!)
 [Server thread/INFO]: Stopping the server
