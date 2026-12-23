@@ -35,10 +35,10 @@ Validation requires:
 | 1 | `minecraft_configmap.go` | ConfigMap `mcing-<name>`. See [Config flow](config-flow.md) |
 | 2 | `minecraft_secret.go` | Secret `mcing-<name>-rcon-password`. Skipped if `rconPasswordSecretName` is set. An existing password is kept |
 | 3 | `minecraft_service.go` | Services `mcing-<name>-headless` and `mcing-<name>` |
-| 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` stops here and requeues after 10 seconds |
+| 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` writes the conditions of steps 6 and 7, stops here and requeues after 10 seconds |
 | 5 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend). Mounts `mcing-<name>-agent-tls` into mcing-agent |
 | 6 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
-| 7 | `minecraft_status.go` | Condition `RestartRequired` in `status.conditions`, patched through the status subresource |
+| 7 | `minecraft_status.go` | Conditions `RestartRequired` and `Ready` in `status.conditions`, patched through the status subresource |
 | 8 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
 
 Steps 1 to 5 use `ctrl.CreateOrUpdate`. Except for the Certificate and its Secret in the controller namespace, they set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 5 log a diff of the changed spec.
@@ -74,10 +74,24 @@ The StatefulSet is built from `spec.podTemplate`. Only the container named `mine
 | `False` | `PodNotStarted` | The Pod does not exist, or mcing-init has not succeeded yet |
 | `Unknown` | `ConfigHashUnknown` | mcing-init succeeded without a hash, for example an older image |
 
+`Ready` tells whether players can join. It is derived from the `Minecraft` resource and the Pod by `readyCondition`. The rows are checked from the top, and the first that matches wins.
+
+| Status | Reason | When |
+| ------ | ------ | ---- |
+| `False` | `Suspended` | `suspendReason` asks to stop the server, whatever the Pod is |
+| `False` | `PodNotFound` | The Pod does not exist |
+| `False` | `PodTerminating` | The Pod is being deleted |
+| `True` | `ServerReady` | The `Ready` condition of the Pod is `True` |
+| `False` | `PodFailed` | An init or other container waits for a reason other than none, `ContainerCreating` or `PodInitializing`, or has terminated with a non-zero exit code, or the Pod phase is `Failed` |
+| `False` | `PodStarting` | A container of the Pod has not started |
+| `False` | `ContainerNotReady` | Otherwise |
+
+The message never includes the message of the kubelet, which keeps changing during a back-off.
+
 ## What triggers reconciliation
 
 - Changes of a `Minecraft` resource, or of the StatefulSet, Services, ConfigMap and Secrets it owns
-- Changes of a Pod with the labels of MCing, mapped by `app.kubernetes.io/instance`. The Pod is owned by the StatefulSet
+- Changes of a Pod with the labels of MCing, mapped by `app.kubernetes.io/instance`. The Pod is owned by the StatefulSet. An update passes only if the configuration hash, or the status, reason or message of `Ready` that follow from the Pod, change
 - Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
 - A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`

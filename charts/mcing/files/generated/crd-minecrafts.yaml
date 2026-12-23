@@ -16,6 +16,9 @@ spec:
   scope: Namespaced
   versions:
     - additionalPrinterColumns:
+        - jsonPath: .status.conditions[?(@.type=="Ready")].status
+          name: Ready
+          type: string
         - jsonPath: .status.conditions[?(@.type=="RestartRequired")].status
           name: Restart Required
           type: string
@@ -9152,6 +9155,7 @@ spec:
                   description: |-
                     Conditions represent the latest available observations of the Minecraft server.
                     The RestartRequired condition is True when the configuration has changed since the server started.
+                    The Ready condition is True when players can join the server.
                   items:
                     description: Condition contains details for one aspect of the current state of this API Resource.
                     properties:

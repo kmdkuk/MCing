@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -23,46 +24,147 @@ func (r *MinecraftReconciler) reconcileStatus(
 	mc *mcingv1alpha1.Minecraft,
 	props *corev1.ConfigMap,
 ) error {
-	cond, err := r.restartRequiredCondition(ctx, mc, props)
+	pod, _, err := r.getPod(ctx, mc)
 	if err != nil {
 		return err
 	}
-	cond.ObservedGeneration = mc.Generation
 
 	orig := mc.DeepCopy()
-	if !meta.SetStatusCondition(&mc.Status.Conditions, cond) {
+	var changed []metav1.Condition
+	for _, cond := range []metav1.Condition{
+		restartRequiredCondition(mc, pod, props),
+		readyCondition(mc, pod),
+	} {
+		cond.ObservedGeneration = mc.Generation
+		if meta.SetStatusCondition(&mc.Status.Conditions, cond) {
+			changed = append(changed, cond)
+		}
+	}
+	if len(changed) == 0 {
 		return nil
 	}
-	if err := r.Status().Patch(ctx, mc, client.MergeFrom(orig)); err != nil {
+	// The patch replaces the whole list of conditions, so refuse it if mc is out of date.
+	if err := r.Status().
+		Patch(ctx, mc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{})); err != nil {
 		return err
 	}
-	r.log.WithName("status").Info("updated condition",
-		"minecraft", client.ObjectKeyFromObject(mc),
-		"type", cond.Type, "status", cond.Status, "reason", cond.Reason)
+	for _, cond := range changed {
+		r.log.WithName("status").Info("updated condition",
+			"minecraft", client.ObjectKeyFromObject(mc),
+			"type", cond.Type, "status", cond.Status, "reason", cond.Reason)
+	}
 	return nil
 }
 
+// getPod returns the Pod of mc. The Pod is nil and the bool is false if it does not exist.
+func (r *MinecraftReconciler) getPod(ctx context.Context, mc *mcingv1alpha1.Minecraft) (*corev1.Pod, bool, error) {
+	pod := &corev1.Pod{}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: mc.Namespace, Name: mc.PodName()}, pod); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return pod, true, nil
+}
+
+// readyCondition tells whether players can join the server of mc. pod is nil if it does not exist.
+func readyCondition(mc *mcingv1alpha1.Minecraft, pod *corev1.Pod) metav1.Condition {
+	cond := metav1.Condition{
+		Type: mcingv1alpha1.ConditionReady,
+	}
+	switch _, suspended := suspendReason(mc); {
+	case suspended:
+		cond.Status = metav1.ConditionFalse
+		cond.Reason = mcingv1alpha1.ReadyReasonSuspended
+		cond.Message = "The server is suspended"
+	case pod == nil:
+		cond.Status = metav1.ConditionFalse
+		cond.Reason = mcingv1alpha1.ReadyReasonPodNotFound
+		cond.Message = fmt.Sprintf("Pod %s does not exist", mc.PodName())
+	default:
+		cond.Status, cond.Reason, cond.Message = podReadiness(pod)
+	}
+	return cond
+}
+
+// podReadiness returns the status, reason and message of the Ready condition that follow from the Pod.
+// The message holds nothing that changes while the Pod stays in the same state, such as a back-off delay.
+func podReadiness(pod *corev1.Pod) (metav1.ConditionStatus, string, string) {
+	if pod.DeletionTimestamp != nil {
+		return metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodTerminating,
+			fmt.Sprintf("Pod %s is stopping", pod.Name)
+	}
+	for _, c := range pod.Status.Conditions {
+		if c.Type == corev1.PodReady && c.Status == corev1.ConditionTrue {
+			return metav1.ConditionTrue, mcingv1alpha1.ReadyReasonServerReady,
+				fmt.Sprintf("Pod %s is ready", pod.Name)
+		}
+	}
+	if message := podFailure(pod); message != "" {
+		return metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodFailed, message
+	}
+	// Check every container, not only minecraft: with autoPause, minecraft starts
+	// while the image of mcing-agent may still be being pulled.
+	for _, c := range pod.Spec.Containers {
+		started := slices.ContainsFunc(pod.Status.ContainerStatuses, func(s corev1.ContainerStatus) bool {
+			return s.Name == c.Name && s.Started != nil && *s.Started
+		})
+		if !started {
+			return metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodStarting,
+				fmt.Sprintf("Container %s of Pod %s has not started yet", c.Name, pod.Name)
+		}
+	}
+	for _, s := range pod.Status.ContainerStatuses {
+		if !s.Ready {
+			return metav1.ConditionFalse, mcingv1alpha1.ReadyReasonContainerNotReady,
+				fmt.Sprintf("Container %s of Pod %s is not ready", s.Name, pod.Name)
+		}
+	}
+	return metav1.ConditionFalse, mcingv1alpha1.ReadyReasonContainerNotReady,
+		fmt.Sprintf("Pod %s is not ready", pod.Name)
+}
+
+// podFailure describes why the Pod has failed, or returns an empty string if it has not.
+func podFailure(pod *corev1.Pod) string {
+	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
+		if w := s.State.Waiting; w != nil {
+			switch w.Reason {
+			// These are the only reasons of a normal start. The kubelet uses the others for failures.
+			case "", "ContainerCreating", "PodInitializing":
+			default:
+				return fmt.Sprintf("Container %s of Pod %s is waiting: %s", s.Name, pod.Name, w.Reason)
+			}
+		}
+		if t := s.State.Terminated; t != nil && t.ExitCode != 0 {
+			return fmt.Sprintf("Container %s of Pod %s has terminated with exit code %d", s.Name, pod.Name, t.ExitCode)
+		}
+	}
+	if pod.Status.Phase != corev1.PodFailed {
+		return ""
+	}
+	if pod.Status.Reason == "" {
+		return fmt.Sprintf("Pod %s has failed", pod.Name)
+	}
+	return fmt.Sprintf("Pod %s has failed: %s", pod.Name, pod.Status.Reason)
+}
+
 // restartRequiredCondition compares the hash of the current configuration with the one
-// that mcing-init recorded in its termination message when the Pod started.
-func (r *MinecraftReconciler) restartRequiredCondition(
-	ctx context.Context,
+// that mcing-init recorded in its termination message when the Pod started. pod is nil if it does not exist.
+func restartRequiredCondition(
 	mc *mcingv1alpha1.Minecraft,
+	pod *corev1.Pod,
 	props *corev1.ConfigMap,
-) (metav1.Condition, error) {
+) metav1.Condition {
 	cond := metav1.Condition{
 		Type: mcingv1alpha1.ConditionRestartRequired,
 	}
 
-	pod := &corev1.Pod{}
-	err := r.Get(ctx, types.NamespacedName{Namespace: mc.Namespace, Name: mc.PodName()}, pod)
-	if apierrors.IsNotFound(err) {
+	if pod == nil {
 		cond.Status = metav1.ConditionFalse
 		cond.Reason = mcingv1alpha1.ReasonPodNotStarted
 		cond.Message = fmt.Sprintf("Pod %s does not exist. It will start with the current configuration.", mc.PodName())
-		return cond, nil
-	}
-	if err != nil {
-		return cond, err
+		return cond
 	}
 
 	started, ok := startedConfigHash(pod)
@@ -87,7 +189,7 @@ func (r *MinecraftReconciler) restartRequiredCondition(
 		cond.Reason = mcingv1alpha1.ReasonConfigUpToDate
 		cond.Message = fmt.Sprintf("Pod %s runs with the current configuration.", pod.Name)
 	}
-	return cond, nil
+	return cond
 }
 
 // startedConfigHash returns the configuration hash that mcing-init recorded in its termination message.

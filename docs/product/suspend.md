@@ -34,6 +34,8 @@ $ kubectl mcing suspend minecraft-sample -n default
 minecraft default/minecraft-sample suspended
 ```
 
+Once you ask to suspend the server, its [`Ready` condition](monitoring.md#checking-whether-a-server-is-ready) becomes `False` with reason `Suspended`.
+
 The command returns at once. The server stops when its Pod ends (see [Checking the state](#checking-the-state)).
 
 The controller scales the StatefulSet `mcing-<name>` to zero replicas. It stops the server with the usual `preStop` hook, which saves the world. It also stops syncing [operators and whitelist](players.md) until the server is resumed.

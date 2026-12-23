@@ -75,16 +75,18 @@ var _ = Describe("Minecraft status", func() {
 		}).Should(BeTrue())
 	}
 
-	expectCondition := func(mc *mcingv1alpha1.Minecraft, status metav1.ConditionStatus, reason string) {
+	expectCondition := func(
+		mc *mcingv1alpha1.Minecraft, condType string, status metav1.ConditionStatus, reason string,
+	) {
 		GinkgoHelper()
 		Eventually(func() error {
 			got := &mcingv1alpha1.Minecraft{}
 			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got); err != nil {
 				return err
 			}
-			cond := meta.FindStatusCondition(got.Status.Conditions, mcingv1alpha1.ConditionRestartRequired)
+			cond := meta.FindStatusCondition(got.Status.Conditions, condType)
 			if cond == nil {
-				return fmt.Errorf("condition %s is not set", mcingv1alpha1.ConditionRestartRequired)
+				return fmt.Errorf("condition %s is not set", condType)
 			}
 			if cond.Status != status || cond.Reason != reason {
 				return fmt.Errorf("condition is %s/%s, want %s/%s", cond.Status, cond.Reason, status, reason)
@@ -114,13 +116,23 @@ var _ = Describe("Minecraft status", func() {
 
 		By("checking the condition before the Pod exists")
 		// Then: no restart is required, because the Pod will start with the current configuration
-		expectCondition(mc, metav1.ConditionFalse, mcingv1alpha1.ReasonPodNotStarted)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionFalse,
+			mcingv1alpha1.ReasonPodNotStarted,
+		)
 
 		By("starting the Pod with the current configuration")
 		// When: mcing-init records the hash of the current configuration
 		startPod(mc, generatedConfigHash(mc))
 		// Then: no restart is required
-		expectCondition(mc, metav1.ConditionFalse, mcingv1alpha1.ReasonConfigUpToDate)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionFalse,
+			mcingv1alpha1.ReasonConfigUpToDate,
+		)
 
 		By("changing the user ConfigMap")
 		// When: server.properties changes after the Pod started
@@ -129,27 +141,47 @@ var _ = Describe("Minecraft status", func() {
 		Expect(k8sClient.Update(ctx, userCm)).To(Succeed())
 		Eventually(func() string { return generatedConfigHash(mc) }).ShouldNot(Equal(oldHash))
 		// Then: a restart is required
-		expectCondition(mc, metav1.ConditionTrue, mcingv1alpha1.ReasonConfigChanged)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionTrue,
+			mcingv1alpha1.ReasonConfigChanged,
+		)
 
 		By("restarting the Pod")
 		// When: the Pod is recreated and mcing-init records the hash of the new configuration
 		deletePod(mc)
 		startPod(mc, generatedConfigHash(mc))
 		// Then: no restart is required any more
-		expectCondition(mc, metav1.ConditionFalse, mcingv1alpha1.ReasonConfigUpToDate)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionFalse,
+			mcingv1alpha1.ReasonConfigUpToDate,
+		)
 	})
 
 	It("should report Unknown when mcing-init did not record the hash", func() {
 		// Given: a Minecraft resource
 		mc := makeMinecraft("no-hash", namespace)
 		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
-		expectCondition(mc, metav1.ConditionFalse, mcingv1alpha1.ReasonPodNotStarted)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionFalse,
+			mcingv1alpha1.ReasonPodNotStarted,
+		)
 
 		// When: the Pod started with an mcing-init that leaves no termination message
 		startPod(mc, "")
 
 		// Then: the controller cannot tell whether a restart is required
-		expectCondition(mc, metav1.ConditionUnknown, mcingv1alpha1.ReasonConfigHashUnknown)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionUnknown,
+			mcingv1alpha1.ReasonConfigHashUnknown,
+		)
 	})
 
 	It("should not require a restart while mcing-init is running", func() {
@@ -157,45 +189,91 @@ var _ = Describe("Minecraft status", func() {
 		mc := makeMinecraft("init-running", namespace)
 		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
 		startPod(mc, "sha256:stale")
-		expectCondition(mc, metav1.ConditionTrue, mcingv1alpha1.ReasonConfigChanged)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionTrue,
+			mcingv1alpha1.ReasonConfigChanged,
+		)
 
 		// When: the Pod is recreated and mcing-init is running
 		deletePod(mc)
 		createPod(mc, corev1.ContainerState{Running: &corev1.ContainerStateRunning{}})
 
 		// Then: mcing-init will copy the current configuration, so no restart is required
-		expectCondition(mc, metav1.ConditionFalse, mcingv1alpha1.ReasonPodNotStarted)
+		expectCondition(
+			mc,
+			mcingv1alpha1.ConditionRestartRequired,
+			metav1.ConditionFalse,
+			mcingv1alpha1.ReasonPodNotStarted,
+		)
 	})
-})
+	It("should report Ready from the state of the Pod", func() {
+		expectReady := func(mc *mcingv1alpha1.Minecraft, status metav1.ConditionStatus, reason string) {
+			GinkgoHelper()
+			expectCondition(mc, mcingv1alpha1.ConditionReady, status, reason)
+		}
+		updateStatus := func(pod *corev1.Pod, ready corev1.ConditionStatus, state corev1.ContainerState) {
+			GinkgoHelper()
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
+			pod.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: ready}}
+			pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
+				Name:    constants.MinecraftContainerName,
+				State:   state,
+				Started: new(state.Running != nil),
+				Ready:   ready == corev1.ConditionTrue,
+			}}
+			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+		}
+		running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
 
-var _ = Describe("startedConfigHash", func() {
-	DescribeTable("reading the termination message of mcing-init",
-		func(statuses []corev1.ContainerStatus, wantHash string, wantOK bool) {
-			// Given: a Pod with the init container statuses
-			pod := &corev1.Pod{}
-			pod.Status.InitContainerStatuses = statuses
+		// Given: a Minecraft resource without a Pod
+		mc := makeMinecraft("ready", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		// Then: the Pod is not found
+		expectReady(mc, metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodNotFound)
 
-			// When: the hash is read
-			hash, ok := startedConfigHash(pod)
+		// When: the Pod is created. spec.nodeName makes its deletion graceful
+		pod := &corev1.Pod{}
+		pod.Namespace = namespace
+		pod.Name = mc.PodName()
+		pod.Labels = map[string]string{
+			constants.LabelAppInstance:  mc.Name,
+			constants.LabelAppName:      constants.AppName,
+			constants.LabelAppComponent: constants.AppComponentServer,
+			constants.LabelAppCreatedBy: constants.ControllerName,
+		}
+		pod.Spec.NodeName = "dummy-node"
+		pod.Spec.Containers = []corev1.Container{{Name: constants.MinecraftContainerName, Image: "dummy"}}
+		Expect(k8sClient.Create(ctx, pod)).To(Succeed())
+		// Then: it is starting
+		expectReady(mc, metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodStarting)
 
-			// Then: it matches the expectation
-			Expect(hash).To(Equal(wantHash))
-			Expect(ok).To(Equal(wantOK))
-		},
-		Entry("no init container status", nil, "", false),
-		Entry("another init container finished", []corev1.ContainerStatus{{
-			Name:  "user-init",
-			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: "sha256:x"}},
-		}}, "", false),
-		Entry("mcing-init failed", []corev1.ContainerStatus{{
-			Name: constants.InitContainerName,
-			State: corev1.ContainerState{
-				Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Message: "sha256:x"},
-			},
-		}}, "", false),
-		Entry("mcing-init succeeded", []corev1.ContainerStatus{{
-			Name:  constants.InitContainerName,
-			State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{Message: "sha256:x\n"}},
-		}}, "sha256:x", true),
-	)
+		// When: the Pod becomes ready
+		updateStatus(pod, corev1.ConditionTrue, running)
+		// Then: the server is ready
+		expectReady(mc, metav1.ConditionTrue, mcingv1alpha1.ReadyReasonServerReady)
+
+		// When: the readiness probe fails
+		updateStatus(pod, corev1.ConditionFalse, running)
+		// Then: the container is not ready
+		expectReady(mc, metav1.ConditionFalse, mcingv1alpha1.ReadyReasonContainerNotReady)
+
+		// When: the container crash loops
+		updateStatus(pod, corev1.ConditionFalse, corev1.ContainerState{
+			Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"},
+		})
+		// Then: the Pod has failed
+		expectReady(mc, metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodFailed)
+
+		// When: the Pod is deleted with a grace period
+		Expect(k8sClient.Delete(ctx, pod, client.GracePeriodSeconds(30))).To(Succeed())
+		// Then: it is stopping
+		expectReady(mc, metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodTerminating)
+
+		// When: the Pod is gone
+		deletePod(mc)
+		// Then: the Pod is not found
+		expectReady(mc, metav1.ConditionFalse, mcingv1alpha1.ReadyReasonPodNotFound)
+	})
 })

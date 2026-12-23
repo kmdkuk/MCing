@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	. "github.com/onsi/ginkgo/v2"      //nolint:revive // dot imports for tests
 	. "github.com/onsi/gomega"         //nolint:revive // dot imports for tests
@@ -13,6 +14,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
@@ -223,5 +225,66 @@ var _ = Describe("Agent certificate before it is issued", func() {
 		Eventually(func() error {
 			return k8sClient.Get(ctx, stsKey, sts)
 		}).Should(Succeed())
+	})
+})
+
+var _ = Describe("Conditions before the agent certificate is issued", func() {
+	const namespace = "agent-cert-status"
+	const certNamespace = "agent-cert-status-system"
+	runMinecraftControllerWith(
+		namespace,
+		certNamespace,
+		GatewayConfig{}, //nolint:exhaustruct_v5 // mc-router disabled
+		false,
+	)
+
+	// conditions returns the status and reason of each condition of mc, keyed by type.
+	conditions := func(ctx context.Context, mc *mcingv1alpha1.Minecraft) func() (map[string]string, error) {
+		return func() (map[string]string, error) {
+			got := &mcingv1alpha1.Minecraft{}
+			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got); err != nil {
+				return nil, err
+			}
+			conds := map[string]string{}
+			for _, c := range got.Status.Conditions {
+				if c.ObservedGeneration != got.Generation {
+					return nil, fmt.Errorf("observedGeneration of %s is %d, want %d",
+						c.Type, c.ObservedGeneration, got.Generation)
+				}
+				conds[c.Type] = string(c.Status) + "/" + c.Reason
+			}
+			return conds, nil
+		}
+	}
+
+	It("should report that the Pod of a new server does not exist", func() {
+		ctx := context.Background()
+
+		// Given: a new Minecraft whose certificate is not issued
+		mc := makeMinecraft("test", namespace)
+
+		// When: it is created
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+
+		// Then: it is not ready because there is no Pod
+		Eventually(conditions(ctx, mc)).Should(HaveKeyWithValue(
+			mcingv1alpha1.ConditionReady, "False/"+mcingv1alpha1.ReadyReasonPodNotFound))
+	})
+
+	It("should report that a suspended server is suspended", func() {
+		ctx := context.Background()
+
+		// Given: a suspended Minecraft whose certificate is not issued
+		mc := makeMinecraft("test", namespace)
+		mc.Spec.Suspend = true
+
+		// When: it is created
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+
+		// Then: both conditions tell that it is suspended
+		Eventually(conditions(ctx, mc)).Should(SatisfyAll(
+			HaveKeyWithValue(mcingv1alpha1.ConditionReady, "False/"+mcingv1alpha1.ReadyReasonSuspended),
+			HaveKeyWithValue(mcingv1alpha1.ConditionSuspended, "True/"+mcingv1alpha1.SuspendedReasonManual),
+		))
 	})
 })
