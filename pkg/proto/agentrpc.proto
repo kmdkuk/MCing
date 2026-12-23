@@ -15,6 +15,9 @@ service Agent {
     rpc SaveOn(SaveOnRequest) returns (SaveOnResponse);
     rpc Stop(StopRequest) returns (StopResponse);
     rpc GetPlayerList(GetPlayerListRequest) returns (GetPlayerListResponse);
+    rpc Kick(KickRequest) returns (KickResponse);
+    rpc Say(SayRequest) returns (SayResponse);
+    rpc Tell(TellRequest) returns (TellResponse);
 }
 
 /**
@@ -90,4 +93,71 @@ message GetPlayerListResponse {
     int32 max = 2;
     // players is the names of the players online.
     repeated string players = 3;
+}
+
+/**
+ * KickRequest is the request message to execute `/kick` via rcon.
+ * player must be 1 to 36 characters of `A-Z`, `a-z`, `0-9`, `_`, `.`, `+` and `-`.
+ * reason is optional. It must not contain control characters, nor `@` followed by a, e, n, p, r or s,
+ * even inside a word such as `@alice` or `admin@example.com`, because Minecraft would replace it.
+ * reason is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+ * A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.
+*/
+message KickRequest {
+    // player is the name of the player to kick.
+    string player = 1;
+    // reason is shown to the kicked player. Surrounding spaces are removed. It is optional.
+    string reason = 2;
+}
+
+/**
+ * KickResponse is the response message of Kick.
+*/
+message KickResponse {
+    // output is the output of the command.
+    string output = 1;
+}
+
+/**
+ * SayRequest is the request message to execute `/say` via rcon.
+ * message must not be empty or contain control characters, nor `@` followed by a, e, n, p, r or s,
+ * even inside a word such as `@alice` or `admin@example.com`, because Minecraft would replace it.
+ * message is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+ * A request that breaks these limits fails with InvalidArgument.
+*/
+message SayRequest {
+    // message is sent to all players. Surrounding spaces are removed.
+    string message = 1;
+}
+
+/**
+ * SayResponse is the response message of Say.
+*/
+message SayResponse {
+    // output is the output of the command, which is usually empty.
+    string output = 1;
+}
+
+/**
+ * TellRequest is the request message to execute `/tellraw` via rcon.
+ * The player sees the message in the same way as one sent with `/tell`.
+ * player must be 1 to 36 characters of `A-Z`, `a-z`, `0-9`, `_`, `.`, `+` and `-`.
+ * message must not be empty or contain control characters. It is at most 256 UTF-16 code units.
+ * The whole command, which contains the message as JSON, is at most 1014 bytes in UTF-8.
+ * Escaped characters such as U+2028 can exceed it within the limit of the message.
+ * A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.
+*/
+message TellRequest {
+    // player is the name of the player to send the message to.
+    string player = 1;
+    // message is sent to the player. Surrounding spaces are removed.
+    string message = 2;
+}
+
+/**
+ * TellResponse is the response message of Tell.
+*/
+message TellResponse {
+    // output is the output of the command, which is usually empty.
+    string output = 1;
 }

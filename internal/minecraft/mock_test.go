@@ -96,6 +96,30 @@ func (m *mockAgentConn) Stop(
 	return &proto.StopResponse{}, nil
 }
 
+func (m *mockAgentConn) Kick(
+	_ context.Context,
+	_ *proto.KickRequest,
+	_ ...grpc.CallOption,
+) (*proto.KickResponse, error) {
+	return &proto.KickResponse{}, nil
+}
+
+func (m *mockAgentConn) Say(
+	_ context.Context,
+	_ *proto.SayRequest,
+	_ ...grpc.CallOption,
+) (*proto.SayResponse, error) {
+	return &proto.SayResponse{}, nil
+}
+
+func (m *mockAgentConn) Tell(
+	_ context.Context,
+	_ *proto.TellRequest,
+	_ ...grpc.CallOption,
+) (*proto.TellResponse, error) {
+	return &proto.TellResponse{}, nil
+}
+
 func (m *mockAgentConn) Close() error {
 	return nil
 }

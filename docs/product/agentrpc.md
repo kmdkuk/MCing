@@ -6,6 +6,8 @@
 - [pkg/proto/agentrpc.proto](#pkg_proto_agentrpc-proto)
     - [GetPlayerListRequest](#mcing-GetPlayerListRequest)
     - [GetPlayerListResponse](#mcing-GetPlayerListResponse)
+    - [KickRequest](#mcing-KickRequest)
+    - [KickResponse](#mcing-KickResponse)
     - [ReloadRequest](#mcing-ReloadRequest)
     - [ReloadResponse](#mcing-ReloadResponse)
     - [SaveAllFlushRequest](#mcing-SaveAllFlushRequest)
@@ -14,12 +16,16 @@
     - [SaveOffResponse](#mcing-SaveOffResponse)
     - [SaveOnRequest](#mcing-SaveOnRequest)
     - [SaveOnResponse](#mcing-SaveOnResponse)
+    - [SayRequest](#mcing-SayRequest)
+    - [SayResponse](#mcing-SayResponse)
     - [StopRequest](#mcing-StopRequest)
     - [StopResponse](#mcing-StopResponse)
     - [SyncOpsRequest](#mcing-SyncOpsRequest)
     - [SyncOpsResponse](#mcing-SyncOpsResponse)
     - [SyncWhitelistRequest](#mcing-SyncWhitelistRequest)
     - [SyncWhitelistResponse](#mcing-SyncWhitelistResponse)
+    - [TellRequest](#mcing-TellRequest)
+    - [TellResponse](#mcing-TellResponse)
   
     - [Agent](#mcing-Agent)
   
@@ -55,6 +61,42 @@ GetPlayerListResponse is the response message of GetPlayerList.
 | online | [int32](#int32) |  | online is the number of players online. |
 | max | [int32](#int32) |  | max is the maximum number of players. |
 | players | [string](#string) | repeated | players is the names of the players online. |
+
+
+
+
+
+
+<a name="mcing-KickRequest"></a>
+
+### KickRequest
+KickRequest is the request message to execute `/kick` via rcon.
+player must be 1 to 36 characters of `A-Z`, `a-z`, `0-9`, `_`, `.`, `&#43;` and `-`.
+reason is optional. It must not contain control characters, nor `@` followed by a, e, n, p, r or s,
+even inside a word such as `@alice` or `admin@example.com`, because Minecraft would replace it.
+reason is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| player | [string](#string) |  | player is the name of the player to kick. |
+| reason | [string](#string) |  | reason is shown to the kicked player. Surrounding spaces are removed. It is optional. |
+
+
+
+
+
+
+<a name="mcing-KickResponse"></a>
+
+### KickResponse
+KickResponse is the response message of Kick.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| output | [string](#string) |  | output is the output of the command. |
 
 
 
@@ -141,6 +183,40 @@ ReloadResponse is the response message of Reload
 
 
 
+<a name="mcing-SayRequest"></a>
+
+### SayRequest
+SayRequest is the request message to execute `/say` via rcon.
+message must not be empty or contain control characters, nor `@` followed by a, e, n, p, r or s,
+even inside a word such as `@alice` or `admin@example.com`, because Minecraft would replace it.
+message is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+A request that breaks these limits fails with InvalidArgument.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| message | [string](#string) |  | message is sent to all players. Surrounding spaces are removed. |
+
+
+
+
+
+
+<a name="mcing-SayResponse"></a>
+
+### SayResponse
+SayResponse is the response message of Say.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| output | [string](#string) |  | output is the output of the command, which is usually empty. |
+
+
+
+
+
+
 <a name="mcing-StopRequest"></a>
 
 ### StopRequest
@@ -213,6 +289,43 @@ SyncWhitelistResponse is the response message of SyncWhitelist
 
 
 
+
+<a name="mcing-TellRequest"></a>
+
+### TellRequest
+TellRequest is the request message to execute `/tellraw` via rcon.
+The player sees the message in the same way as one sent with `/tell`.
+player must be 1 to 36 characters of `A-Z`, `a-z`, `0-9`, `_`, `.`, `&#43;` and `-`.
+message must not be empty or contain control characters. It is at most 256 UTF-16 code units.
+The whole command, which contains the message as JSON, is at most 1014 bytes in UTF-8.
+Escaped characters such as U&#43;2028 can exceed it within the limit of the message.
+A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| player | [string](#string) |  | player is the name of the player to send the message to. |
+| message | [string](#string) |  | message is sent to the player. Surrounding spaces are removed. |
+
+
+
+
+
+
+<a name="mcing-TellResponse"></a>
+
+### TellResponse
+TellResponse is the response message of Tell.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| output | [string](#string) |  | output is the output of the command, which is usually empty. |
+
+
+
+
+
  
 
  
@@ -235,6 +348,9 @@ Agent provides services for MCing.
 | SaveOn | [SaveOnRequest](#mcing-SaveOnRequest) | [SaveOnResponse](#mcing-SaveOnResponse) |  |
 | Stop | [StopRequest](#mcing-StopRequest) | [StopResponse](#mcing-StopResponse) |  |
 | GetPlayerList | [GetPlayerListRequest](#mcing-GetPlayerListRequest) | [GetPlayerListResponse](#mcing-GetPlayerListResponse) |  |
+| Kick | [KickRequest](#mcing-KickRequest) | [KickResponse](#mcing-KickResponse) |  |
+| Say | [SayRequest](#mcing-SayRequest) | [SayResponse](#mcing-SayResponse) |  |
+| Tell | [TellRequest](#mcing-TellRequest) | [TellResponse](#mcing-TellResponse) |  |
 
  
 

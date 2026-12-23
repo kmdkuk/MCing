@@ -32,7 +32,7 @@ The agent serves the same gRPC service on two listeners ([Why?](../adr/0008-mutu
 | `kubectl mcing download` | `SaveOff`, `SaveAllFlush`, `SaveOn` | Consistent backup |
 | `mcing-agent client stop` (`preStop` hook of `minecraft`) | `Stop` | [Graceful shutdown](../product/shutdown.md) |
 
-Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow.md) executes `/reload` directly.
+Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow.md) executes `/reload` directly. Nothing in this repository calls `Kick`, `Say` or `Tell` either; they are for other clients of the agent. [Why one RPC for each operation?](../adr/0009-purpose-specific-agent-rpcs.md)
 
 ## Periodic sync
 
@@ -55,6 +55,15 @@ The agent reads the RCON port from `/data/server.properties` and retries the con
 
 The agent opens one RCON connection and wraps it in `rcon.SyncConsole`, shared by the gRPC handlers, the stopper and the watcher. The functions in `pkg/rcon` lock it for each command and its response, so concurrent RPCs do not get each other's responses. `rcon.Stop` keeps it locked until the server closes the connection.
 
+The RCON library reads one packet of 4096 bytes for each response, and the rest of a longer one would be read as the response to the next command on the shared connection. So `pkg/rcon/player.go` validates the arguments before it writes the command:
+
+- A player name is 1 to 36 characters of an unquoted Minecraft argument, so it cannot be a selector
+- A message or reason has no control characters and is at most 256 UTF-16 code units. 26.4.1 rejects a longer one with a normal output, so the RPC would look successful
+- A message of `Say` or a reason of `Kick` has no `@` followed by a selector letter (`a`, `e`, `n`, `p`, `r`, `s`), even within a word. Minecraft replaces selectors there, and repeated ones can make the echo longer than one packet
+- The command is at most 1014 bytes, a limit of the RCON library
+
+`Tell` sends `tellraw`, which does not replace selectors, instead of `tell`. The server writes the output of `tell` asynchronously, so it can be added to the response of the next command on the shared connection. Do not add an RCON command with asynchronous output.
+
 ## Shutdown
 
 `server.Stopper` (`pkg/server/stop.go`) runs `save-all flush` and then `stop`, even if the save fails, and waits until the server closes the RCON connection. It runs at most once; later callers wait for the same result. Two triggers share it, because Kubernetes runs the `preStop` hook of `minecraft` and sends `SIGTERM` to the agent at the same time:
@@ -67,5 +76,5 @@ The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir,
 ## Adding an RPC
 
 1. Edit `pkg/proto/agentrpc.proto` and [regenerate](codegen.md)
-2. Add the RCON command to `pkg/rcon` and the handler to `pkg/server`
+2. Add the RCON command to `pkg/rcon` and the handler to `pkg/server`. No command may get a response longer than 4096 bytes or write its output asynchronously, see [RCON connection](#rcon-connection)
 3. Call it from `internal/minecraft` or the CLI

@@ -670,6 +670,321 @@ func (x *GetPlayerListResponse) GetPlayers() []string {
 	return nil
 }
 
+// *
+// KickRequest is the request message to execute `/kick` via rcon.
+// player must be 1 to 36 characters of `A-Z`, `a-z`, `0-9`, `_`, `.`, `+` and `-`.
+// reason is optional. It must not contain control characters, nor `@` followed by a, e, n, p, r or s,
+// even inside a word such as `@alice` or `admin@example.com`, because Minecraft would replace it.
+// reason is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+// A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.
+type KickRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// player is the name of the player to kick.
+	Player string `protobuf:"bytes,1,opt,name=player,proto3" json:"player,omitempty"`
+	// reason is shown to the kicked player. Surrounding spaces are removed. It is optional.
+	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KickRequest) Reset() {
+	*x = KickRequest{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KickRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KickRequest) ProtoMessage() {}
+
+func (x *KickRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KickRequest.ProtoReflect.Descriptor instead.
+func (*KickRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *KickRequest) GetPlayer() string {
+	if x != nil {
+		return x.Player
+	}
+	return ""
+}
+
+func (x *KickRequest) GetReason() string {
+	if x != nil {
+		return x.Reason
+	}
+	return ""
+}
+
+// *
+// KickResponse is the response message of Kick.
+type KickResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// output is the output of the command.
+	Output        string `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *KickResponse) Reset() {
+	*x = KickResponse{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *KickResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*KickResponse) ProtoMessage() {}
+
+func (x *KickResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use KickResponse.ProtoReflect.Descriptor instead.
+func (*KickResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *KickResponse) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+// *
+// SayRequest is the request message to execute `/say` via rcon.
+// message must not be empty or contain control characters, nor `@` followed by a, e, n, p, r or s,
+// even inside a word such as `@alice` or `admin@example.com`, because Minecraft would replace it.
+// message is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+// A request that breaks these limits fails with InvalidArgument.
+type SayRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// message is sent to all players. Surrounding spaces are removed.
+	Message       string `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SayRequest) Reset() {
+	*x = SayRequest{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SayRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SayRequest) ProtoMessage() {}
+
+func (x *SayRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SayRequest.ProtoReflect.Descriptor instead.
+func (*SayRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *SayRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+// *
+// SayResponse is the response message of Say.
+type SayResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// output is the output of the command, which is usually empty.
+	Output        string `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SayResponse) Reset() {
+	*x = SayResponse{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SayResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SayResponse) ProtoMessage() {}
+
+func (x *SayResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SayResponse.ProtoReflect.Descriptor instead.
+func (*SayResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SayResponse) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
+// *
+// TellRequest is the request message to execute `/tellraw` via rcon.
+// The player sees the message in the same way as one sent with `/tell`.
+// player must be 1 to 36 characters of `A-Z`, `a-z`, `0-9`, `_`, `.`, `+` and `-`.
+// message must not be empty or contain control characters. It is at most 256 UTF-16 code units.
+// The whole command, which contains the message as JSON, is at most 1014 bytes in UTF-8.
+// Escaped characters such as U+2028 can exceed it within the limit of the message.
+// A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.
+type TellRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// player is the name of the player to send the message to.
+	Player string `protobuf:"bytes,1,opt,name=player,proto3" json:"player,omitempty"`
+	// message is sent to the player. Surrounding spaces are removed.
+	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TellRequest) Reset() {
+	*x = TellRequest{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TellRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TellRequest) ProtoMessage() {}
+
+func (x *TellRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TellRequest.ProtoReflect.Descriptor instead.
+func (*TellRequest) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *TellRequest) GetPlayer() string {
+	if x != nil {
+		return x.Player
+	}
+	return ""
+}
+
+func (x *TellRequest) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+// *
+// TellResponse is the response message of Tell.
+type TellResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// output is the output of the command, which is usually empty.
+	Output        string `protobuf:"bytes,1,opt,name=output,proto3" json:"output,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TellResponse) Reset() {
+	*x = TellResponse{}
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TellResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TellResponse) ProtoMessage() {}
+
+func (x *TellResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_pkg_proto_agentrpc_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TellResponse.ProtoReflect.Descriptor instead.
+func (*TellResponse) Descriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *TellResponse) GetOutput() string {
+	if x != nil {
+		return x.Output
+	}
+	return ""
+}
+
 var File_pkg_proto_agentrpc_proto protoreflect.FileDescriptor
 
 const file_pkg_proto_agentrpc_proto_rawDesc = "" +
@@ -696,7 +1011,22 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\x15GetPlayerListResponse\x12\x16\n" +
 	"\x06online\x18\x01 \x01(\x05R\x06online\x12\x10\n" +
 	"\x03max\x18\x02 \x01(\x05R\x03max\x12\x18\n" +
-	"\aplayers\x18\x03 \x03(\tR\aplayers2\xfb\x03\n" +
+	"\aplayers\x18\x03 \x03(\tR\aplayers\"=\n" +
+	"\vKickRequest\x12\x16\n" +
+	"\x06player\x18\x01 \x01(\tR\x06player\x12\x16\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"&\n" +
+	"\fKickResponse\x12\x16\n" +
+	"\x06output\x18\x01 \x01(\tR\x06output\"&\n" +
+	"\n" +
+	"SayRequest\x12\x18\n" +
+	"\amessage\x18\x01 \x01(\tR\amessage\"%\n" +
+	"\vSayResponse\x12\x16\n" +
+	"\x06output\x18\x01 \x01(\tR\x06output\"?\n" +
+	"\vTellRequest\x12\x16\n" +
+	"\x06player\x18\x01 \x01(\tR\x06player\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"&\n" +
+	"\fTellResponse\x12\x16\n" +
+	"\x06output\x18\x01 \x01(\tR\x06output2\x8b\x05\n" +
 	"\x05Agent\x125\n" +
 	"\x06Reload\x12\x14.mcing.ReloadRequest\x1a\x15.mcing.ReloadResponse\x12J\n" +
 	"\rSyncWhitelist\x12\x1b.mcing.SyncWhitelistRequest\x1a\x1c.mcing.SyncWhitelistResponse\x128\n" +
@@ -705,7 +1035,10 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\fSaveAllFlush\x12\x1a.mcing.SaveAllFlushRequest\x1a\x1b.mcing.SaveAllFlushResponse\x125\n" +
 	"\x06SaveOn\x12\x14.mcing.SaveOnRequest\x1a\x15.mcing.SaveOnResponse\x12/\n" +
 	"\x04Stop\x12\x12.mcing.StopRequest\x1a\x13.mcing.StopResponse\x12J\n" +
-	"\rGetPlayerList\x12\x1b.mcing.GetPlayerListRequest\x1a\x1c.mcing.GetPlayerListResponseB#Z!github.com/kmdkuk/mcing/pkg/protob\x06proto3"
+	"\rGetPlayerList\x12\x1b.mcing.GetPlayerListRequest\x1a\x1c.mcing.GetPlayerListResponse\x12/\n" +
+	"\x04Kick\x12\x12.mcing.KickRequest\x1a\x13.mcing.KickResponse\x12,\n" +
+	"\x03Say\x12\x11.mcing.SayRequest\x1a\x12.mcing.SayResponse\x12/\n" +
+	"\x04Tell\x12\x12.mcing.TellRequest\x1a\x13.mcing.TellResponseB#Z!github.com/kmdkuk/mcing/pkg/protob\x06proto3"
 
 var (
 	file_pkg_proto_agentrpc_proto_rawDescOnce sync.Once
@@ -719,7 +1052,7 @@ func file_pkg_proto_agentrpc_proto_rawDescGZIP() []byte {
 	return file_pkg_proto_agentrpc_proto_rawDescData
 }
 
-var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
+var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_pkg_proto_agentrpc_proto_goTypes = []any{
 	(*ReloadRequest)(nil),         // 0: mcing.ReloadRequest
 	(*ReloadResponse)(nil),        // 1: mcing.ReloadResponse
@@ -737,6 +1070,12 @@ var file_pkg_proto_agentrpc_proto_goTypes = []any{
 	(*StopResponse)(nil),          // 13: mcing.StopResponse
 	(*GetPlayerListRequest)(nil),  // 14: mcing.GetPlayerListRequest
 	(*GetPlayerListResponse)(nil), // 15: mcing.GetPlayerListResponse
+	(*KickRequest)(nil),           // 16: mcing.KickRequest
+	(*KickResponse)(nil),          // 17: mcing.KickResponse
+	(*SayRequest)(nil),            // 18: mcing.SayRequest
+	(*SayResponse)(nil),           // 19: mcing.SayResponse
+	(*TellRequest)(nil),           // 20: mcing.TellRequest
+	(*TellResponse)(nil),          // 21: mcing.TellResponse
 }
 var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
 	0,  // 0: mcing.Agent.Reload:input_type -> mcing.ReloadRequest
@@ -747,16 +1086,22 @@ var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
 	10, // 5: mcing.Agent.SaveOn:input_type -> mcing.SaveOnRequest
 	12, // 6: mcing.Agent.Stop:input_type -> mcing.StopRequest
 	14, // 7: mcing.Agent.GetPlayerList:input_type -> mcing.GetPlayerListRequest
-	1,  // 8: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
-	3,  // 9: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
-	5,  // 10: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
-	7,  // 11: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
-	9,  // 12: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
-	11, // 13: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
-	13, // 14: mcing.Agent.Stop:output_type -> mcing.StopResponse
-	15, // 15: mcing.Agent.GetPlayerList:output_type -> mcing.GetPlayerListResponse
-	8,  // [8:16] is the sub-list for method output_type
-	0,  // [0:8] is the sub-list for method input_type
+	16, // 8: mcing.Agent.Kick:input_type -> mcing.KickRequest
+	18, // 9: mcing.Agent.Say:input_type -> mcing.SayRequest
+	20, // 10: mcing.Agent.Tell:input_type -> mcing.TellRequest
+	1,  // 11: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
+	3,  // 12: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
+	5,  // 13: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
+	7,  // 14: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
+	9,  // 15: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
+	11, // 16: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
+	13, // 17: mcing.Agent.Stop:output_type -> mcing.StopResponse
+	15, // 18: mcing.Agent.GetPlayerList:output_type -> mcing.GetPlayerListResponse
+	17, // 19: mcing.Agent.Kick:output_type -> mcing.KickResponse
+	19, // 20: mcing.Agent.Say:output_type -> mcing.SayResponse
+	21, // 21: mcing.Agent.Tell:output_type -> mcing.TellResponse
+	11, // [11:22] is the sub-list for method output_type
+	0,  // [0:11] is the sub-list for method input_type
 	0,  // [0:0] is the sub-list for extension type_name
 	0,  // [0:0] is the sub-list for extension extendee
 	0,  // [0:0] is the sub-list for field type_name
@@ -773,7 +1118,7 @@ func file_pkg_proto_agentrpc_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_proto_agentrpc_proto_rawDesc), len(file_pkg_proto_agentrpc_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   16,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
