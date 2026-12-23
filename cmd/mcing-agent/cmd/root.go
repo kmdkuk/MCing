@@ -34,7 +34,6 @@ import (
 	"time"
 
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
-	james4krcon "github.com/james4k/rcon"
 	"github.com/spf13/cobra"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -50,7 +49,6 @@ import (
 const (
 	grpcDefaultAddr  = ":9080"
 	localDefaultAddr = "127.0.0.1:9081"
-	rconRetryCount   = 30
 	watcherInterval  = 10 * time.Second
 )
 
@@ -147,36 +145,10 @@ func runAgent(f flags) error {
 	if err != nil {
 		return err
 	}
-	retryCount := 0
-	var conn *james4krcon.RemoteConsole
-	var props map[string]string
-	for {
-		props, err = config.ParseServerPropsFromPath(path.Join(constants.DataPath, constants.ServerPropsName))
-		if err != nil {
-			return err
-		}
-
-		hostPort := "127.0.0.1:" + props[constants.RconPortProps]
-		password := os.Getenv(constants.RconPasswordEnvName)
-
-		conn, err = rcon.NewConn(hostPort, password)
-		if err == nil {
-			break
-		}
-		if retryCount > rconRetryCount {
-			return err
-		}
-		retryCount++
-		wait := 1 * retryCount
-		zapLogger.Error(fmt.Sprintf("connection error, retry after %d seconds", wait), zap.Error(err))
-		time.Sleep(time.Duration(wait) * time.Second)
-	}
-	defer func() {
-		err = conn.Close()
-	}()
-
 	// gRPC handlers, the stopper and the watcher share one connection. Serialize their commands.
-	console := rcon.NewSyncConsole(conn)
+	// The connection is made by the first command, so that the agent serves without RCON.
+	// It is not closed at exit, because the stop sequence may still use it.
+	console := rcon.NewSyncConsole(rcon.NewReconnectingConsole(zapLogger, dialRcon))
 	stopper := server.NewStopper(zapLogger, console)
 	agentService := server.NewAgentService(zapLogger, console, stopper)
 
@@ -212,6 +184,20 @@ func runAgent(f flags) error {
 
 	wg.Wait()
 	return nil
+}
+
+// dialRcon connects to the RCON server with the port in the current server.properties.
+func dialRcon() (rcon.Conn, error) {
+	props, err := config.ParseServerPropsFromPath(path.Join(constants.DataPath, constants.ServerPropsName))
+	if err != nil {
+		return nil, err
+	}
+	conn, err := rcon.NewConn("127.0.0.1:"+props[constants.RconPortProps], os.Getenv(constants.RconPasswordEnvName))
+	if err != nil {
+		// Do not return conn, which is a typed nil pointer.
+		return nil, err
+	}
+	return conn, nil
 }
 
 // stopServerOnSignal stops the Minecraft server on SIGTERM or an interrupt, and then calls cancel.

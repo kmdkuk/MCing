@@ -75,6 +75,33 @@ func waitForAutoPauseServerPaused(podName string) {
 	}).Should(Succeed())
 }
 
+// addOperatorToAutoPauseServer changes the operators of the server, to check that the agent reconnects RCON
+// when it is changed while the server is paused.
+// The whitelist cannot be used here: when it is enabled, lazymc refuses E2ETestPlayer
+// and the server never wakes up.
+func addOperatorToAutoPauseServer() {
+	kubectlSafe("patch", "minecrafts.mcing.kmdkuk.com", "autopause", "--type", "merge",
+		"-p", `{"spec":{"ops":{"users":["kmdkuk"]}}}`)
+}
+
+// expectOperatorSyncedAfterReconnect checks that the agent connected again, instead of for the first time.
+func expectOperatorSyncedAfterReconnect(podName string, localPort int) {
+	EventuallyWithOffset(1, func(g Gomega) {
+		// Keep the server awake until the periodic sync runs.
+		g.Expect(mcTriggerServerStart("127.0.0.1", localPort)).To(Succeed())
+		stdout, _, err := kubectl("exec", podName, "-c", "minecraft", "--", "cat", "/data/ops.json")
+		g.Expect(err).ShouldNot(HaveOccurred())
+		g.Expect(string(stdout)).To(ContainSubstring("kmdkuk"))
+	}).Should(Succeed())
+
+	logs := string(kubectlSafe("logs", podName, "-c", "mcing-agent"))
+	ExpectWithOffset(1, strings.Count(logs, `"msg":"connected to the rcon server"`)).To(BeNumerically(">=", 2))
+
+	restartCount := kubectlSafe("get", "pod", podName, "-o",
+		`jsonpath={.status.containerStatuses[?(@.name=="mcing-agent")].restartCount}`)
+	ExpectWithOffset(1, string(restartCount)).To(Equal("0"))
+}
+
 func testAutoPause() {
 	It("should auto-pause and auto-resume", func() {
 		const expectedResumeOnlineCount = 2
@@ -131,6 +158,9 @@ func testAutoPause() {
 		By("Waiting for auto-pause and verifying server is paused")
 		waitForAutoPauseServerPaused(podName)
 
+		By("Adding an operator while the server is paused")
+		addOperatorToAutoPauseServer()
+
 		By("Connecting to resume server")
 		// Connect again to trigger resume
 		Eventually(func(g Gomega) {
@@ -149,6 +179,9 @@ func testAutoPause() {
 		Expect(logStr).NotTo(ContainSubstring("FAILED TO BIND TO PORT"))
 		Expect(logStr).NotTo(ContainSubstring("Address in use"))
 		Expect(logStr).NotTo(ContainSubstring("IllegalStateException"))
+
+		By("Verifying the operator is synced after the resume")
+		expectOperatorSyncedAfterReconnect(podName, localPort)
 
 		// Cleanup
 		manifest = renderTemplate(autopauseYAML, nil)

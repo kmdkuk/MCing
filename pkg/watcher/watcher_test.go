@@ -1,8 +1,11 @@
 package watcher
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -97,5 +100,69 @@ func TestWatch(t *testing.T) {
 
 	if !called {
 		t.Error("expected Reload to be called after config change")
+	}
+}
+
+func TestWatchContinuesAfterFailedReload(t *testing.T) {
+	// Given: a watched config, and a server whose first reload fails
+	configDir := t.TempDir()
+	serverProps := filepath.Join(configDir, constants.ServerPropsName)
+	if err := os.WriteFile(serverProps, []byte("test=0"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	reloads := make(chan struct{}, 100)
+	count := 0
+	mock := &MockConsole{
+		WriteFunc: func(_ string) (int, error) {
+			count++
+			reloads <- struct{}{}
+			if count == 1 {
+				return 0, errors.New("broken pipe")
+			}
+			return 1, nil
+		},
+		ReadFunc: func() (string, int, error) {
+			return "Reloaded", 1, nil
+		},
+	}
+	cfg := Config{DataPath: t.TempDir(), ConfigPath: configDir}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- Watch(ctx, mock, 10*time.Millisecond, cfg) }()
+
+	// changeUntilReload changes the config until a reload is sent,
+	// because Watch may not have read the initial config yet.
+	version := 0
+	changeUntilReload := func() {
+		t.Helper()
+		timeout := time.After(10 * time.Second)
+		for {
+			version++
+			if err := os.WriteFile(serverProps, []byte("test="+strconv.Itoa(version)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-reloads:
+				return
+			case err := <-done:
+				t.Fatalf("Watch() returned: %v", err)
+			case <-timeout:
+				t.Fatal("reload is not sent")
+			case <-time.After(100 * time.Millisecond):
+			}
+		}
+	}
+
+	// When: the config changes, and changes again after the failed reload
+	changeUntilReload()
+
+	// Then: reload is sent again
+	changeUntilReload()
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Watch() error = %v", err)
 	}
 }

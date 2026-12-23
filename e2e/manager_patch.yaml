@@ -19,3 +19,6 @@
 - op: add
   path: /spec/template/spec/containers/0/args/-
   value: --mc-router-service-account=mc-router
+- op: add
+  path: /spec/template/spec/containers/0/args/-
+  value: --check-interval=10s
