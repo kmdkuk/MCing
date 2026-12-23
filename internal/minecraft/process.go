@@ -85,6 +85,12 @@ func (p *managerProcess) do(ctx context.Context) error {
 		p.metrics.delete(p.name)
 		return err
 	}
+	defer func() {
+		// Only log the failure, so that it does not hide or change the result of the sync.
+		if err := agent.Close(); err != nil {
+			p.log.Error(err, "failed to close the agent connection")
+		}
+	}()
 
 	return errors.Join(p.updatePlayerMetrics(ctx, agent), p.sync(ctx, mc, agent))
 }

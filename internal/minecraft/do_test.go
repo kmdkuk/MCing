@@ -154,3 +154,77 @@ func Test_managerProcess_do_syncsWhenPlayerListFails(t *testing.T) {
 		t.Errorf("GatherAndCount() = %d, %v, want 0", n, err)
 	}
 }
+
+func Test_managerProcess_do_closesConnection(t *testing.T) {
+	errPlayerList := errors.New("player list error")
+	errWhitelist := errors.New("whitelist error")
+	errOps := errors.New("ops error")
+	tests := []struct {
+		name          string
+		playerListErr error
+		whitelistErr  error
+		opsErr        error
+		closeErr      error
+		wantErr       error
+	}{
+		{name: "success"},
+		{name: "GetPlayerList fails", playerListErr: errPlayerList, wantErr: errPlayerList},
+		{name: "SyncWhitelist fails", whitelistErr: errWhitelist, wantErr: errWhitelist},
+		{name: "SyncOps fails", opsErr: errOps, wantErr: errOps},
+		{name: "Close fails after a successful sync", closeErr: errors.New("close error")},
+		{
+			name:         "Close fails after a failed sync",
+			whitelistErr: errWhitelist,
+			closeErr:     errors.New("close error"),
+			wantErr:      errWhitelist,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: an agent connection that returns the errors of the case
+			name := types.NamespacedName{Namespace: "ns", Name: "mc"}
+			mc := newTestMinecraft(name)
+			m, _ := newTestPlayerMetrics(t)
+			conn := &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
+				getPlayerListFunc: func(
+					_ context.Context,
+					_ *proto.GetPlayerListRequest,
+					_ ...grpc.CallOption,
+				) (*proto.GetPlayerListResponse, error) {
+					return &proto.GetPlayerListResponse{}, tt.playerListErr
+				},
+				syncWhitelistFunc: func(
+					_ context.Context,
+					_ *proto.SyncWhitelistRequest,
+					_ ...grpc.CallOption,
+				) (*proto.SyncWhitelistResponse, error) {
+					return &proto.SyncWhitelistResponse{}, tt.whitelistErr
+				},
+				syncOpsFunc: func(
+					_ context.Context,
+					_ *proto.SyncOpsRequest,
+					_ ...grpc.CallOption,
+				) (*proto.SyncOpsResponse, error) {
+					return &proto.SyncOpsResponse{}, tt.opsErr
+				},
+				closeErr: tt.closeErr,
+			}
+			c := fake.NewClientBuilder().
+				WithScheme(newTestScheme(t)).
+				WithObjects(mc, newTestPod(mc, "10.0.0.1")).
+				Build()
+			p := newManagerProcess(&mockAgentFactory{conn: conn, err: nil}, c, name, logr.Discard(), m, func() {})
+
+			// When: the operation runs
+			err := p.do(context.Background())
+
+			// Then: the connection is closed once, and only the error of the sync is returned
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("do() error = %v, want %v", err, tt.wantErr)
+			}
+			if conn.closeCount != 1 {
+				t.Errorf("Close() is called %d times, want 1", conn.closeCount)
+			}
+		})
+	}
+}

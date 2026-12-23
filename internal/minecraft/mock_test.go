@@ -18,6 +18,8 @@ type mockAgentConn struct {
 		in *proto.GetPlayerListRequest,
 		opts ...grpc.CallOption,
 	) (*proto.GetPlayerListResponse, error)
+	closeErr   error
+	closeCount int
 }
 
 func (m *mockAgentConn) GetPlayerList(
@@ -121,7 +123,8 @@ func (m *mockAgentConn) Tell(
 }
 
 func (m *mockAgentConn) Close() error {
-	return nil
+	m.closeCount++
+	return m.closeErr
 }
 
 var _ agent.Conn = &mockAgentConn{} //nolint:exhaustruct_v5 // interface check
