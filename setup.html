@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-efaff2ee.js";
+            window.path_to_searchindex_js = "searchindex-79d067cc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -210,7 +210,7 @@ update_when: the installation steps or controller flags change
 <ol>
 <li>
 <p>Install <a href="https://cert-manager.io/">cert-manager</a></p>
-<p>cert-manager is required. It issues the certificates of the admission webhooks and of the <a href="architecture.html#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.</p>
+<p>cert-manager is required. It issues the certificates of the admission webhooks, of the <a href="monitoring.html#reading-the-metrics">metrics endpoint</a>, and of the <a href="architecture.html#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.</p>
 <pre><code class="language-console">$ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
 </code></pre>
 </li>
@@ -242,11 +242,14 @@ update_when: the installation steps or controller flags change
 <tr><td><code>crds.keep</code></td><td><code>true</code></td><td>Keep the CRD on <code>helm uninstall</code></td></tr>
 <tr><td><code>controller.leaderElect</code></td><td><code>true</code></td><td><code>--leader-elect</code></td></tr>
 <tr><td><code>controller.checkInterval</code></td><td><code>1m</code></td><td><code>--check-interval</code></td></tr>
-<tr><td><code>controller.metricsBindAddress</code></td><td><code>:8080</code></td><td><code>--metrics-bind-address</code></td></tr>
+<tr><td><code>controller.metricsBindAddress</code></td><td><code>:8443</code></td><td><code>--metrics-bind-address</code>. To disable it, use <code>--set-string controller.metricsBindAddress=0</code></td></tr>
 <tr><td><code>controller.healthProbePort</code></td><td><code>8081</code></td><td>Port of <code>--health-probe-bind-address</code></td></tr>
 <tr><td><code>controller.initImage</code></td><td>Same version as the controller</td><td><code>--init-image-name</code></td></tr>
 <tr><td><code>controller.agentImage</code></td><td>Same version as the controller</td><td><code>--agent-image-name</code></td></tr>
 <tr><td><code>controller.extraArgs</code></td><td><code>[]</code></td><td>Other flags, such as <code>--zap-log-level=debug</code></td></tr>
+<tr><td><code>metrics.serviceMonitor.enabled</code></td><td><code>false</code></td><td>Create a ServiceMonitor of the Prometheus Operator, see <a href="monitoring.html#reading-the-metrics">Reading the metrics</a></td></tr>
+<tr><td><code>metrics.serviceMonitor.labels</code></td><td><code>{}</code></td><td>Additional labels of the ServiceMonitor</td></tr>
+<tr><td><code>metrics.serviceMonitor.interval</code></td><td></td><td>Scrape interval</td></tr>
 <tr><td><code>mcRouter.enabled</code></td><td><code>false</code></td><td><code>--enable-mc-router</code></td></tr>
 <tr><td><code>mcRouter.defaultDomain</code></td><td><code>minecraft.local</code></td><td><code>--mc-router-default-domain</code></td></tr>
 <tr><td><code>mcRouter.*</code></td><td></td><td>The other <code>--mc-router-*</code> flags, see <a href="mc-router.html#enabling-mc-router">mc-router</a></td></tr>
@@ -265,13 +268,13 @@ update_when: the installation steps or controller flags change
 </code></pre>
 <p>The chart grants permissions to the service account of mc-router in <code>mcRouter.namespace</code>, so you do not need to change any binding.</p>
 <h3 id="bringing-your-own-webhook-certificate"><a class="header" href="#bringing-your-own-webhook-certificate">Bringing your own webhook certificate</a></h3>
-<p>cert-manager is still needed for the certificates of mcing-agent. Only the webhook certificate is yours: set <code>webhook.certManager.enabled=false</code>. Then create a TLS Secret for the DNS name <code>&lt;fullname&gt;-webhook-service.&lt;namespace&gt;.svc</code> yourself, name it in <code>webhook.secretName</code>, and set <code>webhook.caBundle</code> to the base64 encoded CA certificate that signed it.</p>
+<p>cert-manager is still needed for the certificates of mcing-agent and of the metrics endpoint. Only the webhook certificate is yours: set <code>webhook.certManager.enabled=false</code>. Then create a TLS Secret for the DNS name <code>&lt;fullname&gt;-webhook-service.&lt;namespace&gt;.svc</code> yourself, name it in <code>webhook.secretName</code>, and set <code>webhook.caBundle</code> to the base64 encoded CA certificate that signed it.</p>
 <h2 id="installing-with-manifests"><a class="header" href="#installing-with-manifests">Installing with manifests</a></h2>
 <ol>
 <li>
 <p>Prepare cert-manager</p>
-<p>MCing depends on <a href="https://cert-manager.io/">cert-manager</a> to issue the TLS certificates for the admission webhooks
-and for the <a href="architecture.html#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.
+<p>MCing depends on <a href="https://cert-manager.io/">cert-manager</a> to issue the TLS certificates for the admission webhooks,
+for the <a href="monitoring.html#reading-the-metrics">metrics endpoint</a>, and for the <a href="architecture.html#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.
 If cert-manager is not installed on your cluster, install it as follows:</p>
 <pre><code class="language-console">$ curl -fsLO https://github.com/jetstack/cert-manager/releases/latest/download/cert-manager.yaml
 $ kubectl apply -f cert-manager.yaml
@@ -300,7 +303,10 @@ $ kubectl apply --server-side -f install.yaml
 <tr><th>Flag</th><th>Default</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>--metrics-bind-address</code></td><td><code>:8080</code></td><td>The address the metric endpoint binds to</td></tr>
+<tr><td><code>--metrics-bind-address</code></td><td><code>:8443</code></td><td>The address of the <a href="monitoring.html#reading-the-metrics">metrics endpoint</a> (HTTPS). <code>0</code> disables it</td></tr>
+<tr><td><code>--metrics-cert-path</code></td><td></td><td>Directory of the metrics certificate. A self-signed certificate is generated when empty</td></tr>
+<tr><td><code>--metrics-cert-name</code></td><td><code>tls.crt</code></td><td>File name of the metrics certificate</td></tr>
+<tr><td><code>--metrics-cert-key</code></td><td><code>tls.key</code></td><td>File name of the metrics key</td></tr>
 <tr><td><code>--health-probe-bind-address</code></td><td><code>:8081</code></td><td>The address the probe endpoint binds to</td></tr>
 <tr><td><code>--leader-elect</code></td><td><code>false</code></td><td>Enable leader election for HA</td></tr>
 <tr><td><code>--check-interval</code></td><td><code>1m</code></td><td>Interval of Minecraft server maintenance checks</td></tr>
@@ -337,15 +343,38 @@ $ kubectl -n mcing-system delete issuers.cert-manager.io mcing-agent-ca-issuer
 $ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
 </code></pre>
 <p>The Secrets <code>mcing-&lt;name&gt;-agent-tls</code> in the namespaces of the servers are deleted with each <code>Minecraft</code>.</p>
+<h2 id="upgrading-to-the-version-with-https-metrics"><a class="header" href="#upgrading-to-the-version-with-https-metrics">Upgrading to the version with HTTPS metrics</a></h2>
+<p>From this version, <code>/metrics</code> is served over HTTPS on port 8443 and requires authentication and authorization.
+Plain HTTP on port 8080 is gone, so change every reader of the metrics as described in <a href="monitoring.html#reading-the-metrics">Reading the metrics</a>:
+use the URL of the metrics Service, send the token of a ServiceAccount that has the reader ClusterRole, and trust the CA.</p>
+<ul>
+<li>
+<p>If you set <code>--metrics-bind-address=:8080</code> or <code>controller.metricsBindAddress: ":8080"</code> yourself, the endpoint now serves HTTPS on 8080</p>
+</li>
+<li>
+<p>The new Pod waits until cert-manager issues the certificate of the metrics endpoint</p>
+</li>
+<li>
+<p>With the manifests, <code>kubectl apply</code> does not delete the RBAC of the previous version. Delete it yourself:</p>
+<pre><code class="language-console">$ kubectl delete clusterrolebinding mcing-proxy-rolebinding
+$ kubectl delete clusterrole mcing-proxy-role
+</code></pre>
+</li>
+<li>
+<p>The Helm chart now creates a Service, a Certificate and ClusterRoles for the metrics endpoint, and lets the controller create TokenReviews and SubjectAccessReviews.
+The account that runs <code>helm upgrade</code> needs the permission to create them</p>
+</li>
+</ul>
 <h2 id="replacing-the-ca"><a class="header" href="#replacing-the-ca">Replacing the CA</a></h2>
 <p>cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
 To use a new CA at once, delete the issued Secrets in <code>mcing-system</code> after the CA Secret <code>mcing-agent-ca</code> is renewed:</p>
 <pre><code class="language-console">$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
-$ kubectl -n mcing-system delete secrets mcing-agent-client-cert
+$ kubectl -n mcing-system delete secrets mcing-agent-client-cert metrics-server-cert
 </code></pre>
 <p>cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
-The periodic sync fails until all of them are issued again.</p>
-<p>With Helm, the CA Secret is <code>&lt;fullname&gt;-agent-ca</code> and the client certificate Secret is <code>&lt;fullname&gt;-agent-client-cert</code>, in the release namespace.</p>
+The periodic sync fails until all of them are issued again.
+Give the new <code>ca.crt</code> to the readers of the <a href="monitoring.html#reading-the-metrics">metrics</a> that have a copy of it.</p>
+<p>With Helm, the CA Secret is <code>&lt;fullname&gt;-agent-ca</code>, the client certificate Secret is <code>&lt;fullname&gt;-agent-client-cert</code> and the metrics certificate Secret is <code>&lt;fullname&gt;-metrics-server-cert</code>, in the release namespace.</p>
 
                     </main>
 

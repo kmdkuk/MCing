@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-efaff2ee.js";
+            window.path_to_searchindex_js = "searchindex-79d067cc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -224,7 +224,7 @@ update_when: the installation steps or controller flags change
 <ol>
 <li>
 <p>Install <a href="https://cert-manager.io/">cert-manager</a></p>
-<p>cert-manager is required. It issues the certificates of the admission webhooks and of the <a href="#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.</p>
+<p>cert-manager is required. It issues the certificates of the admission webhooks, of the <a href="#reading-the-metrics">metrics endpoint</a>, and of the <a href="#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.</p>
 <pre><code class="language-console">$ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
 </code></pre>
 </li>
@@ -256,11 +256,14 @@ update_when: the installation steps or controller flags change
 <tr><td><code>crds.keep</code></td><td><code>true</code></td><td>Keep the CRD on <code>helm uninstall</code></td></tr>
 <tr><td><code>controller.leaderElect</code></td><td><code>true</code></td><td><code>--leader-elect</code></td></tr>
 <tr><td><code>controller.checkInterval</code></td><td><code>1m</code></td><td><code>--check-interval</code></td></tr>
-<tr><td><code>controller.metricsBindAddress</code></td><td><code>:8080</code></td><td><code>--metrics-bind-address</code></td></tr>
+<tr><td><code>controller.metricsBindAddress</code></td><td><code>:8443</code></td><td><code>--metrics-bind-address</code>. To disable it, use <code>--set-string controller.metricsBindAddress=0</code></td></tr>
 <tr><td><code>controller.healthProbePort</code></td><td><code>8081</code></td><td>Port of <code>--health-probe-bind-address</code></td></tr>
 <tr><td><code>controller.initImage</code></td><td>Same version as the controller</td><td><code>--init-image-name</code></td></tr>
 <tr><td><code>controller.agentImage</code></td><td>Same version as the controller</td><td><code>--agent-image-name</code></td></tr>
 <tr><td><code>controller.extraArgs</code></td><td><code>[]</code></td><td>Other flags, such as <code>--zap-log-level=debug</code></td></tr>
+<tr><td><code>metrics.serviceMonitor.enabled</code></td><td><code>false</code></td><td>Create a ServiceMonitor of the Prometheus Operator, see <a href="#reading-the-metrics">Reading the metrics</a></td></tr>
+<tr><td><code>metrics.serviceMonitor.labels</code></td><td><code>{}</code></td><td>Additional labels of the ServiceMonitor</td></tr>
+<tr><td><code>metrics.serviceMonitor.interval</code></td><td></td><td>Scrape interval</td></tr>
 <tr><td><code>mcRouter.enabled</code></td><td><code>false</code></td><td><code>--enable-mc-router</code></td></tr>
 <tr><td><code>mcRouter.defaultDomain</code></td><td><code>minecraft.local</code></td><td><code>--mc-router-default-domain</code></td></tr>
 <tr><td><code>mcRouter.*</code></td><td></td><td>The other <code>--mc-router-*</code> flags, see <a href="#enabling-mc-router">mc-router</a></td></tr>
@@ -279,13 +282,13 @@ update_when: the installation steps or controller flags change
 </code></pre>
 <p>The chart grants permissions to the service account of mc-router in <code>mcRouter.namespace</code>, so you do not need to change any binding.</p>
 <h3 id="bringing-your-own-webhook-certificate"><a class="header" href="#bringing-your-own-webhook-certificate">Bringing your own webhook certificate</a></h3>
-<p>cert-manager is still needed for the certificates of mcing-agent. Only the webhook certificate is yours: set <code>webhook.certManager.enabled=false</code>. Then create a TLS Secret for the DNS name <code>&lt;fullname&gt;-webhook-service.&lt;namespace&gt;.svc</code> yourself, name it in <code>webhook.secretName</code>, and set <code>webhook.caBundle</code> to the base64 encoded CA certificate that signed it.</p>
+<p>cert-manager is still needed for the certificates of mcing-agent and of the metrics endpoint. Only the webhook certificate is yours: set <code>webhook.certManager.enabled=false</code>. Then create a TLS Secret for the DNS name <code>&lt;fullname&gt;-webhook-service.&lt;namespace&gt;.svc</code> yourself, name it in <code>webhook.secretName</code>, and set <code>webhook.caBundle</code> to the base64 encoded CA certificate that signed it.</p>
 <h2 id="installing-with-manifests"><a class="header" href="#installing-with-manifests">Installing with manifests</a></h2>
 <ol>
 <li>
 <p>Prepare cert-manager</p>
-<p>MCing depends on <a href="https://cert-manager.io/">cert-manager</a> to issue the TLS certificates for the admission webhooks
-and for the <a href="#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.
+<p>MCing depends on <a href="https://cert-manager.io/">cert-manager</a> to issue the TLS certificates for the admission webhooks,
+for the <a href="#reading-the-metrics">metrics endpoint</a>, and for the <a href="#connection-between-the-controller-and-mcing-agent">connection between the controller and mcing-agent</a>.
 If cert-manager is not installed on your cluster, install it as follows:</p>
 <pre><code class="language-console">$ curl -fsLO https://github.com/jetstack/cert-manager/releases/latest/download/cert-manager.yaml
 $ kubectl apply -f cert-manager.yaml
@@ -314,7 +317,10 @@ $ kubectl apply --server-side -f install.yaml
 <tr><th>Flag</th><th>Default</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>--metrics-bind-address</code></td><td><code>:8080</code></td><td>The address the metric endpoint binds to</td></tr>
+<tr><td><code>--metrics-bind-address</code></td><td><code>:8443</code></td><td>The address of the <a href="#reading-the-metrics">metrics endpoint</a> (HTTPS). <code>0</code> disables it</td></tr>
+<tr><td><code>--metrics-cert-path</code></td><td></td><td>Directory of the metrics certificate. A self-signed certificate is generated when empty</td></tr>
+<tr><td><code>--metrics-cert-name</code></td><td><code>tls.crt</code></td><td>File name of the metrics certificate</td></tr>
+<tr><td><code>--metrics-cert-key</code></td><td><code>tls.key</code></td><td>File name of the metrics key</td></tr>
 <tr><td><code>--health-probe-bind-address</code></td><td><code>:8081</code></td><td>The address the probe endpoint binds to</td></tr>
 <tr><td><code>--leader-elect</code></td><td><code>false</code></td><td>Enable leader election for HA</td></tr>
 <tr><td><code>--check-interval</code></td><td><code>1m</code></td><td>Interval of Minecraft server maintenance checks</td></tr>
@@ -351,15 +357,38 @@ $ kubectl -n mcing-system delete issuers.cert-manager.io mcing-agent-ca-issuer
 $ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
 </code></pre>
 <p>The Secrets <code>mcing-&lt;name&gt;-agent-tls</code> in the namespaces of the servers are deleted with each <code>Minecraft</code>.</p>
+<h2 id="upgrading-to-the-version-with-https-metrics"><a class="header" href="#upgrading-to-the-version-with-https-metrics">Upgrading to the version with HTTPS metrics</a></h2>
+<p>From this version, <code>/metrics</code> is served over HTTPS on port 8443 and requires authentication and authorization.
+Plain HTTP on port 8080 is gone, so change every reader of the metrics as described in <a href="#reading-the-metrics">Reading the metrics</a>:
+use the URL of the metrics Service, send the token of a ServiceAccount that has the reader ClusterRole, and trust the CA.</p>
+<ul>
+<li>
+<p>If you set <code>--metrics-bind-address=:8080</code> or <code>controller.metricsBindAddress: ":8080"</code> yourself, the endpoint now serves HTTPS on 8080</p>
+</li>
+<li>
+<p>The new Pod waits until cert-manager issues the certificate of the metrics endpoint</p>
+</li>
+<li>
+<p>With the manifests, <code>kubectl apply</code> does not delete the RBAC of the previous version. Delete it yourself:</p>
+<pre><code class="language-console">$ kubectl delete clusterrolebinding mcing-proxy-rolebinding
+$ kubectl delete clusterrole mcing-proxy-role
+</code></pre>
+</li>
+<li>
+<p>The Helm chart now creates a Service, a Certificate and ClusterRoles for the metrics endpoint, and lets the controller create TokenReviews and SubjectAccessReviews.
+The account that runs <code>helm upgrade</code> needs the permission to create them</p>
+</li>
+</ul>
 <h2 id="replacing-the-ca"><a class="header" href="#replacing-the-ca">Replacing the CA</a></h2>
 <p>cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
 To use a new CA at once, delete the issued Secrets in <code>mcing-system</code> after the CA Secret <code>mcing-agent-ca</code> is renewed:</p>
 <pre><code class="language-console">$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
-$ kubectl -n mcing-system delete secrets mcing-agent-client-cert
+$ kubectl -n mcing-system delete secrets mcing-agent-client-cert metrics-server-cert
 </code></pre>
 <p>cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
-The periodic sync fails until all of them are issued again.</p>
-<p>With Helm, the CA Secret is <code>&lt;fullname&gt;-agent-ca</code> and the client certificate Secret is <code>&lt;fullname&gt;-agent-client-cert</code>, in the release namespace.</p>
+The periodic sync fails until all of them are issued again.
+Give the new <code>ca.crt</code> to the readers of the <a href="#reading-the-metrics">metrics</a> that have a copy of it.</p>
+<p>With Helm, the CA Secret is <code>&lt;fullname&gt;-agent-ca</code>, the client certificate Secret is <code>&lt;fullname&gt;-agent-client-cert</code> and the metrics certificate Secret is <code>&lt;fullname&gt;-metrics-server-cert</code>, in the release namespace.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - config/samples/
@@ -847,13 +876,18 @@ kubectl delete pod world-copy
 <p>The image must match the server type and version of the data, for example with the <code>TYPE</code> and <code>VERSION</code> variables of <code>itzg/minecraft-server</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
+  - cmd/mcing-controller/cmd/run.go
+  - config/rbac/
+  - config/certmanager/metrics_certificate.yaml
+  - config/prometheus/monitor.yaml
+  - charts/mcing/templates/metrics.yaml
   - internal/controller/minecraft_containers.go
   - internal/minecraft/metrics.go
   - internal/controller/minecraft_status.go
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
-update_when: the probes of the minecraft container, the Ready condition, or the metrics exported by the controller, change
+update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
 -->
 <h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
 <h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
@@ -918,7 +952,7 @@ $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 <p>With <a href="#auto-pause">auto-pause</a>, the server stays <code>Ready</code> while it sleeps, because a player who joins wakes it.
 The condition follows the readiness of the Pod, so a probe that you set yourself decides it.</p>
 <h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
-<p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>).
+<p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>), see <a href="#reading-the-metrics">Reading the metrics</a>.
 They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the result of <code>/list</code> over RCON.</p>
 <div class="table-wrapper">
 <table>
@@ -933,6 +967,55 @@ They are updated at every <code>--check-interval</code> by the periodic sync, wh
 </div>
 <p>The labels are the name and namespace of the <code>Minecraft</code> resource.
 A series is removed when the controller cannot get the number of players, for example while the server starts or is paused by auto-pause, and when the <code>Minecraft</code> resource is deleted.</p>
+<h2 id="reading-the-metrics"><a class="header" href="#reading-the-metrics">Reading the metrics</a></h2>
+<p><code>/metrics</code> is served over HTTPS. Every request is authenticated and authorized by the Kubernetes API server.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th></th><th>Manifests (<code>install.yaml</code>)</th><th>Helm chart</th></tr>
+</thead>
+<tbody>
+<tr><td>Service, port 8443</td><td><code>mcing-controller-manager-metrics-service</code></td><td><code>&lt;fullname&gt;-metrics-service</code></td></tr>
+<tr><td>Secret of the certificate</td><td><code>metrics-server-cert</code></td><td><code>&lt;fullname&gt;-metrics-server-cert</code></td></tr>
+<tr><td>ClusterRole of the readers</td><td><code>mcing-metrics-reader</code></td><td><code>&lt;fullname&gt;-metrics-reader</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>&lt;fullname&gt;</code> is described in <a href="#values">Deploying MCing</a>. The names below are those of the manifests.</p>
+<p>A reader needs:</p>
+<ul>
+<li>The token of a ServiceAccount, sent as <code>Authorization: Bearer &lt;token&gt;</code>. Without it, the answer is <code>401</code></li>
+<li>The ClusterRole <code>mcing-metrics-reader</code> bound to that ServiceAccount. Without it, the answer is <code>403</code></li>
+<li>The CA that signed the certificate. The certificate has the DNS name <code>mcing-controller-manager-metrics-service.mcing-system.svc</code></li>
+</ul>
+<p>The certificate is signed by the <a href="#connection-between-the-controller-and-mcing-agent">CA of mcing-agent</a>, which is valid for 10 years, so the CA does not change when the certificate is renewed.
+It is the key <code>ca.crt</code> of the Secret <code>metrics-server-cert</code>. A reader in another namespace needs a copy of it, for example in a ConfigMap.
+Share only <code>ca.crt</code>. Never share the Secret <code>mcing-agent-ca</code> (<code>&lt;fullname&gt;-agent-ca</code> with Helm), which has the private key of the CA.</p>
+<p>For example, to read the metrics with a ServiceAccount <code>metrics-reader</code> in the namespace <code>default</code>:</p>
+<pre><code class="language-console">$ kubectl create serviceaccount metrics-reader -n default
+$ kubectl create clusterrolebinding metrics-reader \
+    --clusterrole=mcing-metrics-reader --serviceaccount=default:metrics-reader
+$ kubectl -n mcing-system get secret metrics-server-cert -o jsonpath='{.data.ca\.crt}' | base64 -d &gt; ca.crt
+$ kubectl -n mcing-system port-forward svc/mcing-controller-manager-metrics-service 8443 &amp;
+$ curl --cacert ca.crt \
+    --resolve mcing-controller-manager-metrics-service.mcing-system.svc:8443:127.0.0.1 \
+    -H "Authorization: Bearer $(kubectl create token metrics-reader -n default)" \
+    https://mcing-controller-manager-metrics-service.mcing-system.svc:8443/metrics
+</code></pre>
+<p>Set <code>--metrics-bind-address=0</code> to disable the endpoint.</p>
+<h3 id="prometheus-operator"><a class="header" href="#prometheus-operator">Prometheus Operator</a></h3>
+<p>With Helm, set <code>metrics.serviceMonitor.enabled=true</code> to create a ServiceMonitor. Add the labels that your Prometheus selects with <code>metrics.serviceMonitor.labels</code>:</p>
+<pre><code class="language-console">$ helm upgrade --install mcing oci://ghcr.io/kmdkuk/charts/mcing \
+    --namespace mcing-system --create-namespace \
+    --set metrics.serviceMonitor.enabled=true \
+    --set metrics.serviceMonitor.labels.release=prometheus
+</code></pre>
+<p>With the manifests, <code>install.yaml</code> has no ServiceMonitor; download <a href="https://github.com/kmdkuk/MCing/blob/main/config/prometheus/monitor.yaml">config/prometheus/monitor.yaml</a>, change its namespace from <code>system</code> to <code>mcing-system</code>, and apply it.</p>
+<p>The ServiceMonitor sends the token of the Prometheus ServiceAccount, so bind the reader ClusterRole to that ServiceAccount too.
+It reads the CA from the Secret of the certificate, so the Prometheus Operator must be able to read that Secret in the namespace of the controller.
+It sets <code>honorLabels</code>, so <code>namespace</code> stays the namespace of the <code>Minecraft</code> resource, as in the <a href="#metrics">table above</a>.</p>
+<p>If you enable the ServiceMonitor before cert-manager has issued the certificate, the Prometheus Operator rejects it with <code>InvalidConfiguration</code> in its status until the Secret exists.
+If it is still rejected after that, change the ServiceMonitor, for example <code>metrics.serviceMonitor.interval</code>, to make the operator read it again.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - internal/controller/gateway_controller.go
@@ -1172,6 +1255,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tr><th>Port</th><th>Name</th><th>Protocol</th><th>Description</th></tr>
 </thead>
 <tbody>
+<tr><td>8443</td><td><code>https</code></td><td>TCP</td><td><code>/metrics</code> of the controller over HTTPS. See <a href="#reading-the-metrics">Reading the metrics</a></td></tr>
 <tr><td>25565</td><td><code>server-port</code></td><td>TCP</td><td>Minecraft server port</td></tr>
 <tr><td>25575</td><td><code>rcon-port</code></td><td>TCP</td><td>RCON management port</td></tr>
 <tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port with mutual TLS. See <a href="#protocol-documentation">Agent RPC</a></td></tr>
@@ -1190,6 +1274,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tbody>
 <tr><td>Certificate <code>mcing-agent-ca</code>, Issuer <code>mcing-agent-ca-issuer</code></td><td>CA, signed by the self-signed issuer of the webhook</td></tr>
 <tr><td>Certificate <code>mcing-agent-client-cert</code></td><td>Client certificate of the controller, mounted at <code>/etc/mcing/agent-client-tls</code></td></tr>
+<tr><td>Certificate <code>metrics-cert</code> (Secret <code>metrics-server-cert</code>)</td><td>Server certificate of the <a href="#reading-the-metrics">metrics endpoint</a> of the controller. It has only <code>server auth</code>, so it cannot call an agent</td></tr>
 <tr><td>Certificate <code>mcing-agent.&lt;namespace&gt;.&lt;name&gt;</code></td><td>Created by the controller for each <code>Minecraft</code>. Its DNS name is <code>mcing-&lt;name&gt;-0.mcing-&lt;name&gt;-headless.&lt;namespace&gt;.svc</code></td></tr>
 </tbody>
 </table>

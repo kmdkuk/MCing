@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-efaff2ee.js";
+            window.path_to_searchindex_js = "searchindex-79d067cc.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -303,6 +303,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tr><th>Port</th><th>Name</th><th>Protocol</th><th>Description</th></tr>
 </thead>
 <tbody>
+<tr><td>8443</td><td><code>https</code></td><td>TCP</td><td><code>/metrics</code> of the controller over HTTPS. See <a href="monitoring.html#reading-the-metrics">Reading the metrics</a></td></tr>
 <tr><td>25565</td><td><code>server-port</code></td><td>TCP</td><td>Minecraft server port</td></tr>
 <tr><td>25575</td><td><code>rcon-port</code></td><td>TCP</td><td>RCON management port</td></tr>
 <tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port with mutual TLS. See <a href="agentrpc.html">Agent RPC</a></td></tr>
@@ -321,6 +322,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tbody>
 <tr><td>Certificate <code>mcing-agent-ca</code>, Issuer <code>mcing-agent-ca-issuer</code></td><td>CA, signed by the self-signed issuer of the webhook</td></tr>
 <tr><td>Certificate <code>mcing-agent-client-cert</code></td><td>Client certificate of the controller, mounted at <code>/etc/mcing/agent-client-tls</code></td></tr>
+<tr><td>Certificate <code>metrics-cert</code> (Secret <code>metrics-server-cert</code>)</td><td>Server certificate of the <a href="monitoring.html#reading-the-metrics">metrics endpoint</a> of the controller. It has only <code>server auth</code>, so it cannot call an agent</td></tr>
 <tr><td>Certificate <code>mcing-agent.&lt;namespace&gt;.&lt;name&gt;</code></td><td>Created by the controller for each <code>Minecraft</code>. Its DNS name is <code>mcing-&lt;name&gt;-0.mcing-&lt;name&gt;-headless.&lt;namespace&gt;.svc</code></td></tr>
 </tbody>
 </table>
