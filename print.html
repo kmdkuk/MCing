@@ -51,10 +51,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-36cd3857.js";
+            window.path_to_searchindex_js = "searchindex-3d037600.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c41ad0c6.js"></script>
+        <script src="toc-1a6c2272.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -517,6 +517,7 @@ It stays set while the server is stopped. To know whether players can join, see 
 <tr><td><a href="#rcon">RCON</a></td><td>Use your own RCON password</td></tr>
 <tr><td><a href="#auto-pause">Auto-pause</a></td><td>Stop the server while nobody is playing</td></tr>
 <tr><td><a href="#suspend-and-resume">Suspend and resume</a></td><td>Stop a server and start it again later, keeping its data</td></tr>
+<tr><td><a href="#restart">Restart</a></td><td>Restart a server, for example to apply a changed configuration</td></tr>
 <tr><td><a href="#operators-and-whitelist">Operators and whitelist</a></td><td>Manage operators and allowed players in the <code>Minecraft</code> resource</td></tr>
 <tr><td><a href="#backup-and-download">Backup and download</a></td><td>Download server data with the kubectl plugin</td></tr>
 <tr><td><a href="#bring-existing-data">Bring existing data</a></td><td>Run a server on an existing <code>PersistentVolumeClaim</code> with your world data</td></tr>
@@ -588,7 +589,7 @@ $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.ty
 <tr><th>Status</th><th>Meaning</th></tr>
 </thead>
 <tbody>
-<tr><td><code>True</code></td><td>The configuration has changed since the Pod started. Delete the Pod <code>mcing-&lt;name&gt;-0</code> to restart the server with it</td></tr>
+<tr><td><code>True</code></td><td>The configuration has changed since the Pod started. <a href="#restart">Restart the server</a> to apply it</td></tr>
 <tr><td><code>False</code></td><td>The Pod runs with the current configuration, or will start with it</td></tr>
 <tr><td><code>Unknown</code></td><td>The Pod was started by an older MCing that did not record its configuration. Restart it once</td></tr>
 </tbody>
@@ -728,6 +729,49 @@ minecraft default/minecraft-sample resumed
 </table>
 </div>
 <p>The controller never changes <code>spec.suspend</code>. Future features that stop a server by themselves will report their own reason in this condition, and will not resume a server that you suspended.</p>
+<div style="break-before: page; page-break-before: always;"></div><!--
+related:
+  - api/v1alpha1/minecraft_types.go
+  - internal/controller/minecraft_restart.go
+  - cmd/kubectl-mcing/cmd/restart.go
+  - internal/cli/restart/
+update_when: the restartRequestedAt field, the Restarting reason, or the restart command changes
+-->
+<h1 id="restart"><a class="header" href="#restart">Restart</a></h1>
+<p>You can restart a server without deleting its Pod. The server is stopped with the usual <a href="#graceful-shutdown">graceful shutdown</a>, which saves the world, and then started again. Use it to apply a configuration that needs a <a href="#knowing-when-a-restart-is-required">restart</a>.</p>
+<h2 id="restarting-a-server"><a class="header" href="#restarting-a-server">Restarting a server</a></h2>
+<p>Use the <a href="#installing-kubectl-mcing">kubectl plugin</a>:</p>
+<pre><code class="language-console">$ kubectl mcing restart minecraft-sample -n default
+minecraft default/minecraft-sample restart requested
+</code></pre>
+<p>Or set <code>spec.restartRequestedAt</code> to the current time:</p>
+<pre><code class="language-console">$ kubectl patch minecraft minecraft-sample -n default --type merge \
+  -p "{\"spec\":{\"restartRequestedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}"
+</code></pre>
+<p>The server restarts once for each new value, even if the time is in the past or in the future. Values are compared in whole seconds. Removing the field does not restart it. The controller never changes the field.</p>
+<h2 id="waiting-for-the-restart"><a class="header" href="#waiting-for-the-restart">Waiting for the restart</a></h2>
+<p>The <a href="#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> becomes <code>True</code> again when the restarted server accepts players. You can wait for it right after the request:</p>
+<pre><code class="language-console">$ kubectl wait minecraft/minecraft-sample -n default --for=condition=Ready --timeout=15m
+</code></pre>
+<p>On the way, the condition is <code>False</code> with these reasons:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Reason</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Restarting</code></td><td>The Pod from before the request is still there</td></tr>
+<tr><td><code>PodNotFound</code>, <code>PodStarting</code>, <code>ContainerNotReady</code></td><td>The new Pod is starting</td></tr>
+<tr><td><code>PodFailed</code></td><td>A container cannot start or has stopped with an error</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="suspended-servers"><a class="header" href="#suspended-servers">Suspended servers</a></h2>
+<p>A <a href="#suspend-and-resume">suspended</a> server stays stopped. The request takes effect when you resume it: the server starts once. <code>kubectl mcing restart</code> refuses a suspended server.</p>
+<h2 id="auto-pause-1"><a class="header" href="#auto-pause-1">Auto-pause</a></h2>
+<p>With <a href="#auto-pause">auto-pause</a>, the restarted Pod does not start the Minecraft process until a player joins.</p>
+<h2 id="gitops"><a class="header" href="#gitops">GitOps</a></h2>
+<p>If a GitOps tool manages the <code>Minecraft</code> resource, it may own <code>spec.restartRequestedAt</code> and revert your change. Going back to an older value restarts the server again. Set the value in the repository instead, or tell the tool to ignore the field.</p>
 <div style="break-before: page; page-break-before: always;"></div><!--
 related:
   - internal/minecraft/
@@ -940,6 +984,7 @@ $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 <tbody>
 <tr><td><code>False</code></td><td><code>Suspended</code></td><td>The server is <a href="#suspend-and-resume">suspended</a></td></tr>
 <tr><td><code>False</code></td><td><code>PodNotFound</code></td><td>The Pod of the server does not exist yet, or has gone</td></tr>
+<tr><td><code>False</code></td><td><code>Restarting</code></td><td>A <a href="#restart">restart</a> was requested and the old Pod is still there</td></tr>
 <tr><td><code>False</code></td><td><code>PodTerminating</code></td><td>The Pod is stopping</td></tr>
 <tr><td><code>True</code></td><td><code>ServerReady</code></td><td>The Pod is ready</td></tr>
 <tr><td><code>False</code></td><td><code>PodFailed</code></td><td>A container cannot start or has stopped with an error, or the Pod has failed</td></tr>
@@ -1111,7 +1156,7 @@ related:
 update_when: the preStop hook, the shutdown sequence of the agent, or the default termination grace period change
 -->
 <h1 id="graceful-shutdown"><a class="header" href="#graceful-shutdown">Graceful shutdown</a></h1>
-<p>When a server Pod is deleted, for example by <code>kubectl rollout restart</code> or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends <code>SIGTERM</code> to it.</p>
+<p>When a server Pod is deleted, for example by a <a href="#restart">restart</a>, <code>kubectl rollout restart</code> or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends <code>SIGTERM</code> to it.</p>
 <ol>
 <li>The init container <code>mcing-install-tools</code> copies the <code>mcing-agent</code> binary to the <code>mcing-tools</code> volume, mounted at <code>/mcing-tools</code> in the <code>minecraft</code> container</li>
 <li>When the Pod is deleted, the <code>preStop</code> hook of the <code>minecraft</code> container runs <code>/mcing-tools/mcing-agent client stop</code></li>
@@ -1396,6 +1441,7 @@ update_when: a custom resource is added or removed
 <tr><td>backup</td><td>Backup configuration</td><td><a href="#backup">Backup</a></td><td>false</td></tr>
 <tr><td>externalHostname</td><td>ExternalHostname is the custom hostname for mc-router routing. If not set, FQDN will be generated as <code>&lt;name&gt;.&lt;namespace&gt;.&lt;default-domain&gt;</code>. Only used when mc-router is enabled on the controller.</td><td>*string</td><td>false</td></tr>
 <tr><td>suspend</td><td>Suspend stops the server by scaling its StatefulSet to zero replicas while keeping its data. Set it back to false to start the server again. This field records the intent of a user; the controller never changes it.</td><td>bool</td><td>false</td></tr>
+<tr><td>restartRequestedAt</td><td>RestartRequestedAt restarts the server when it is set to a new value, usually the current time. The server is stopped gracefully and started again once for each new value, whatever the time is. While the server is suspended, the request takes effect when it is resumed. Removing the field does not restart the server. This field records the intent of a user; the controller never changes it.</td><td>*metav1.Time</td><td>false</td></tr>
 </tbody>
 </table>
 </div>

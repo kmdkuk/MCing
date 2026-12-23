@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-36cd3857.js";
+            window.path_to_searchindex_js = "searchindex-3d037600.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-c41ad0c6.js"></script>
+        <script src="toc-1a6c2272.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -204,7 +204,7 @@ related:
 update_when: the preStop hook, the shutdown sequence of the agent, or the default termination grace period change
 -->
 <h1 id="graceful-shutdown"><a class="header" href="#graceful-shutdown">Graceful shutdown</a></h1>
-<p>When a server Pod is deleted, for example by <code>kubectl rollout restart</code> or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends <code>SIGTERM</code> to it.</p>
+<p>When a server Pod is deleted, for example by a <a href="restart.html">restart</a>, <code>kubectl rollout restart</code> or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends <code>SIGTERM</code> to it.</p>
 <ol>
 <li>The init container <code>mcing-install-tools</code> copies the <code>mcing-agent</code> binary to the <code>mcing-tools</code> volume, mounted at <code>/mcing-tools</code> in the <code>minecraft</code> container</li>
 <li>When the Pod is deleted, the <code>preStop</code> hook of the <code>minecraft</code> container runs <code>/mcing-tools/mcing-agent client stop</code></li>
