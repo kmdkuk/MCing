@@ -1,0 +1,166 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/james4k/rcon"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/kmdkuk/mcing/pkg/proto"
+)
+
+const secretText = "secret text"
+
+func TestPlayerCommands(t *testing.T) {
+	calls := []struct {
+		name   string
+		player string
+		call   func(agentService) (string, error)
+	}{
+		{
+			name:   "kick",
+			player: "alice",
+			call: func(s agentService) (string, error) {
+				res, err := s.Kick(context.Background(), &proto.KickRequest{Player: "alice", Reason: secretText})
+				return res.GetOutput(), err
+			},
+		},
+		{
+			name:   "say",
+			player: "",
+			call: func(s agentService) (string, error) {
+				res, err := s.Say(context.Background(), &proto.SayRequest{Message: secretText})
+				return res.GetOutput(), err
+			},
+		},
+		{
+			name:   "tell",
+			player: "alice",
+			call: func(s agentService) (string, error) {
+				res, err := s.Tell(context.Background(), &proto.TellRequest{Player: "alice", Message: secretText})
+				return res.GetOutput(), err
+			},
+		},
+	}
+	results := []struct {
+		name     string
+		output   string
+		writeErr error
+		code     codes.Code
+	}{
+		{name: "success", output: "output", writeErr: nil, code: codes.OK},
+		{name: "invalid argument", output: "", writeErr: rcon.ErrCommandTooLong, code: codes.InvalidArgument},
+		{name: "other error", output: "", writeErr: errors.New("write error"), code: codes.Unknown},
+	}
+
+	for _, c := range calls {
+		for _, r := range results {
+			t.Run(c.name+" "+r.name, func(t *testing.T) {
+				// Given
+				core, logs := observer.New(zapcore.DebugLevel)
+				s := newPlayerCommandService(zap.New(core), r.output, r.writeErr)
+
+				// When
+				out, err := c.call(s)
+
+				// Then
+				if status.Code(err) != r.code {
+					t.Errorf("code = %v, want %v (error: %v)", status.Code(err), r.code, err)
+				}
+				if out != r.output {
+					t.Errorf("output = %q, want %q", out, r.output)
+				}
+				if r.code == codes.OK {
+					assertCommandLog(t, logs, c.name, c.player)
+				} else if logs.Len() != 0 {
+					t.Errorf("unexpected logs: %v", logs.All())
+				}
+			})
+		}
+	}
+}
+
+func TestPlayerCommandsPlayerNotFound(t *testing.T) {
+	calls := []struct {
+		name string
+		call func(agentService) error
+	}{
+		{
+			name: "kick",
+			call: func(s agentService) error {
+				_, err := s.Kick(context.Background(), &proto.KickRequest{Player: "alice", Reason: ""})
+				return err
+			},
+		},
+		{
+			name: "tell",
+			call: func(s agentService) error {
+				_, err := s.Tell(context.Background(), &proto.TellRequest{Player: "alice", Message: secretText})
+				return err
+			},
+		},
+	}
+
+	for _, c := range calls {
+		t.Run(c.name, func(t *testing.T) {
+			// Given
+			core, logs := observer.New(zapcore.DebugLevel)
+			s := newPlayerCommandService(zap.New(core), "No player was found", nil)
+
+			// When
+			err := c.call(s)
+
+			// Then
+			if status.Code(err) != codes.NotFound {
+				t.Errorf("code = %v, want %v (error: %v)", status.Code(err), codes.NotFound, err)
+			}
+			if logs.Len() != 0 {
+				t.Errorf("unexpected logs: %v", logs.All())
+			}
+		})
+	}
+}
+
+func newPlayerCommandService(logger *zap.Logger, output string, writeErr error) agentService {
+	return agentService{
+		UnimplementedAgentServer: proto.UnimplementedAgentServer{},
+		logger:                   logger,
+		conn: &MockConsole{
+			WriteFunc: func(_ string) (int, error) {
+				return 1, writeErr
+			},
+			ReadFunc: func() (string, int, error) {
+				return output, 1, nil
+			},
+		},
+		dataPath: "",
+		stopper:  nil,
+	}
+}
+
+// assertCommandLog checks that the command and the player, but not the text, are logged.
+func assertCommandLog(t *testing.T, logs *observer.ObservedLogs, command, player string) {
+	t.Helper()
+	entries := logs.All()
+	if len(entries) != 1 || entries[0].Level != zapcore.InfoLevel {
+		t.Fatalf("logs = %v, want one info log", entries)
+	}
+	fields := entries[0].ContextMap()
+	if fields["command"] != command {
+		t.Errorf("command = %v, want %v", fields["command"], command)
+	}
+	if got, ok := fields["player"]; ok != (player != "") || (ok && got != player) {
+		t.Errorf("player = %v, want %q", got, player)
+	}
+	if logged := fmt.Sprint(entries[0].Message, fields); strings.Contains(logged, secretText) {
+		t.Errorf("log contains the text: %s", logged)
+	}
+}
