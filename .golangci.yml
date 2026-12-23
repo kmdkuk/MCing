@@ -12,6 +12,13 @@
 
 version: "2"
 
+run:
+  # Wait for a concurrent golangci-lint run instead of failing with
+  # "parallel golangci-lint is running". The lock is /tmp/golangci-lint.lock,
+  # so it is shared by every worktree and repository on the machine.
+  # Default: false
+  allow-serial-runners: true
+
 issues:
   # Maximum count of issues with the same text.
   # Set to 0 to disable.
