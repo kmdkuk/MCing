@@ -1,13 +1,15 @@
 ---
 related:
   - kustomization.yaml
+  - charts/mcing/Chart.yaml
+  - hack/chart/version_test.go
   - .tagpr
   - .goreleaser.yaml
   - .github/release.yaml
   - .github/workflows/tagpr.yaml
   - .github/workflows/release-approval.yaml
   - .github/workflows/release.yaml
-synced: ea1af23e6baa972cd6c8d168a17891cb2eb26f79
+synced: 4181d053bcdda090df38f54b6e2282b76212c17f
 ---
 
 # Release procedure
@@ -16,9 +18,9 @@ Follow [semantic versioning 2.0.0](https://semver.org/spec/v2.0.0.html) to choos
 
 Releases are managed by [tagpr](https://github.com/Songmu/tagpr) (`tagpr.yaml`, configured in `.tagpr`).
 
-1. While `main` has unreleased changes, tagpr keeps a release PR open on a branch named `tagpr-from-v<previous version>`. It changes `newTag` in `kustomization.yaml` and is updated on every push to `main`
+1. While `main` has unreleased changes, tagpr keeps a release PR open on a branch named `tagpr-from-v<previous version>`. It changes `newTag` in `kustomization.yaml` and the versions in `charts/mcing/Chart.yaml`, and is updated on every push to `main`
 2. Merging it pushes the tag `v<version>`, where the version is `newTag` in the merged `kustomization.yaml`
-3. The tag starts `release.yaml`, which publishes the images, binaries, `install.yaml` and the GitHub release with GoReleaser. tagpr itself creates no GitHub release and does not update `CHANGELOG.md`
+3. The tag starts `release.yaml`, which publishes the images, binaries, `install.yaml` and the GitHub release with GoReleaser, and then the Helm chart to `oci://ghcr.io/kmdkuk/charts/mcing`. tagpr itself creates no GitHub release and does not update `CHANGELOG.md`
 
 `tagpr.yaml` uses the GitHub App token (secrets `APP_ID` and `PRIVATE_KEY`). A tag or branch pushed with `GITHUB_TOKEN` would start neither `release.yaml` nor CI on the release PR.
 
@@ -26,10 +28,14 @@ Releases are managed by [tagpr](https://github.com/Songmu/tagpr) (`tagpr.yaml`, 
 
 tagpr proposes a minor release if a PR merged since the last tag has the label `enhancement`, and a patch release otherwise. It shows this with the label `tagpr:minor` on the release PR.
 
-To choose another version, do one of these on the release PR before merging it:
+To choose another version, do one of these on the release PR before merging it. Prefer the labels when they give the version you want, because tagpr then updates both files itself:
 
 - Add the label `tagpr:minor` or `tagpr:major`. tagpr updates the PR on its next run, which happens on the next push to `main`. To run it now, start the `tagpr` workflow from the Actions tab
-- Change `newTag` in `kustomization.yaml` on the release PR branch. The edited version decides the tag
+- Set the version by hand on the release PR branch. The edited `newTag` decides the tag
+  1. Change `newTag` in `kustomization.yaml`. Write it without a leading `v`, for example `1.2.3`, because `TestChartVersion` compares it to `Chart.yaml` as a string
+  2. Run `make helm-chart-version CHART_VERSION=<version>`, which sets the same version in `charts/mcing/Chart.yaml`. tagpr does not do this for a version set by hand, and `TestChartVersion` fails if the two differ
+  3. Commit both files in the same commit. On each update, tagpr starts again from the version given by the labels and reapplies the manual commits one by one, dropping any that conflict. One commit keeps the two files together
+  4. Before merging, check that the release PR still has your version
 
 ## Merging the release PR
 
