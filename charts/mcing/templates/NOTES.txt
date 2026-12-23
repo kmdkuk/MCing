@@ -2,9 +2,15 @@ MCing {{ .Chart.AppVersion }} is installed in the namespace {{ .Release.Namespac
 {{- if not .Values.webhook.certManager.enabled }}
 
 cert-manager does not issue the webhook certificate, but it is still required
-for the certificates of mcing-agent. Create the Secret {{ include "mcing.webhookSecretName" . }}
+for the certificates of mcing-agent{{ if include "mcing.metricsEnabled" . }} and of the metrics endpoint{{ end }}. Create the Secret {{ include "mcing.webhookSecretName" . }}
 with tls.crt and tls.key for {{ include "mcing.webhookServiceName" . }}.{{ .Release.Namespace }}.svc,
 and set webhook.caBundle to the CA that signed it.
+{{- end }}
+{{- if include "mcing.metricsEnabled" . }}
+
+/metrics is served over HTTPS by the Service {{ include "mcing.metricsServiceName" . }}, with a certificate
+issued by cert-manager. A reader needs the ClusterRole {{ include "mcing.fullname" . }}-metrics-reader.
+See https://kmdk.uk/MCing/monitoring.html
 {{- end }}
 
 Create a Minecraft server: https://kmdk.uk/MCing/usage.html

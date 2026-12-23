@@ -34,7 +34,10 @@
       "properties": {
         "leaderElect": { "type": "boolean" },
         "checkInterval": { "type": "string", "minLength": 1 },
-        "metricsBindAddress": { "type": "string" },
+        "metricsBindAddress": {
+          "type": "string",
+          "pattern": "^(0|.*:([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$"
+        },
         "healthProbePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "initImage": { "type": "string" },
         "agentImage": { "type": "string" },
@@ -51,6 +54,19 @@
         "serviceType": { "enum": ["LoadBalancer", "NodePort"] },
         "image": { "type": "string", "minLength": 1 },
         "reconcileInterval": { "type": "string", "minLength": 1 }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "labels": { "type": "object" },
+            "interval": { "type": "string" }
+          }
+        }
       }
     },
     "webhook": {

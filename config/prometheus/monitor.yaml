@@ -17,9 +17,16 @@ spec:
     - path: /metrics
       port: https
       scheme: https
+      # Keep the namespace label of the metrics, which is the one of the Minecraft resource.
+      honorLabels: true
       bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
       tlsConfig:
-        insecureSkipVerify: true
+        # The DNS name of the Service in the certificate, issued by the CA in the same Secret.
+        serverName: mcing-controller-manager-metrics-service.mcing-system.svc
+        ca:
+          secret:
+            name: metrics-server-cert
+            key: ca.crt
   selector:
     matchLabels:
       control-plane: controller-manager

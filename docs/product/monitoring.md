@@ -1,12 +1,17 @@
 <!--
 related:
+  - cmd/mcing-controller/cmd/run.go
+  - config/rbac/
+  - config/certmanager/metrics_certificate.yaml
+  - config/prometheus/monitor.yaml
+  - charts/mcing/templates/metrics.yaml
   - internal/controller/minecraft_containers.go
   - internal/minecraft/metrics.go
   - internal/controller/minecraft_status.go
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
-update_when: the probes of the minecraft container, the Ready condition, or the metrics exported by the controller, change
+update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
 -->
 
 # Health checks and metrics
@@ -76,7 +81,7 @@ The condition follows the readiness of the Pod, so a probe that you set yourself
 
 ## Metrics
 
-The controller exports the following metrics on its metrics endpoint (`--metrics-bind-address`, `/metrics`).
+The controller exports the following metrics on its metrics endpoint (`--metrics-bind-address`, `/metrics`), see [Reading the metrics](#reading-the-metrics).
 They are updated at every `--check-interval` by the periodic sync, which asks the agent for the result of `/list` over RCON.
 
 | Metric | Type | Labels | Description |
@@ -86,3 +91,61 @@ They are updated at every `--check-interval` by the periodic sync, which asks th
 
 The labels are the name and namespace of the `Minecraft` resource.
 A series is removed when the controller cannot get the number of players, for example while the server starts or is paused by auto-pause, and when the `Minecraft` resource is deleted.
+
+## Reading the metrics
+
+`/metrics` is served over HTTPS. Every request is authenticated and authorized by the Kubernetes API server.
+
+| | Manifests (`install.yaml`) | Helm chart |
+| - | - | - |
+| Service, port 8443 | `mcing-controller-manager-metrics-service` | `<fullname>-metrics-service` |
+| Secret of the certificate | `metrics-server-cert` | `<fullname>-metrics-server-cert` |
+| ClusterRole of the readers | `mcing-metrics-reader` | `<fullname>-metrics-reader` |
+
+`<fullname>` is described in [Deploying MCing](setup.md#values). The names below are those of the manifests.
+
+A reader needs:
+
+- The token of a ServiceAccount, sent as `Authorization: Bearer <token>`. Without it, the answer is `401`
+- The ClusterRole `mcing-metrics-reader` bound to that ServiceAccount. Without it, the answer is `403`
+- The CA that signed the certificate. The certificate has the DNS name `mcing-controller-manager-metrics-service.mcing-system.svc`
+
+The certificate is signed by the [CA of mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent), which is valid for 10 years, so the CA does not change when the certificate is renewed.
+It is the key `ca.crt` of the Secret `metrics-server-cert`. A reader in another namespace needs a copy of it, for example in a ConfigMap.
+Share only `ca.crt`. Never share the Secret `mcing-agent-ca` (`<fullname>-agent-ca` with Helm), which has the private key of the CA.
+
+For example, to read the metrics with a ServiceAccount `metrics-reader` in the namespace `default`:
+
+```console
+$ kubectl create serviceaccount metrics-reader -n default
+$ kubectl create clusterrolebinding metrics-reader \
+    --clusterrole=mcing-metrics-reader --serviceaccount=default:metrics-reader
+$ kubectl -n mcing-system get secret metrics-server-cert -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
+$ kubectl -n mcing-system port-forward svc/mcing-controller-manager-metrics-service 8443 &
+$ curl --cacert ca.crt \
+    --resolve mcing-controller-manager-metrics-service.mcing-system.svc:8443:127.0.0.1 \
+    -H "Authorization: Bearer $(kubectl create token metrics-reader -n default)" \
+    https://mcing-controller-manager-metrics-service.mcing-system.svc:8443/metrics
+```
+
+Set `--metrics-bind-address=0` to disable the endpoint.
+
+### Prometheus Operator
+
+With Helm, set `metrics.serviceMonitor.enabled=true` to create a ServiceMonitor. Add the labels that your Prometheus selects with `metrics.serviceMonitor.labels`:
+
+```console
+$ helm upgrade --install mcing oci://ghcr.io/kmdkuk/charts/mcing \
+    --namespace mcing-system --create-namespace \
+    --set metrics.serviceMonitor.enabled=true \
+    --set metrics.serviceMonitor.labels.release=prometheus
+```
+
+With the manifests, `install.yaml` has no ServiceMonitor; download [config/prometheus/monitor.yaml](https://github.com/kmdkuk/MCing/blob/main/config/prometheus/monitor.yaml), change its namespace from `system` to `mcing-system`, and apply it.
+
+The ServiceMonitor sends the token of the Prometheus ServiceAccount, so bind the reader ClusterRole to that ServiceAccount too.
+It reads the CA from the Secret of the certificate, so the Prometheus Operator must be able to read that Secret in the namespace of the controller.
+It sets `honorLabels`, so `namespace` stays the namespace of the `Minecraft` resource, as in the [table above](#metrics).
+
+If you enable the ServiceMonitor before cert-manager has issued the certificate, the Prometheus Operator rejects it with `InvalidConfiguration` in its status until the Secret exists.
+If it is still rejected after that, change the ServiceMonitor, for example `metrics.serviceMonitor.interval`, to make the operator read it again.

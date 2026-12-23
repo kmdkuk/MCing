@@ -23,6 +23,9 @@ const (
 // Config represents the configuration for the controller.
 type Config struct {
 	metricsAddr          string
+	metricsCertPath      string
+	metricsCertName      string
+	metricsCertKey       string
 	probeAddr            string
 	enableLeaderElection bool
 	webhookCertPath      string
@@ -54,6 +57,9 @@ type Config struct {
 func NewRootCmd() *cobra.Command {
 	var (
 		metricAddr           string
+		metricsCertPath      string
+		metricsCertName      string
+		metricsCertKey       string
 		probeAddr            string
 		enableLeaderElection bool
 		webhookCertPath      string
@@ -87,6 +93,9 @@ func NewRootCmd() *cobra.Command {
 			cmd.SilenceUsage = true
 			cfg := Config{
 				metricsAddr:               metricAddr,
+				metricsCertPath:           metricsCertPath,
+				metricsCertName:           metricsCertName,
+				metricsCertKey:            metricsCertKey,
 				probeAddr:                 probeAddr,
 				enableLeaderElection:      enableLeaderElection,
 				webhookCertPath:           webhookCertPath,
@@ -112,7 +121,14 @@ func NewRootCmd() *cobra.Command {
 	}
 
 	fs := rootCmd.Flags()
-	fs.StringVar(&metricAddr, "metrics-bind-address", ":8080", "The address the metric endpoint binds to.")
+	fs.StringVar(&metricAddr, "metrics-bind-address", ":8443",
+		"The address the metrics endpoint binds to. It serves HTTPS, "+
+			"and requires authentication and authorization. Set 0 to disable it.")
+	fs.StringVar(&metricsCertPath, "metrics-cert-path", "",
+		"The directory that contains the metrics certificate. "+
+			"A self-signed certificate is generated when it is empty.")
+	fs.StringVar(&metricsCertName, "metrics-cert-name", "tls.crt", "The name of the metrics certificate file.")
+	fs.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics key file.")
 	fs.StringVar(&probeAddr, "health-probe-bind-address", ":8081", "The address the probe endpoint binds to.")
 	fs.BoolVar(&enableLeaderElection, "leader-elect", false,
 		"Enable leader election for controller manager. "+

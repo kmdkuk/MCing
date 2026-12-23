@@ -14,6 +14,7 @@ spec:
             - --agent-image-name=ghcr.io/kmdkuk/mcing-agent:e2e
             - --init-image-name=ghcr.io/kmdkuk/mcing-init:e2e
             - --check-interval=2s
+            - --metrics-cert-path=/tmp/k8s-metrics-server/metrics-certs
           name: manager
           securityContext: null
           resources: null

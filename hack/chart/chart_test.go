@@ -74,10 +74,11 @@ func TestDefaultValues(t *testing.T) {
 	require.Equal(t, []string{
 		"--leader-elect",
 		"--health-probe-bind-address=:8081",
-		"--metrics-bind-address=:8080",
+		"--metrics-bind-address=:8443",
 		"--check-interval=1m",
 		"--agent-issuer-name=mcing-agent-ca-issuer",
 		"--webhook-cert-path=/tmp/k8s-webhook-server/serving-certs",
+		"--metrics-cert-path=/tmp/k8s-metrics-server/metrics-certs",
 	}, container.Args)
 	require.Equal(t, "mcing-webhook-server-cert", volumeSecret(t, deploy, "webhook-certs"))
 
@@ -207,6 +208,9 @@ func TestInvalidValues(t *testing.T) {
 		"port out of range":                 {"--set", "controller.healthProbePort=70000"},
 		"port is not a number":              {"--set-string", "controller.healthProbePort=8081"},
 		"flag is not a boolean":             {"--set-string", "controller.leaderElect=yes"},
+		"metrics address without a port":    {"--set-string", "controller.metricsBindAddress=localhost"},
+		"metrics port is zero":              {"--set-string", "controller.metricsBindAddress=:0"},
+		"metrics port out of range":         {"--set-string", "controller.metricsBindAddress=:70000"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

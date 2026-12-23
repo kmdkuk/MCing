@@ -98,6 +98,7 @@ Each Minecraft server pod contains the following containers:
 
 | Port  | Name          | Protocol | Description           |
 | ----- | ------------- | -------- | --------------------- |
+| 8443  | `https`       | TCP      | `/metrics` of the controller over HTTPS. See [Reading the metrics](monitoring.md#reading-the-metrics) |
 | 25565 | `server-port` | TCP      | Minecraft server port |
 | 25575 | `rcon-port`   | TCP      | RCON management port  |
 | 9080  | `agent-port`  | TCP      | mcing-agent gRPC port with mutual TLS. See [Agent RPC](agentrpc.md) |
@@ -113,6 +114,7 @@ The controller calls mcing-agent over gRPC with mutual TLS. [cert-manager][] iss
 | -------------------------- | ---- |
 | Certificate `mcing-agent-ca`, Issuer `mcing-agent-ca-issuer` | CA, signed by the self-signed issuer of the webhook |
 | Certificate `mcing-agent-client-cert` | Client certificate of the controller, mounted at `/etc/mcing/agent-client-tls` |
+| Certificate `metrics-cert` (Secret `metrics-server-cert`) | Server certificate of the [metrics endpoint](monitoring.md#reading-the-metrics) of the controller. It has only `server auth`, so it cannot call an agent |
 | Certificate `mcing-agent.<namespace>.<name>` | Created by the controller for each `Minecraft`. Its DNS name is `mcing-<name>-0.mcing-<name>-headless.<namespace>.svc` |
 
 The controller copies each issued agent certificate to the Secret `mcing-<name>-agent-tls` next to the `Minecraft`,

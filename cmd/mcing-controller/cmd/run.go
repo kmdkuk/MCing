@@ -22,6 +22,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/certwatcher"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	"sigs.k8s.io/controller-runtime/pkg/metrics/filters"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
@@ -63,6 +64,12 @@ func subMain(config Config) error {
 		return fmt.Errorf("invalid webhook address: %s, %w", webhookAddr, err)
 	}
 
+	metricsOptions, err := newMetricsOptions(config)
+	if err != nil {
+		setupLog.Error(err, "unable to set up the metrics endpoint")
+		return err
+	}
+
 	webhookServer := webhook.NewServer(webhook.Options{
 		Host:    host,
 		Port:    port,
@@ -71,7 +78,7 @@ func subMain(config Config) error {
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:                 scheme,
-		Metrics:                metricsserver.Options{BindAddress: config.metricsAddr},
+		Metrics:                metricsOptions,
 		WebhookServer:          webhookServer,
 		HealthProbeBindAddress: config.probeAddr,
 		LeaderElection:         config.enableLeaderElection,
@@ -160,6 +167,32 @@ func subMain(config Config) error {
 	}
 
 	return nil
+}
+
+// newMetricsOptions returns the options of the metrics server, which serves HTTPS
+// and authenticates and authorizes every request with the API server.
+func newMetricsOptions(config Config) (metricsserver.Options, error) {
+	options := metricsserver.Options{
+		BindAddress:    config.metricsAddr,
+		SecureServing:  true,
+		FilterProvider: filters.WithAuthenticationAndAuthorization,
+	}
+	if config.metricsCertPath == "" {
+		return options, nil
+	}
+	options.CertDir = config.metricsCertPath
+	options.CertName = config.metricsCertName
+	options.KeyName = config.metricsCertKey
+
+	// controller-runtime silently generates a self-signed certificate when a file is missing.
+	if config.metricsAddr != "0" {
+		for _, name := range []string{config.metricsCertName, config.metricsCertKey} {
+			if _, err := os.Stat(filepath.Join(config.metricsCertPath, name)); err != nil {
+				return metricsserver.Options{}, fmt.Errorf("unable to read the metrics certificate: %w", err)
+			}
+		}
+	}
+	return options, nil
 }
 
 // newGatewayConfig creates the gateway config from command-line flags, and validates the mc-router service type.

@@ -1,6 +1,7 @@
 resources:
 - certificate.yaml
 - agent_certificate.yaml
+- metrics_certificate.yaml
 
 configurations:
 - kustomizeconfig.yaml
