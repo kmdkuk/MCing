@@ -106,7 +106,7 @@ test: manifests generate helm-chart vet $(LINT_TARGET) helm-lint ## Run tests.
 	KUBEBUILDER_ASSETS="$(shell setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" go test ./api/... ./cmd/... ./internal/... ./pkg/... -coverprofile cover.out
 
 .PHONY: start
-start: ## launc mcing-dev cluster
+start: ## launch mcing-dev cluster
 	ctlptl apply -f ./cluster.yaml
 	kubectl apply -f https://github.com/jetstack/cert-manager/releases/latest/download/cert-manager.yaml
 	kubectl -n cert-manager wait --for=condition=available --timeout=180s --all deployments
@@ -215,7 +215,6 @@ dry-run-release: init-buildx ## Run goreleaser release in dry-run mode
 .PHONY: build-image
 build-image: build build-image-controller build-image-init build-image-agent ## Build docker image with the manager.
 
-.PHONY: build-image-controller
 .PHONY: build-image-controller
 build-image-controller: build-controller ## Build docker image with the manager.
 	$(CONTAINER_TOOL) build --build-arg TARGETPLATFORM=./bin --target controller -t ${CONTROLLER_IMG} .
