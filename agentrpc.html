@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-202d7776.js";
+            window.path_to_searchindex_js = "searchindex-8e772339.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -209,6 +209,12 @@
 <p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-KickRequest">KickRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-KickResponse">KickResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-ReloadRequest">ReloadRequest</a></p>
 </li>
 <li>
@@ -233,6 +239,12 @@
 <p><a href="#mcing-SaveOnResponse">SaveOnResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-SayRequest">SayRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-SayResponse">SayResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-StopRequest">StopRequest</a></p>
 </li>
 <li>
@@ -249,6 +261,12 @@
 </li>
 <li>
 <p><a href="#mcing-SyncWhitelistResponse">SyncWhitelistResponse</a></p>
+</li>
+<li>
+<p><a href="#mcing-TellRequest">TellRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-TellResponse">TellResponse</a></p>
 </li>
 <li>
 <p><a href="#mcing-Agent">Agent</a></p>
@@ -281,6 +299,38 @@
 </tbody>
 </table>
 </div>
+<p><a name="mcing-KickRequest"></a></p>
+<h3 id="kickrequest"><a class="header" href="#kickrequest">KickRequest</a></h3>
+<p>KickRequest is the request message to execute <code>/kick</code> via rcon.
+player must be 1 to 36 characters of <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>, <code>_</code>, <code>.</code>, <code>&amp;#43;</code> and <code>-</code>.
+reason is optional. It must not contain control characters, nor <code>@</code> followed by a, e, n, p, r or s,
+even inside a word such as <code>@alice</code> or <code>admin@example.com</code>, because Minecraft would replace it.
+reason is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>player</td><td><a href="#string">string</a></td><td></td><td>player is the name of the player to kick.</td></tr>
+<tr><td>reason</td><td><a href="#string">string</a></td><td></td><td>reason is shown to the kicked player. Surrounding spaces are removed. It is optional.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-KickResponse"></a></p>
+<h3 id="kickresponse"><a class="header" href="#kickresponse">KickResponse</a></h3>
+<p>KickResponse is the response message of Kick.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>output</td><td><a href="#string">string</a></td><td></td><td>output is the output of the command.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-ReloadRequest"></a></p>
 <h3 id="reloadrequest"><a class="header" href="#reloadrequest">ReloadRequest</a></h3>
 <p>ReloadRequest is the request message to execute <code>/reload</code> via rcon.</p>
@@ -299,6 +349,36 @@
 <h3 id="saveonrequest"><a class="header" href="#saveonrequest">SaveOnRequest</a></h3>
 <p><a name="mcing-SaveOnResponse"></a></p>
 <h3 id="saveonresponse"><a class="header" href="#saveonresponse">SaveOnResponse</a></h3>
+<p><a name="mcing-SayRequest"></a></p>
+<h3 id="sayrequest"><a class="header" href="#sayrequest">SayRequest</a></h3>
+<p>SayRequest is the request message to execute <code>/say</code> via rcon.
+message must not be empty or contain control characters, nor <code>@</code> followed by a, e, n, p, r or s,
+even inside a word such as <code>@alice</code> or <code>admin@example.com</code>, because Minecraft would replace it.
+message is at most 256 UTF-16 code units. The whole command is at most 1014 bytes in UTF-8.
+A request that breaks these limits fails with InvalidArgument.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>message</td><td><a href="#string">string</a></td><td></td><td>message is sent to all players. Surrounding spaces are removed.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-SayResponse"></a></p>
+<h3 id="sayresponse"><a class="header" href="#sayresponse">SayResponse</a></h3>
+<p>SayResponse is the response message of Say.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>output</td><td><a href="#string">string</a></td><td></td><td>output is the output of the command, which is usually empty.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-StopRequest"></a></p>
 <h3 id="stoprequest"><a class="header" href="#stoprequest">StopRequest</a></h3>
 <p>StopRequest is the request message to execute <code>/save-all flush</code> and then <code>/stop</code> via rcon.
@@ -340,6 +420,39 @@ has closed the rcon connection, that is, after it has stopped.</p>
 <p><a name="mcing-SyncWhitelistResponse"></a></p>
 <h3 id="syncwhitelistresponse"><a class="header" href="#syncwhitelistresponse">SyncWhitelistResponse</a></h3>
 <p>SyncWhitelistResponse is the response message of SyncWhitelist</p>
+<p><a name="mcing-TellRequest"></a></p>
+<h3 id="tellrequest"><a class="header" href="#tellrequest">TellRequest</a></h3>
+<p>TellRequest is the request message to execute <code>/tellraw</code> via rcon.
+The player sees the message in the same way as one sent with <code>/tell</code>.
+player must be 1 to 36 characters of <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>, <code>_</code>, <code>.</code>, <code>&amp;#43;</code> and <code>-</code>.
+message must not be empty or contain control characters. It is at most 256 UTF-16 code units.
+The whole command, which contains the message as JSON, is at most 1014 bytes in UTF-8.
+Escaped characters such as U+2028 can exceed it within the limit of the message.
+A request that breaks these limits fails with InvalidArgument, and a player who is not online with NotFound.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>player</td><td><a href="#string">string</a></td><td></td><td>player is the name of the player to send the message to.</td></tr>
+<tr><td>message</td><td><a href="#string">string</a></td><td></td><td>message is sent to the player. Surrounding spaces are removed.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-TellResponse"></a></p>
+<h3 id="tellresponse"><a class="header" href="#tellresponse">TellResponse</a></h3>
+<p>TellResponse is the response message of Tell.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>output</td><td><a href="#string">string</a></td><td></td><td>output is the output of the command, which is usually empty.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-Agent"></a></p>
 <h3 id="agent"><a class="header" href="#agent">Agent</a></h3>
 <p>Agent provides services for MCing.</p>
@@ -357,6 +470,9 @@ has closed the rcon connection, that is, after it has stopped.</p>
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
 <tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
 <tr><td>GetPlayerList</td><td><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></td><td><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></td><td></td></tr>
+<tr><td>Kick</td><td><a href="#mcing-KickRequest">KickRequest</a></td><td><a href="#mcing-KickResponse">KickResponse</a></td><td></td></tr>
+<tr><td>Say</td><td><a href="#mcing-SayRequest">SayRequest</a></td><td><a href="#mcing-SayResponse">SayResponse</a></td><td></td></tr>
+<tr><td>Tell</td><td><a href="#mcing-TellRequest">TellRequest</a></td><td><a href="#mcing-TellResponse">TellResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>
