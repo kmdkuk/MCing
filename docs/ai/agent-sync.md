@@ -55,13 +55,15 @@ The agent serves gRPC at once and does not connect to RCON at startup. With [aut
 
 The agent wraps one `rcon.ReconnectingConsole` in `rcon.SyncConsole`, shared by the gRPC handlers, the stopper and the watcher. The functions in `pkg/rcon` lock it for each command and its response, so concurrent RPCs do not get each other's responses. `rcon.Stop` keeps it locked until the server closes the connection.
 
-`ReconnectingConsole` connects when a command is written, and reads the RCON port from `/data/server.properties` each time. It connects again after a write or read error, including a timeout, but keeps the connection when a command is rejected for being too long, because nothing was sent. No command is sent twice, so the first command after a broken connection fails and the next one reconnects. There is no backoff between failed attempts, so that the shutdown sequence always tries to reach a server that has just woken up.
+`ReconnectingConsole` connects when a command is written, and reads the RCON port from `/data/server.properties` each time. It connects again after a write or read error, including a timeout, and after a response to another request, but keeps the connection when a command is rejected for being too long, because nothing was sent. No command is sent twice, so the first command after a broken connection fails and the next one reconnects. There is no backoff between failed attempts, so that the shutdown sequence always tries to reach a server that has just woken up.
 
-The RCON library reads one packet of 4096 bytes for each response, and the rest of a longer one would be read as the response to the next command on the shared connection. So `pkg/rcon/player.go` validates the arguments before it writes the command:
+Minecraft splits a response into packets of 4096 characters, and nothing marks the last one. When the first packet is full, `readResponse` in `pkg/rcon/rcon.go` sends `mcing-end-of-response`, a command that does not exist, and reads until the response to that. It cannot send the marker together with the command, because Minecraft closes the connection when it receives two requests in one read. The RCON library rejects a packet of more than 4096 bytes, so a full packet with non-ASCII characters fails the command, and the next one reconnects.
+
+`pkg/rcon/player.go` validates the arguments before it writes the command:
 
 - A player name is 1 to 36 characters of an unquoted Minecraft argument, so it cannot be a selector
 - A message or reason has no control characters and is at most 256 UTF-16 code units. 26.4.1 rejects a longer one with a normal output, so the RPC would look successful
-- A message of `Say` or a reason of `Kick` has no `@` followed by a selector letter (`a`, `e`, `n`, `p`, `r`, `s`), even within a word. Minecraft replaces selectors there, and repeated ones can make the echo longer than one packet
+- A message of `Say` or a reason of `Kick` has no `@` followed by a selector letter (`a`, `e`, `n`, `p`, `r`, `s`), even within a word. Minecraft replaces selectors there, and repeated ones can make the message very long
 - The command is at most 1014 bytes, a limit of the RCON library
 
 `Tell` sends `tellraw`, which does not replace selectors, instead of `tell`. The server writes the output of `tell` asynchronously, so it can be added to the response of the next command on the shared connection. Do not add an RCON command with asynchronous output.
@@ -78,5 +80,5 @@ The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir,
 ## Adding an RPC
 
 1. Edit `pkg/proto/agentrpc.proto` and [regenerate](codegen.md)
-2. Add the RCON command to `pkg/rcon` and the handler to `pkg/server`. No command may get a response longer than 4096 bytes or write its output asynchronously, see [RCON connection](#rcon-connection)
+2. Add the RCON command to `pkg/rcon` and the handler to `pkg/server`. No command may write its output asynchronously, see [RCON connection](#rcon-connection)
 3. Call it from `internal/minecraft` or the CLI
