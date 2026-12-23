@@ -43,7 +43,9 @@ func (r *MinecraftReconciler) reconcileStatus(
 	if len(changed) == 0 {
 		return nil
 	}
-	if err := r.Status().Patch(ctx, mc, client.MergeFrom(orig)); err != nil {
+	// The patch replaces the whole list of conditions, so refuse it if mc is out of date.
+	if err := r.Status().
+		Patch(ctx, mc, client.MergeFromWithOptions(orig, client.MergeFromWithOptimisticLock{})); err != nil {
 		return err
 	}
 	for _, cond := range changed {

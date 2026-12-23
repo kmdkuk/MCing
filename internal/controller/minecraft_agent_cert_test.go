@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
 	. "github.com/onsi/ginkgo/v2"      //nolint:revive // dot imports for tests
 	. "github.com/onsi/gomega"         //nolint:revive // dot imports for tests
@@ -246,6 +247,10 @@ var _ = Describe("Conditions before the agent certificate is issued", func() {
 			}
 			conds := map[string]string{}
 			for _, c := range got.Status.Conditions {
+				if c.ObservedGeneration != got.Generation {
+					return nil, fmt.Errorf("observedGeneration of %s is %d, want %d",
+						c.Type, c.ObservedGeneration, got.Generation)
+				}
 				conds[c.Type] = string(c.Status) + "/" + c.Reason
 			}
 			return conds, nil
