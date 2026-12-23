@@ -20,7 +20,7 @@ import (
 
 func TestReconnectAfterServerCloses(t *testing.T) {
 	// Given: a server that closes the connection after the first command
-	server := startFakeServer(t, "127.0.0.1:0", func(cmd string, _ int) reaction {
+	server := startFakeServer(t, func(cmd string, _ int) reaction {
 		if cmd == "first" {
 			return replyAndClose
 		}
@@ -47,7 +47,7 @@ func TestReconnectAfterServerCloses(t *testing.T) {
 
 func TestReconnectDoesNotResend(t *testing.T) {
 	// Given: a server that closes the connection when it gets "lost", without an answer
-	server := startFakeServer(t, "127.0.0.1:0", func(cmd string, _ int) reaction {
+	server := startFakeServer(t, func(cmd string, _ int) reaction {
 		if cmd == "lost" {
 			return drop
 		}
@@ -66,9 +66,10 @@ func TestReconnectDoesNotResend(t *testing.T) {
 }
 
 func TestReconnectWhenServerStartsLater(t *testing.T) {
-	// Given: nothing listens on the address
+	// Given: nothing listens on the first address that the console dials
 	address := unusedAddress(t)
-	console := NewReconnectingConsole(zap.NewNop(), dialer(address))
+	dial := func() (Conn, error) { return dialer(address)() }
+	console := NewReconnectingConsole(zap.NewNop(), dial)
 
 	// When: a command runs
 	_, err := exec(console, "early")
@@ -78,7 +79,7 @@ func TestReconnectWhenServerStartsLater(t *testing.T) {
 	require.ErrorIs(t, err, syscall.ECONNREFUSED)
 
 	// When: the server has started and another command runs
-	startFakeServer(t, address, alwaysReply)
+	address = startFakeServer(t, alwaysReply).address()
 	resp, err := exec(console, "late")
 
 	// Then: it succeeds
@@ -153,7 +154,7 @@ func TestReconnectAfterWriteError(t *testing.T) {
 
 func TestReconnectConcurrently(t *testing.T) {
 	// Given: a server that closes each connection after its third command
-	server := startFakeServer(t, "127.0.0.1:0", func(_ string, n int) reaction {
+	server := startFakeServer(t, func(_ string, n int) reaction {
 		if n == 3 {
 			return replyAndClose
 		}
@@ -191,17 +192,18 @@ func TestReconnectConcurrently(t *testing.T) {
 }
 
 func TestReconnectLogs(t *testing.T) {
-	// Given: nothing listens on the address
+	// Given: nothing listens on the first address that the console dials
 	address := unusedAddress(t)
+	dial := func() (Conn, error) { return dialer(address)() }
 	core, logs := observer.New(zapcore.DebugLevel)
-	console := NewReconnectingConsole(zap.New(core), dialer(address))
+	console := NewReconnectingConsole(zap.New(core), dial)
 
 	// When: two commands fail, and a third one runs after the server has started
 	_, err := exec(console, "first")
 	require.Error(t, err)
 	_, err = exec(console, "second")
 	require.Error(t, err)
-	startFakeServer(t, address, alwaysReply)
+	address = startFakeServer(t, alwaysReply).address()
 	_, err = exec(console, "third")
 	require.NoError(t, err)
 
@@ -215,7 +217,7 @@ func TestReconnectLogs(t *testing.T) {
 
 func TestReadBeforeWrite(t *testing.T) {
 	// Given: a console that has not sent any command
-	server := startFakeServer(t, "127.0.0.1:0", alwaysReply)
+	server := startFakeServer(t, alwaysReply)
 	dials := 0
 	console := NewReconnectingConsole(zap.NewNop(), func() (Conn, error) {
 		dials++

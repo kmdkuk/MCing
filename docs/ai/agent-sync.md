@@ -55,7 +55,7 @@ The agent serves gRPC at once and does not connect to RCON at startup. With [aut
 
 The agent wraps one `rcon.ReconnectingConsole` in `rcon.SyncConsole`, shared by the gRPC handlers, the stopper and the watcher. The functions in `pkg/rcon` lock it for each command and its response, so concurrent RPCs do not get each other's responses. `rcon.Stop` keeps it locked until the server closes the connection.
 
-`ReconnectingConsole` connects when a command is written, and reads the RCON port from `/data/server.properties` each time. It connects again after a write or read error, including a timeout. No command is sent twice, so the first command after a broken connection fails and the next one reconnects. There is no backoff between failed attempts, so that the shutdown sequence always tries to reach a server that has just woken up.
+`ReconnectingConsole` connects when a command is written, and reads the RCON port from `/data/server.properties` each time. It connects again after a write or read error, including a timeout, but keeps the connection when a command is rejected for being too long, because nothing was sent. No command is sent twice, so the first command after a broken connection fails and the next one reconnects. There is no backoff between failed attempts, so that the shutdown sequence always tries to reach a server that has just woken up.
 
 The RCON library reads one packet of 4096 bytes for each response, and the rest of a longer one would be read as the response to the next command on the shared connection. So `pkg/rcon/player.go` validates the arguments before it writes the command:
 

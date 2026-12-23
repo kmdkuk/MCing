@@ -46,10 +46,10 @@ type fakeServer struct {
 	commands map[string]int
 }
 
-func startFakeServer(t *testing.T, address string, react func(cmd string, n int) reaction) *fakeServer {
+func startFakeServer(t *testing.T, react func(cmd string, n int) reaction) *fakeServer {
 	t.Helper()
 	var lc net.ListenConfig
-	listener, err := lc.Listen(t.Context(), "tcp", address)
+	listener, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	s := &fakeServer{
 		listener: listener,

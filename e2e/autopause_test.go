@@ -84,7 +84,8 @@ func addOperatorToAutoPauseServer() {
 		"-p", `{"spec":{"ops":{"users":["kmdkuk"]}}}`)
 }
 
-func expectOperatorSyncedWithoutRestart(podName string, localPort int) {
+// expectOperatorSyncedAfterReconnect checks that the agent connected again, instead of for the first time.
+func expectOperatorSyncedAfterReconnect(podName string, localPort int) {
 	EventuallyWithOffset(1, func(g Gomega) {
 		// Keep the server awake until the periodic sync runs.
 		g.Expect(mcTriggerServerStart("127.0.0.1", localPort)).To(Succeed())
@@ -92,6 +93,9 @@ func expectOperatorSyncedWithoutRestart(podName string, localPort int) {
 		g.Expect(err).ShouldNot(HaveOccurred())
 		g.Expect(string(stdout)).To(ContainSubstring("kmdkuk"))
 	}).Should(Succeed())
+
+	logs := string(kubectlSafe("logs", podName, "-c", "mcing-agent"))
+	ExpectWithOffset(1, strings.Count(logs, `"msg":"connected to the rcon server"`)).To(BeNumerically(">=", 2))
 
 	restartCount := kubectlSafe("get", "pod", podName, "-o",
 		`jsonpath={.status.containerStatuses[?(@.name=="mcing-agent")].restartCount}`)
@@ -177,7 +181,7 @@ func testAutoPause() {
 		Expect(logStr).NotTo(ContainSubstring("IllegalStateException"))
 
 		By("Verifying the operator is synced after the resume")
-		expectOperatorSyncedWithoutRestart(podName, localPort)
+		expectOperatorSyncedAfterReconnect(podName, localPort)
 
 		// Cleanup
 		manifest = renderTemplate(autopauseYAML, nil)
