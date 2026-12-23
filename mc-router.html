@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
+            window.path_to_searchindex_js = "searchindex-efaff2ee.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -199,6 +199,7 @@
 related:
   - internal/controller/gateway_controller.go
   - internal/controller/minecraft_service.go
+  - internal/controller/minecraft_address.go
   - cmd/mcing-controller/cmd/root.go
   - config/rbac/mc_router_role_binding.yaml
   - charts/mcing/values.yaml
@@ -245,7 +246,8 @@ update_when: the mc-router flags, hostnames, or the gateway resources change
 <p>Point a wildcard DNS record to the external IP of the mc-router service:</p>
 <pre><code class="language-text">*.mc.example.com -&gt; &lt;mc-router-external-ip&gt;
 </code></pre>
-<p>Players can then connect using hostnames like <code>survival.mc.example.com:25565</code>.</p>
+<p>Players can then connect using hostnames like <code>survival.mc.example.com:25565</code>.
+The hostname and port of each server are in <a href="usage.html#finding-the-address-of-a-server"><code>status.address</code></a>. MCing does not check that the DNS record exists.</p>
 <h2 id="how-it-works"><a class="header" href="#how-it-works">How it works</a></h2>
 <ol>
 <li>The controller deploys mc-router in the <code>mcing-gateway</code> namespace.</li>

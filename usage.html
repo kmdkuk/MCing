@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
+            window.path_to_searchindex_js = "searchindex-efaff2ee.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -200,6 +200,7 @@ related:
   - config/samples/
   - internal/controller/minecraft_statefulset.go
   - internal/controller/minecraft_service.go
+  - internal/controller/minecraft_address.go
   - api/v1alpha1/minecraft_validation.go
 update_when: the resources created for a server, their names, the way to reach a server, or the validation of volumeClaimTemplates change
 -->
@@ -284,6 +285,25 @@ Alternatively, you can use port-forward to verify access quickly.</p>
 </code></pre>
 </li>
 </ol>
+<h2 id="finding-the-address-of-a-server"><a class="header" href="#finding-the-address-of-a-server">Finding the address of a server</a></h2>
+<p><code>status.address</code> of the <code>Minecraft</code> resource tells where players connect, with or without <a href="mc-router.html">mc-router</a>. You do not need to read the Services.</p>
+<pre><code class="language-console">$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.address}'
+{"port":30088,"type":"NodePort"}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>type</code></th><th><code>host</code></th><th><code>port</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>MCRouter</code></td><td>The <a href="mc-router.html#hostnames">hostname</a> of the server</td><td>The port of mc-router</td></tr>
+<tr><td><code>LoadBalancer</code></td><td>The hostname or IP address of the load balancer</td><td>25565</td></tr>
+<tr><td><code>NodePort</code></td><td>Not set. Use an address of a node that players can reach</td><td>The node port of the server</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>address</code> is not set when the server cannot be reached from outside the cluster, for example with a <code>ClusterIP</code> Service, or while its address is not assigned yet.
+It stays set while the server is stopped. To know whether players can join, see <a href="monitoring.html#checking-whether-a-server-is-ready">the <code>Ready</code> condition</a>.</p>
 <h2 id="changing-the-data-volume"><a class="header" href="#changing-the-data-volume">Changing the data volume</a></h2>
 <p><code>volumeClaimTemplates</code> cannot be changed after the <code>Minecraft</code> resource is created, because Kubernetes does not allow it for a StatefulSet. Such an update is rejected.</p>
 <p>To grow the volume, edit the <code>PersistentVolumeClaim</code> directly. Its storage class must have <code>allowVolumeExpansion: true</code>:</p>

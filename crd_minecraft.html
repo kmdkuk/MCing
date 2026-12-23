@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
+            window.path_to_searchindex_js = "searchindex-efaff2ee.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -210,6 +210,7 @@
 <li><a href="#ops">Ops</a></li>
 <li><a href="#persistentvolumeclaim">PersistentVolumeClaim</a></li>
 <li><a href="#podtemplatespec">PodTemplateSpec</a></li>
+<li><a href="#serveraddress">ServerAddress</a></li>
 <li><a href="#servicetemplate">ServiceTemplate</a></li>
 <li><a href="#whitelist">Whitelist</a></li>
 </ul>
@@ -303,6 +304,7 @@
 </thead>
 <tbody>
 <tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server.</td><td>[]metav1.Condition</td><td>false</td></tr>
+<tr><td>address</td><td>Address is where players connect to the server. It is not set while the server cannot be reached from outside the cluster, for example because its <code>Service</code> is of type <code>ClusterIP</code>, or no address has been assigned yet. It stays set while the server is stopped. The Ready condition tells whether players can join.</td><td>*<a href="#serveraddress">ServerAddress</a></td><td>false</td></tr>
 </tbody>
 </table>
 </div>
@@ -359,6 +361,21 @@
 <tbody>
 <tr><td>metadata</td><td>Standard object’s metadata.  The name in this metadata is ignored.</td><td><a href="#objectmeta">ObjectMeta</a></td><td>false</td></tr>
 <tr><td>spec</td><td>Specification of the desired behavior of the pod. The name of the Minecraft server container in this spec must be <code>minecraft</code>. The available fields follow the latest supported Kubernetes version. The API server silently drops a field that its version does not know or whose feature gate is disabled, including security options such as <code>bindMountOptions</code>, which needs Kubernetes 1.37 and the <code>VolumeBindMountOptions</code> feature gate.</td><td>corev1.PodSpec</td><td>true</td></tr>
+</tbody>
+</table>
+</div>
+<p><a href="#custom-resources">Back to Custom Resources</a></p>
+<h4 id="serveraddress"><a class="header" href="#serveraddress">ServerAddress</a></h4>
+<p>ServerAddress is the address that players connect to.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
+</thead>
+<tbody>
+<tr><td>type</td><td>Type tells how the server is exposed: <code>MCRouter</code>, <code>LoadBalancer</code> or <code>NodePort</code>.</td><td>AddressType</td><td>true</td></tr>
+<tr><td>host</td><td>Host is the hostname or IP address that players connect to. It is not set when the type is <code>NodePort</code>, because the controller does not know which address of the nodes players can reach.</td><td>string</td><td>false</td></tr>
+<tr><td>port</td><td>Port is the port that players connect to.</td><td>int32</td><td>true</td></tr>
 </tbody>
 </table>
 </div>
