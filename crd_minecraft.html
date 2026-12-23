@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9b58cac9.js";
+            window.path_to_searchindex_js = "searchindex-202d7776.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -278,7 +278,7 @@
 </thead>
 <tbody>
 <tr><td>podTemplate</td><td>PodTemplate is a <code>Pod</code> template for Minecraft server container.</td><td><a href="#podtemplatespec">PodTemplateSpec</a></td><td>true</td></tr>
-<tr><td>volumeClaimTemplates</td><td>PersistentVolumeClaimSpec is a specification of <code>PersistentVolumeClaim</code> for persisting data in minecraft. A claim named "minecraft-data" must be included in the list unless <code>existingDataClaimName</code> is set. It must be empty when <code>existingDataClaimName</code> is set.</td><td>[]<a href="#persistentvolumeclaim">PersistentVolumeClaim</a></td><td>false</td></tr>
+<tr><td>volumeClaimTemplates</td><td>PersistentVolumeClaimSpec is a specification of <code>PersistentVolumeClaim</code> for persisting data in minecraft. A claim named "minecraft-data" must be included in the list unless <code>existingDataClaimName</code> is set. It must be empty when <code>existingDataClaimName</code> is set. It cannot be changed after creation.</td><td>[]<a href="#persistentvolumeclaim">PersistentVolumeClaim</a></td><td>false</td></tr>
 <tr><td>existingDataClaimName</td><td>ExistingDataClaimName is the name of an existing <code>PersistentVolumeClaim</code> in the same namespace. It is mounted at /data instead of a claim created from <code>volumeClaimTemplates</code>. Use it to bring existing world data into MCing. MCing does not own or delete this claim. It cannot be set, changed or removed after creation.</td><td>*string</td><td>false</td></tr>
 <tr><td>serviceTemplate</td><td>ServiceTemplate is a <code>Service</code> template.</td><td>*<a href="#servicetemplate">ServiceTemplate</a></td><td>false</td></tr>
 <tr><td>ops</td><td>operators on server. exec /op or /deop</td><td><a href="#ops">Ops</a></td><td>false</td></tr>
