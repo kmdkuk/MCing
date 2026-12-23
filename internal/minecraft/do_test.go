@@ -81,16 +81,17 @@ func Test_managerProcess_do_removesMetricsOnFailure(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Given: a series of the resource
-			m, reg := newTestPlayerMetrics(t)
-			m.set(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+			// Given: all series of the resource
+			m, reg := newTestServerMetrics(t)
+			m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+			m.setTickRate(name, 20)
 			c := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(tt.objects...).Build()
 			p := newManagerProcess(tt.factory, c, name, logr.Discard(), m, func() {})
 
 			// When: the operation fails before calling the agent
 			err := p.do(context.Background())
 
-			// Then: the series is removed
+			// Then: the series are removed
 			if err == nil {
 				t.Fatal("do() error = nil, want error")
 			}
@@ -105,8 +106,8 @@ func Test_managerProcess_do_syncsWhenPlayerListFails(t *testing.T) {
 	// Given: an agent that fails only GetPlayerList, and a series of the resource
 	name := types.NamespacedName{Namespace: "ns", Name: "mc"}
 	mc := newTestMinecraft(name)
-	m, reg := newTestPlayerMetrics(t)
-	m.set(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+	m, reg := newTestServerMetrics(t)
+	m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
 
 	var whitelistSynced, opsSynced bool
 	conn := &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
@@ -143,15 +144,19 @@ func Test_managerProcess_do_syncsWhenPlayerListFails(t *testing.T) {
 	// When: the operation runs
 	err := p.do(context.Background())
 
-	// Then: the error is returned, the whitelist and operators are still synced, and the series is removed
+	// Then: the error is returned, the whitelist and operators are still synced,
+	// the player series are removed, and the tick rate series stays
 	if err == nil {
 		t.Fatal("do() error = nil, want error")
 	}
 	if !whitelistSynced || !opsSynced {
 		t.Errorf("synced whitelist = %v, ops = %v, want both true", whitelistSynced, opsSynced)
 	}
-	if n, err := testutil.GatherAndCount(reg); err != nil || n != 0 {
-		t.Errorf("GatherAndCount() = %d, %v, want 0", n, err)
+	if n, err := testutil.GatherAndCount(reg); err != nil || n != 1 {
+		t.Errorf("GatherAndCount() = %d, %v, want 1", n, err)
+	}
+	if n, err := testutil.GatherAndCount(reg, "mcing_ticks_per_second"); err != nil || n != 1 {
+		t.Errorf("GatherAndCount(mcing_ticks_per_second) = %d, %v, want 1", n, err)
 	}
 }
 
@@ -159,9 +164,11 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 	errPlayerList := errors.New("player list error")
 	errWhitelist := errors.New("whitelist error")
 	errOps := errors.New("ops error")
+	errTickRate := errors.New("tick rate error")
 	tests := []struct {
 		name          string
 		playerListErr error
+		tickRateErr   error
 		whitelistErr  error
 		opsErr        error
 		closeErr      error
@@ -169,6 +176,7 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 	}{
 		{name: "success"},
 		{name: "GetPlayerList fails", playerListErr: errPlayerList, wantErr: errPlayerList},
+		{name: "GetTickRate fails", tickRateErr: errTickRate, wantErr: errTickRate},
 		{name: "SyncWhitelist fails", whitelistErr: errWhitelist, wantErr: errWhitelist},
 		{name: "SyncOps fails", opsErr: errOps, wantErr: errOps},
 		{name: "Close fails after a successful sync", closeErr: errors.New("close error")},
@@ -184,7 +192,7 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 			// Given: an agent connection that returns the errors of the case
 			name := types.NamespacedName{Namespace: "ns", Name: "mc"}
 			mc := newTestMinecraft(name)
-			m, _ := newTestPlayerMetrics(t)
+			m, _ := newTestServerMetrics(t)
 			conn := &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
 				getPlayerListFunc: func(
 					_ context.Context,
@@ -192,6 +200,13 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 					_ ...grpc.CallOption,
 				) (*proto.GetPlayerListResponse, error) {
 					return &proto.GetPlayerListResponse{}, tt.playerListErr
+				},
+				getTickRateFunc: func(
+					_ context.Context,
+					_ *proto.GetTickRateRequest,
+					_ ...grpc.CallOption,
+				) (*proto.GetTickRateResponse, error) {
+					return &proto.GetTickRateResponse{}, tt.tickRateErr
 				},
 				syncWhitelistFunc: func(
 					_ context.Context,

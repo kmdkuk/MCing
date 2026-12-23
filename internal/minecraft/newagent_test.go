@@ -41,7 +41,7 @@ func TestNewAgentUsesPodDNSName(t *testing.T) {
 	}
 	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(pod).WithStatusSubresource(pod).Build()
 	f := &recordingFactory{podIP: "", serverName: ""}
-	m, _ := newTestPlayerMetrics(t)
+	m, _ := newTestServerMetrics(t)
 	p := newManagerProcess(f, c, client.ObjectKeyFromObject(mc), logr.Discard(), m, func() {})
 
 	// When: the process connects to the agent

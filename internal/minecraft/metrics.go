@@ -12,15 +12,17 @@ const (
 	metricsSubsystem = "players"
 )
 
-// playerMetrics holds the player metrics of all Minecraft resources.
-type playerMetrics struct {
-	online *prometheus.GaugeVec
-	max    *prometheus.GaugeVec
+// serverMetrics holds the server metrics of all Minecraft resources.
+type serverMetrics struct {
+	online         *prometheus.GaugeVec
+	max            *prometheus.GaugeVec
+	ticksPerSecond *prometheus.GaugeVec
 }
 
-// newPlayerMetrics creates the player metrics and registers them to reg.
+// newServerMetrics creates the server metrics and registers them to reg.
 // If they are already registered, the registered ones are used.
-func newPlayerMetrics(reg prometheus.Registerer) (*playerMetrics, error) {
+func newServerMetrics(reg prometheus.Registerer) (*serverMetrics, error) {
+	labels := []string{"name", "namespace"}
 	online, err := registerGaugeVec(reg, prometheus.NewGaugeVec(
 		prometheus.GaugeOpts{
 			Namespace: metricsNamespace,
@@ -28,7 +30,7 @@ func newPlayerMetrics(reg prometheus.Registerer) (*playerMetrics, error) {
 			Name:      "online",
 			Help:      "The number of players online on the Minecraft server.",
 		},
-		[]string{"name", "namespace"},
+		labels,
 	))
 	if err != nil {
 		return nil, err
@@ -40,12 +42,23 @@ func newPlayerMetrics(reg prometheus.Registerer) (*playerMetrics, error) {
 			Name:      "max",
 			Help:      "The maximum number of players of the Minecraft server.",
 		},
-		[]string{"name", "namespace"},
+		labels,
 	))
 	if err != nil {
 		return nil, err
 	}
-	return &playerMetrics{online: online, max: maxPlayers}, nil
+	ticksPerSecond, err := registerGaugeVec(reg, prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Namespace: metricsNamespace,
+			Name:      "ticks_per_second",
+			Help:      "The number of ticks per second of the Minecraft server.",
+		},
+		labels,
+	))
+	if err != nil {
+		return nil, err
+	}
+	return &serverMetrics{online: online, max: maxPlayers, ticksPerSecond: ticksPerSecond}, nil
 }
 
 func registerGaugeVec(reg prometheus.Registerer, g *prometheus.GaugeVec) (*prometheus.GaugeVec, error) {
@@ -61,15 +74,32 @@ func registerGaugeVec(reg prometheus.Registerer, g *prometheus.GaugeVec) (*prome
 	return nil, err
 }
 
-// set records the player count of a Minecraft resource.
-func (m *playerMetrics) set(name types.NamespacedName, list PlayerList) {
+// setPlayers records the player count of a Minecraft resource.
+func (m *serverMetrics) setPlayers(name types.NamespacedName, list PlayerList) {
 	m.online.WithLabelValues(name.Name, name.Namespace).Set(float64(list.Online))
 	m.max.WithLabelValues(name.Name, name.Namespace).Set(float64(list.Max))
 }
 
-// delete removes the series of a Minecraft resource.
+// setTickRate records the tick rate of a Minecraft resource.
+func (m *serverMetrics) setTickRate(name types.NamespacedName, rate float64) {
+	m.ticksPerSecond.WithLabelValues(name.Name, name.Namespace).Set(rate)
+}
+
+// deletePlayers removes the player series of a Minecraft resource.
 // It is called when the player count is unknown, so that no stale value is exported.
-func (m *playerMetrics) delete(name types.NamespacedName) {
+func (m *serverMetrics) deletePlayers(name types.NamespacedName) {
 	m.online.DeleteLabelValues(name.Name, name.Namespace)
 	m.max.DeleteLabelValues(name.Name, name.Namespace)
+}
+
+// deleteTickRate removes the tick rate series of a Minecraft resource.
+// It is called when the tick rate is unknown, so that no stale value is exported.
+func (m *serverMetrics) deleteTickRate(name types.NamespacedName) {
+	m.ticksPerSecond.DeleteLabelValues(name.Name, name.Namespace)
+}
+
+// delete removes all series of a Minecraft resource.
+func (m *serverMetrics) delete(name types.NamespacedName) {
+	m.deletePlayers(name)
+	m.deleteTickRate(name)
 }

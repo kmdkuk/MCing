@@ -28,7 +28,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | ---- | ---- |
 | `api/v1alpha1` | `Minecraft` type (`minecraft_types.go`), condition types and reasons (`minecraft_conditions.go`), names of the resources and the hostname (`minecraft_names.go`), validation rules (`minecraft_validation.go`), webhook (`minecraft_webhook.go`) |
 | `internal/controller` | `MinecraftReconciler` (`minecraft_*.go`, one file per resource), `AgentClientReconciler` and `GatewayReconciler` |
-| `internal/minecraft` | `MinecraftManager`: one goroutine per server that calls the agent periodically, and the player metrics |
+| `internal/minecraft` | `MinecraftManager`: one goroutine per server that calls the agent periodically, and the player and tick rate metrics |
 | `internal/cli/download` | Logic of `kubectl mcing download` |
 | `internal/cli/suspend` | Logic of `kubectl mcing suspend` and `resume` |
 | `internal/cli/restart` | Logic of `kubectl mcing restart` |

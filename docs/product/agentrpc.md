@@ -6,6 +6,8 @@
 - [pkg/proto/agentrpc.proto](#pkg_proto_agentrpc-proto)
     - [GetPlayerListRequest](#mcing-GetPlayerListRequest)
     - [GetPlayerListResponse](#mcing-GetPlayerListResponse)
+    - [GetTickRateRequest](#mcing-GetTickRateRequest)
+    - [GetTickRateResponse](#mcing-GetTickRateResponse)
     - [KickRequest](#mcing-KickRequest)
     - [KickResponse](#mcing-KickResponse)
     - [ReloadRequest](#mcing-ReloadRequest)
@@ -61,6 +63,33 @@ GetPlayerListResponse is the response message of GetPlayerList.
 | online | [int32](#int32) |  | online is the number of players online. |
 | max | [int32](#int32) |  | max is the maximum number of players. |
 | players | [string](#string) | repeated | players is the names of the players online. |
+
+
+
+
+
+
+<a name="mcing-GetTickRateRequest"></a>
+
+### GetTickRateRequest
+GetTickRateRequest is the request message to get the tick rate of the server via rcon.
+The agent executes `/tps`, and `/tick query` if the server does not answer `/tps`.
+A request fails with Unimplemented when the server supports neither.
+
+
+
+
+
+
+<a name="mcing-GetTickRateResponse"></a>
+
+### GetTickRateResponse
+GetTickRateResponse is the response message of GetTickRate.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| ticks_per_second | [double](#double) |  | ticks_per_second is the number of ticks per second of the server. It is the 1-minute value that the server measures with `/tps`, or a value converted from the average time per tick of `/tick query`. |
 
 
 
@@ -348,6 +377,7 @@ Agent provides services for MCing.
 | SaveOn | [SaveOnRequest](#mcing-SaveOnRequest) | [SaveOnResponse](#mcing-SaveOnResponse) |  |
 | Stop | [StopRequest](#mcing-StopRequest) | [StopResponse](#mcing-StopResponse) |  |
 | GetPlayerList | [GetPlayerListRequest](#mcing-GetPlayerListRequest) | [GetPlayerListResponse](#mcing-GetPlayerListResponse) |  |
+| GetTickRate | [GetTickRateRequest](#mcing-GetTickRateRequest) | [GetTickRateResponse](#mcing-GetTickRateResponse) |  |
 | Kick | [KickRequest](#mcing-KickRequest) | [KickResponse](#mcing-KickResponse) |  |
 | Say | [SayRequest](#mcing-SayRequest) | [SayResponse](#mcing-SayResponse) |  |
 | Tell | [TellRequest](#mcing-TellRequest) | [TellResponse](#mcing-TellResponse) |  |

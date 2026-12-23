@@ -27,6 +27,7 @@ const (
 	Agent_SaveOn_FullMethodName        = "/mcing.Agent/SaveOn"
 	Agent_Stop_FullMethodName          = "/mcing.Agent/Stop"
 	Agent_GetPlayerList_FullMethodName = "/mcing.Agent/GetPlayerList"
+	Agent_GetTickRate_FullMethodName   = "/mcing.Agent/GetTickRate"
 	Agent_Kick_FullMethodName          = "/mcing.Agent/Kick"
 	Agent_Say_FullMethodName           = "/mcing.Agent/Say"
 	Agent_Tell_FullMethodName          = "/mcing.Agent/Tell"
@@ -47,6 +48,7 @@ type AgentClient interface {
 	SaveOn(ctx context.Context, in *SaveOnRequest, opts ...grpc.CallOption) (*SaveOnResponse, error)
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopResponse, error)
 	GetPlayerList(ctx context.Context, in *GetPlayerListRequest, opts ...grpc.CallOption) (*GetPlayerListResponse, error)
+	GetTickRate(ctx context.Context, in *GetTickRateRequest, opts ...grpc.CallOption) (*GetTickRateResponse, error)
 	Kick(ctx context.Context, in *KickRequest, opts ...grpc.CallOption) (*KickResponse, error)
 	Say(ctx context.Context, in *SayRequest, opts ...grpc.CallOption) (*SayResponse, error)
 	Tell(ctx context.Context, in *TellRequest, opts ...grpc.CallOption) (*TellResponse, error)
@@ -140,6 +142,16 @@ func (c *agentClient) GetPlayerList(ctx context.Context, in *GetPlayerListReques
 	return out, nil
 }
 
+func (c *agentClient) GetTickRate(ctx context.Context, in *GetTickRateRequest, opts ...grpc.CallOption) (*GetTickRateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetTickRateResponse)
+	err := c.cc.Invoke(ctx, Agent_GetTickRate_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) Kick(ctx context.Context, in *KickRequest, opts ...grpc.CallOption) (*KickResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(KickResponse)
@@ -185,6 +197,7 @@ type AgentServer interface {
 	SaveOn(context.Context, *SaveOnRequest) (*SaveOnResponse, error)
 	Stop(context.Context, *StopRequest) (*StopResponse, error)
 	GetPlayerList(context.Context, *GetPlayerListRequest) (*GetPlayerListResponse, error)
+	GetTickRate(context.Context, *GetTickRateRequest) (*GetTickRateResponse, error)
 	Kick(context.Context, *KickRequest) (*KickResponse, error)
 	Say(context.Context, *SayRequest) (*SayResponse, error)
 	Tell(context.Context, *TellRequest) (*TellResponse, error)
@@ -221,6 +234,9 @@ func (UnimplementedAgentServer) Stop(context.Context, *StopRequest) (*StopRespon
 }
 func (UnimplementedAgentServer) GetPlayerList(context.Context, *GetPlayerListRequest) (*GetPlayerListResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetPlayerList not implemented")
+}
+func (UnimplementedAgentServer) GetTickRate(context.Context, *GetTickRateRequest) (*GetTickRateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetTickRate not implemented")
 }
 func (UnimplementedAgentServer) Kick(context.Context, *KickRequest) (*KickResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Kick not implemented")
@@ -396,6 +412,24 @@ func _Agent_GetPlayerList_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_GetTickRate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetTickRateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).GetTickRate(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_GetTickRate_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).GetTickRate(ctx, req.(*GetTickRateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_Kick_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(KickRequest)
 	if err := dec(in); err != nil {
@@ -488,6 +522,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetPlayerList",
 			Handler:    _Agent_GetPlayerList_Handler,
+		},
+		{
+			MethodName: "GetTickRate",
+			Handler:    _Agent_GetTickRate_Handler,
 		},
 		{
 			MethodName: "Kick",

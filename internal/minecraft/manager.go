@@ -23,14 +23,14 @@ type MinecraftManager interface { //nolint:revive // MinecraftManager is exporte
 }
 
 // NewManager creates a new MinecraftManager.
-// It registers the player metrics to the controller-runtime metrics registry.
+// It registers the server metrics to the controller-runtime metrics registry.
 func NewManager(
 	af agent.Factory,
 	interval time.Duration,
 	m manager.Manager,
 	log logr.Logger,
 ) (MinecraftManager, error) {
-	pm, err := newPlayerMetrics(metrics.Registry)
+	sm, err := newServerMetrics(metrics.Registry)
 	if err != nil {
 		return nil, fmt.Errorf("failed to register metrics: %w", err)
 	}
@@ -39,7 +39,7 @@ func NewManager(
 		k8sclient: m.GetClient(),
 		interval:  interval,
 		log:       log,
-		metrics:   pm,
+		metrics:   sm,
 		processes: make(map[string]*managerProcess),
 	}, nil
 }
@@ -49,7 +49,7 @@ type minecraftManager struct {
 	k8sclient client.Client
 	interval  time.Duration
 	log       logr.Logger
-	metrics   *playerMetrics
+	metrics   *serverMetrics
 
 	mu        sync.Mutex
 	processes map[string]*managerProcess
