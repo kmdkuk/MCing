@@ -2,9 +2,11 @@
 related:
   - internal/controller/minecraft_containers.go
   - internal/minecraft/metrics.go
+  - internal/controller/minecraft_status.go
+  - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
-update_when: the probes of the minecraft container, or the metrics exported by the controller, change
+update_when: the probes of the minecraft container, the Ready condition, or the metrics exported by the controller, change
 -->
 
 # Health checks and metrics
@@ -43,6 +45,34 @@ spec:
 With auto-pause, the Minecraft server is stopped while nobody plays, so `mc-health` would fail.
 The probes then check that lazymc accepts TCP connections on port 25565.
 lazymc starts the server only when a player joins, so the probes do not wake it.
+
+## Checking whether a server is ready
+
+The `Ready` condition of the `Minecraft` resource is `True` when players can join the server. You do not need to read the Pod or the Services.
+
+```console
+$ kubectl get minecraft
+NAME               READY   RESTART REQUIRED   AGE
+minecraft-sample   True    False              3d
+$ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
+```
+
+The reason of the condition tells why the server is not ready. When several apply, the first in this table is reported.
+
+| Status | Reason | Meaning |
+| ------ | ------ | ------- |
+| `False` | `Suspended` | The server is [suspended](suspend.md) |
+| `False` | `PodNotFound` | The Pod of the server does not exist yet, or has gone |
+| `False` | `PodTerminating` | The Pod is stopping |
+| `True` | `ServerReady` | The Pod is ready |
+| `False` | `PodFailed` | A container cannot start or has stopped with an error, or the Pod has failed |
+| `False` | `PodStarting` | The containers have not all started yet |
+| `False` | `ContainerNotReady` | The containers have started but the Pod is not ready, for example because the readiness probe fails |
+
+While a container crash loops, the reason alternates between `PodFailed` and `PodStarting`.
+
+With [auto-pause](auto-pause.md), the server stays `Ready` while it sleeps, because a player who joins wakes it.
+The condition follows the readiness of the Pod, so a probe that you set yourself decides it.
 
 ## Metrics
 

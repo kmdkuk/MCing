@@ -89,7 +89,7 @@ MinecraftStatus defines the observed state of Minecraft.
 
 | Field | Description | Scheme | Required |
 | ----- | ----------- | ------ | -------- |
-| conditions | Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. | []metav1.Condition | false |
+| conditions | Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server. | []metav1.Condition | false |
 
 [Back to Custom Resources](#custom-resources)
 

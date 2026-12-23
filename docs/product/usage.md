@@ -57,8 +57,8 @@ update_when: the resources created for a server, their names, the way to reach a
 
     # check resources
     $ kubectl get minecrafts.mcing.kmdkuk.com minecraft-sample
-    NAME               AGE
-    minecraft-sample   2m41s
+    NAME               READY   RESTART REQUIRED   AGE
+    minecraft-sample   True    False              2m41s
 
     $ kubectl get statefulsets.apps mcing-minecraft-sample
     NAME               READY   AGE

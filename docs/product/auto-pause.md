@@ -33,6 +33,8 @@ spec:
 3. The Minecraft server starts when a player connects.
 4. After `timeoutSeconds` without players, lazymc stops the Minecraft server. It starts again when the next player connects.
 
+The [`Ready` condition](monitoring.md#checking-whether-a-server-is-ready) stays `True` while the server sleeps, because a player who joins wakes it.
+
 ## What changes in the Pod
 
 - The Minecraft server listens on port 25566 instead of 25565. MCing sets `SERVER_PORT=25566` on the `minecraft` container and overwrites any `SERVER_PORT` you specify.

@@ -121,6 +121,10 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 	if !certReady {
+		// The StatefulSet is not touched yet, but the status should tell why the server is not ready.
+		if _, condErr := r.reconcileConditions(ctx, log, mc, props); condErr != nil {
+			return ctrl.Result{}, condErr
+		}
 		log.Info("waiting for cert-manager to issue the certificate of mcing-agent")
 		return ctrl.Result{RequeueAfter: agentCertRequeueInterval}, nil
 	}
@@ -130,15 +134,9 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	stopping, suspendErr := r.reconcileSuspendedCondition(ctx, mc)
-	if suspendErr != nil {
-		log.Error(suspendErr, "failed to update the Suspended condition")
-		return ctrl.Result{}, suspendErr
-	}
-
-	if err := r.reconcileStatus(ctx, mc, props); err != nil {
-		log.Error(err, "failed to reconcile status")
-		return ctrl.Result{}, err
+	stopping, condErr := r.reconcileConditions(ctx, log, mc, props)
+	if condErr != nil {
+		return ctrl.Result{}, condErr
 	}
 
 	// A suspended server has no Pod, so the periodic sync has no agent to talk to.
@@ -155,6 +153,27 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	log.Info("finish reconciliation")
 	return result, nil
+}
+
+// reconcileConditions records the conditions in the status of mc.
+// It returns true while the server is suspended but its Pod still exists.
+func (r *MinecraftReconciler) reconcileConditions(
+	ctx context.Context,
+	log logr.Logger,
+	mc *mcingv1alpha1.Minecraft,
+	props *corev1.ConfigMap,
+) (bool, error) {
+	stopping, err := r.reconcileSuspendedCondition(ctx, mc)
+	if err != nil {
+		log.Error(err, "failed to update the Suspended condition")
+		return false, err
+	}
+
+	if err := r.reconcileStatus(ctx, mc, props); err != nil {
+		log.Error(err, "failed to reconcile status")
+		return false, err
+	}
+	return stopping, nil
 }
 
 // ensureFinalizer adds the finalizer, which deletes the certificate of mcing-agent in another namespace.
@@ -225,7 +244,7 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		},
 	)
 	// The Pod is owned by the StatefulSet, not by the Minecraft resource, so map it by its labels.
-	// Its status tells which configuration the server started with.
+	// Its status tells which configuration the server started with, and whether the server is ready.
 	podHandler := handler.EnqueueRequestsFromMapFunc(
 		func(_ context.Context, a client.Object) []reconcile.Request {
 			labels := a.GetLabels()
@@ -248,14 +267,15 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.ConfigMap{}).
 		Owns(&corev1.Secret{}).
 		Watches(&corev1.ConfigMap{}, configMapHandler).
-		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(startedConfigHashChanged())).
+		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(podStatusChanged())).
 		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.mapIssuedSecret)).
 		Complete(r)
 }
 
-// startedConfigHashChanged passes Pod updates only when the configuration hash recorded by mcing-init changes,
-// so probe and other status updates of the Pod do not trigger a reconcile. Creates and deletes always pass.
-func startedConfigHashChanged() predicate.Funcs {
+// podStatusChanged passes Pod updates only when the configuration hash recorded by mcing-init or
+// what the Ready condition tells about the Pod changes, so other probe and status updates of the Pod
+// do not trigger a reconcile. Creates and deletes always pass.
+func podStatusChanged() predicate.Funcs {
 	return predicate.Funcs{
 		UpdateFunc: func(e event.UpdateEvent) bool {
 			oldPod, ok := e.ObjectOld.(*corev1.Pod)
@@ -268,7 +288,12 @@ func startedConfigHashChanged() predicate.Funcs {
 			}
 			oldHash, oldOK := startedConfigHash(oldPod)
 			newHash, newOK := startedConfigHash(newPod)
-			return oldOK != newOK || oldHash != newHash
+			if oldOK != newOK || oldHash != newHash {
+				return true
+			}
+			oldStatus, oldReason, oldMessage := podReadiness(oldPod)
+			newStatus, newReason, newMessage := podReadiness(newPod)
+			return oldStatus != newStatus || oldReason != newReason || oldMessage != newMessage
 		},
 	}
 }

@@ -8,6 +8,9 @@ const (
 	// ConditionSuspended is True when the server is stopped on purpose: its StatefulSet has zero replicas and its Pod is gone.
 	// When it is True, the reason tells who suspended it.
 	ConditionSuspended = "Suspended"
+	// ConditionReady tells whether players can join the server.
+	// It stays True while AutoPause has put the server to sleep, because a player who joins wakes it.
+	ConditionReady = "Ready"
 )
 
 // Reasons of the RestartRequired condition.
@@ -32,4 +35,22 @@ const (
 	SuspendedReasonSuspending = "Suspending"
 	// SuspendedReasonNotSuspended means that nothing suspends the server.
 	SuspendedReasonNotSuspended = "NotSuspended"
+)
+
+// Reasons of the Ready condition.
+const (
+	// ReadyReasonServerReady means that the Pod of the server is ready.
+	ReadyReasonServerReady = "ServerReady"
+	// ReadyReasonSuspended means that the server is suspended, whether its Pod still exists or not.
+	ReadyReasonSuspended = "Suspended"
+	// ReadyReasonPodNotFound means that the Pod of the server does not exist.
+	ReadyReasonPodNotFound = "PodNotFound"
+	// ReadyReasonPodTerminating means that the Pod of the server is being deleted.
+	ReadyReasonPodTerminating = "PodTerminating"
+	// ReadyReasonPodFailed means that the Pod, or one of its containers, has failed to start or has stopped with an error.
+	ReadyReasonPodFailed = "PodFailed"
+	// ReadyReasonPodStarting means that the containers of the Pod have not all started yet.
+	ReadyReasonPodStarting = "PodStarting"
+	// ReadyReasonContainerNotReady means that the containers have started but the Pod is not ready.
+	ReadyReasonContainerNotReady = "ContainerNotReady"
 )
