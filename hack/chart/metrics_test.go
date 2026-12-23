@@ -50,6 +50,7 @@ type monitor struct {
 			Scheme          string `json:"scheme"`
 			Interval        string `json:"interval"`
 			BearerTokenFile string `json:"bearerTokenFile"`
+			HonorLabels     bool   `json:"honorLabels"`
 			TLSConfig       struct {
 				ServerName string `json:"serverName"`
 				CA         struct {
@@ -140,6 +141,7 @@ func TestServiceMonitor(t *testing.T) {
 	endpoint := sm.Spec.Endpoints[0]
 	require.Equal(t, "https", endpoint.Scheme)
 	require.Empty(t, endpoint.Interval)
+	require.True(t, endpoint.HonorLabels)
 	svc := decode[corev1.Service](t, objects, "Service/"+metricsService)
 	require.Equal(t, svc.Spec.Ports[0].Name, endpoint.Port)
 	cert := decode[certificate](t, objects, metricsCertificate)

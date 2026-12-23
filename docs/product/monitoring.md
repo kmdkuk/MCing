@@ -141,7 +141,11 @@ $ helm upgrade --install mcing oci://ghcr.io/kmdkuk/charts/mcing \
     --set metrics.serviceMonitor.labels.release=prometheus
 ```
 
-With the manifests, `install.yaml` has no ServiceMonitor; apply one like [config/prometheus/monitor.yaml](https://github.com/kmdkuk/MCing/blob/main/config/prometheus/monitor.yaml) in `mcing-system`.
+With the manifests, `install.yaml` has no ServiceMonitor; download [config/prometheus/monitor.yaml](https://github.com/kmdkuk/MCing/blob/main/config/prometheus/monitor.yaml), change its namespace from `system` to `mcing-system`, and apply it.
 
 The ServiceMonitor sends the token of the Prometheus ServiceAccount, so bind the reader ClusterRole to that ServiceAccount too.
 It reads the CA from the Secret of the certificate, so the Prometheus Operator must be able to read that Secret in the namespace of the controller.
+It sets `honorLabels`, so `namespace` stays the namespace of the `Minecraft` resource, as in the [table above](#metrics).
+
+If you enable the ServiceMonitor before cert-manager has issued the certificate, the Prometheus Operator rejects it with `InvalidConfiguration` in its status until the Secret exists.
+If it is still rejected after that, change the ServiceMonitor, for example `metrics.serviceMonitor.interval`, to make the operator read it again.

@@ -17,6 +17,8 @@ spec:
     - path: /metrics
       port: https
       scheme: https
+      # Keep the namespace label of the metrics, which is the one of the Minecraft resource.
+      honorLabels: true
       bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
       tlsConfig:
         # The DNS name of the Service in the certificate, issued by the CA in the same Secret.

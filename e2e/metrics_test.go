@@ -23,9 +23,11 @@ const (
 // metricsToken creates a ServiceAccount and returns a token of it.
 // Each caller needs its own ServiceAccount, because the controller caches denials.
 func metricsToken(name string) string {
+	// An interrupted run can leave it behind.
+	kubectlSafe("delete", "serviceaccount", name, "-n", "default", "--ignore-not-found")
 	kubectlSafe("create", "serviceaccount", name, "-n", "default")
 	DeferCleanup(func() {
-		kubectlSafe("delete", "serviceaccount", name, "-n", "default")
+		kubectlSafe("delete", "serviceaccount", name, "-n", "default", "--ignore-not-found")
 	})
 	return strings.TrimSpace(string(kubectlSafe("create", "token", name, "-n", "default")))
 }
@@ -80,10 +82,11 @@ func testMetrics() {
 		denied := metricsToken("metrics-denied")
 		allowed := metricsToken("metrics-allowed")
 		const binding = "e2e-metrics-reader"
+		kubectlSafe("delete", "clusterrolebinding", binding, "--ignore-not-found")
 		kubectlSafe("create", "clusterrolebinding", binding,
 			"--clusterrole=mcing-metrics-reader", "--serviceaccount=default:metrics-allowed")
 		DeferCleanup(func() {
-			kubectlSafe("delete", "clusterrolebinding", binding)
+			kubectlSafe("delete", "clusterrolebinding", binding, "--ignore-not-found")
 		})
 
 		ctx, cancel := context.WithCancel(context.Background())
@@ -110,18 +113,20 @@ func testMetrics() {
 		}).Should(Succeed())
 
 		// When: the ServiceAccount without permissions requests it
-		status, body, err := getMetrics(client, url, denied)
-
 		// Then: it is forbidden
-		Expect(err).NotTo(HaveOccurred())
-		Expect(status).To(Equal(http.StatusForbidden), body)
+		Eventually(func(g Gomega) {
+			status, body, getErr := getMetrics(client, url, denied)
+			g.Expect(getErr).NotTo(HaveOccurred())
+			g.Expect(status).To(Equal(http.StatusForbidden), body)
+		}).Should(Succeed())
 
 		// When: the reader requests it
-		status, body, err = getMetrics(client, url, allowed)
-
-		// Then: it gets the metrics
-		Expect(err).NotTo(HaveOccurred())
-		Expect(status).To(Equal(http.StatusOK), body)
-		Expect(body).To(ContainSubstring("controller_runtime_"))
+		// Then: it gets the metrics, once the new binding is in effect and a cached denial has expired
+		Eventually(func(g Gomega) {
+			status, body, getErr := getMetrics(client, url, allowed)
+			g.Expect(getErr).NotTo(HaveOccurred())
+			g.Expect(status).To(Equal(http.StatusOK), body)
+			g.Expect(body).To(ContainSubstring("controller_runtime_"))
+		}).Should(Succeed())
 	})
 }

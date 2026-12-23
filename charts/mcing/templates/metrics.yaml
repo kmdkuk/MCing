@@ -95,6 +95,8 @@ spec:
     - path: /metrics
       port: https
       scheme: https
+      # Keep the namespace label of the metrics, which is the one of the Minecraft resource.
+      honorLabels: true
       {{- with .Values.metrics.serviceMonitor.interval }}
       interval: {{ . }}
       {{- end }}

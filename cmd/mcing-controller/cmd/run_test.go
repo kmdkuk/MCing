@@ -40,6 +40,13 @@ func TestNewMetricsOptions(t *testing.T) {
 			require.True(t, options.SecureServing)
 			require.NotNil(t, options.FilterProvider)
 			require.Equal(t, certPath, options.CertDir)
+			if certPath == "" {
+				require.Empty(t, options.CertName)
+				require.Empty(t, options.KeyName)
+			} else {
+				require.Equal(t, "tls.crt", options.CertName)
+				require.Equal(t, "tls.key", options.KeyName)
+			}
 		})
 	}
 }
