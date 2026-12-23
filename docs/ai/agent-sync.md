@@ -54,7 +54,7 @@ The controller copies the certificates of other clients to their namespaces, see
 
 The goroutine removes the series of a metric when it cannot get its value, so that no stale value is exported, and all series of its resource when it quits. It removes them itself, after its last operation, so that an operation running during `Stop` cannot set them again. `pkg/rcon` parses the output of `/list` in the formats of 1.16 and later, of 1.13 to 1.15, and of earlier versions.
 
-`rcon.TickRate` (`pkg/rcon/tick.go`) sends `tps`, and `tick query` only if the output of `tps` has no value. If neither has one, the agent returns `Unimplemented`, which the controller logs without an error. An agent older than the controller returns the same code. [Why two commands?](../adr/0012-tick-rate-from-tps-or-tick-query.md) RCON joins the messages of one command without a newline, and some servers add `§` formatting codes, so the patterns do not depend on line breaks and remove the codes first.
+`rcon.TickRate` (`pkg/rcon/tick.go`) sends `tps`, and `tick query` only if the output of `tps` has no value. If neither has one, the agent returns `Unimplemented`, which the controller logs without an error. An agent older than the controller returns the same code. [Why two commands?](../adr/0013-tick-rate-from-tps-or-tick-query.md) RCON joins the messages of one command without a newline, and some servers add `§` formatting codes, so the patterns do not depend on line breaks and remove the codes first.
 
 ## Agent startup
 
