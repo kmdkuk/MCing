@@ -2,6 +2,7 @@
 related:
   - internal/controller/gateway_controller.go
   - internal/controller/minecraft_service.go
+  - internal/controller/minecraft_address.go
   - cmd/mcing-controller/cmd/root.go
   - config/rbac/mc_router_role_binding.yaml
   - charts/mcing/values.yaml
@@ -59,6 +60,7 @@ Point a wildcard DNS record to the external IP of the mc-router service:
 ```
 
 Players can then connect using hostnames like `survival.mc.example.com:25565`.
+The hostname and port of each server are in [`status.address`](usage.md#finding-the-address-of-a-server). MCing does not check that the DNS record exists.
 
 ## How it works
 

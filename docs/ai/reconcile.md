@@ -8,6 +8,7 @@ related:
   - internal/controller/minecraft_secret.go
   - internal/controller/minecraft_suspend.go
   - internal/controller/minecraft_status.go
+  - internal/controller/minecraft_address.go
   - internal/controller/minecraft_agent_cert.go
   - api/v1alpha1/minecraft_validation.go
   - api/v1alpha1/minecraft_webhook.go
@@ -35,10 +36,10 @@ Validation requires:
 | 1 | `minecraft_configmap.go` | ConfigMap `mcing-<name>`. See [Config flow](config-flow.md) |
 | 2 | `minecraft_secret.go` | Secret `mcing-<name>-rcon-password`. Skipped if `rconPasswordSecretName` is set. An existing password is kept |
 | 3 | `minecraft_service.go` | Services `mcing-<name>-headless` and `mcing-<name>` |
-| 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` writes the conditions of steps 6 and 7, stops here and requeues after 10 seconds |
+| 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` writes the status of steps 6 and 7, stops here and requeues after 10 seconds |
 | 5 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend). Mounts `mcing-<name>-agent-tls` into mcing-agent |
 | 6 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
-| 7 | `minecraft_status.go` | Conditions `RestartRequired` and `Ready` in `status.conditions`, patched through the status subresource |
+| 7 | `minecraft_status.go`, `minecraft_address.go` | Conditions `RestartRequired` and `Ready` in `status.conditions`, and [`status.address`](#address), patched together through the status subresource |
 | 8 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
 
 Steps 1 to 5 use `ctrl.CreateOrUpdate`. Except for the Certificate and its Secret in the controller namespace, they set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 5 log a diff of the changed spec.
@@ -88,10 +89,23 @@ The StatefulSet is built from `spec.podTemplate`. Only the container named `mine
 
 The message never includes the message of the kubelet, which keeps changing during a back-off.
 
+### Address
+
+`serverAddress` in `minecraft_address.go` sets `status.address` to where players connect, whether the server is running or not.
+
+| Type | Host | Port | Read from |
+| ---- | ---- | ---- | --------- |
+| `MCRouter` | `externalHostname` or `<name>.<namespace>.<default-domain>` | The node port if the Service is a `NodePort`, otherwise its port | Service `mc-router`, when mc-router is enabled |
+| `LoadBalancer` | Hostname or IP of the first ingress that has one | 25565 | Service `mcing-<name>` |
+| `NodePort` | Empty, because the controller cannot know which address of the nodes players can reach | The node port | Service `mcing-<name>` |
+
+The address is not set for a `ClusterIP` Service without mc-router, or while the Service, the node port or the load balancer address does not exist yet.
+
 ## What triggers reconciliation
 
 - Changes of a `Minecraft` resource, or of the StatefulSet, Services, ConfigMap and Secrets it owns
 - Changes of a Pod with the labels of MCing, mapped by `app.kubernetes.io/instance`. The Pod is owned by the StatefulSet. An update passes only if the configuration hash, or the status, reason or message of `Ready` that follow from the Pod, change
+- With mc-router enabled, changes of the Service `mc-router`, mapped to every `Minecraft` resource. An update passes only if the port that players connect to changes
 - Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
 - A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`

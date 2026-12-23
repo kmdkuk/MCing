@@ -7,11 +7,14 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 	"github.com/kmdkuk/mcing/pkg/config"
@@ -29,6 +32,11 @@ func (r *MinecraftReconciler) reconcileStatus(
 		return err
 	}
 
+	address, err := r.serverAddress(ctx, mc)
+	if err != nil {
+		return err
+	}
+
 	orig := mc.DeepCopy()
 	var changed []metav1.Condition
 	for _, cond := range []metav1.Condition{
@@ -40,7 +48,9 @@ func (r *MinecraftReconciler) reconcileStatus(
 			changed = append(changed, cond)
 		}
 	}
-	if len(changed) == 0 {
+	addressChanged := !equality.Semantic.DeepEqual(mc.Status.Address, address)
+	mc.Status.Address = address
+	if len(changed) == 0 && !addressChanged {
 		return nil
 	}
 	// The patch replaces the whole list of conditions, so refuse it if mc is out of date.
@@ -52,6 +62,10 @@ func (r *MinecraftReconciler) reconcileStatus(
 		r.log.WithName("status").Info("updated condition",
 			"minecraft", client.ObjectKeyFromObject(mc),
 			"type", cond.Type, "status", cond.Status, "reason", cond.Reason)
+	}
+	if addressChanged {
+		r.log.WithName("status").Info("updated address",
+			"minecraft", client.ObjectKeyFromObject(mc), "address", address)
 	}
 	return nil
 }
@@ -206,4 +220,30 @@ func startedConfigHash(pod *corev1.Pod) (string, bool) {
 		return strings.TrimSpace(t.Message), true
 	}
 	return "", false
+}
+
+// podStatusChanged passes Pod updates only when the configuration hash recorded by mcing-init or
+// what the Ready condition tells about the Pod changes, so other probe and status updates of the Pod
+// do not trigger a reconcile. Creates and deletes always pass.
+func podStatusChanged() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldPod, ok := e.ObjectOld.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			newPod, ok := e.ObjectNew.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			oldHash, oldOK := startedConfigHash(oldPod)
+			newHash, newOK := startedConfigHash(newPod)
+			if oldOK != newOK || oldHash != newHash {
+				return true
+			}
+			oldStatus, oldReason, oldMessage := podReadiness(oldPod)
+			newStatus, newReason, newMessage := podReadiness(newPod)
+			return oldStatus != newStatus || oldReason != newReason || oldMessage != newMessage
+		},
+	}
 }

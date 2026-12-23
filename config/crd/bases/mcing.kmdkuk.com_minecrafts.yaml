@@ -9558,6 +9558,37 @@ spec:
           status:
             description: MinecraftStatus defines the observed state of Minecraft.
             properties:
+              address:
+                description: |-
+                  Address is where players connect to the server.
+                  It is not set while the server cannot be reached from outside the cluster, for example because its `Service`
+                  is of type `ClusterIP`, or no address has been assigned yet.
+                  It stays set while the server is stopped. The Ready condition tells whether players can join.
+                properties:
+                  host:
+                    description: |-
+                      Host is the hostname or IP address that players connect to.
+                      It is not set when the type is `NodePort`, because the controller does not know which address of the nodes
+                      players can reach.
+                    type: string
+                  port:
+                    description: Port is the port that players connect to.
+                    format: int32
+                    maximum: 65535
+                    minimum: 1
+                    type: integer
+                  type:
+                    description: 'Type tells how the server is exposed: `MCRouter`,
+                      `LoadBalancer` or `NodePort`.'
+                    enum:
+                    - MCRouter
+                    - LoadBalancer
+                    - NodePort
+                    type: string
+                required:
+                - port
+                - type
+                type: object
               conditions:
                 description: |-
                   Conditions represent the latest available observations of the Minecraft server.

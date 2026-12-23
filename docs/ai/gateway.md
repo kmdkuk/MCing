@@ -2,6 +2,7 @@
 related:
   - internal/controller/gateway_controller.go
   - internal/controller/minecraft_service.go
+  - internal/controller/minecraft_address.go
   - config/rbac/mc_router_role.yaml
   - config/rbac/mc_router_role_binding.yaml
 update_when: the gateway resources, or the effect of mc-router on the Service of a server, change
@@ -30,3 +31,5 @@ With mc-router enabled, `reconcileService` in `minecraft_service.go` changes the
 
 - sets the annotation `mc-router.itzg.me/externalServerName` to `externalHostname` or `<name>.<namespace>.<default-domain>`. A value in `serviceTemplate` is ignored
 - forces the type to `ClusterIP` and clears NodePorts. Other settings in `serviceTemplate` are kept
+
+`MinecraftReconciler` also reads the port of the Service `mc-router` for [`status.address`](reconcile.md#address).

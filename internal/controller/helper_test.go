@@ -53,6 +53,11 @@ func runMinecraftControllerWith(
 			cleanupNamespace(ctx, certNamespace)
 			cacheNamespaces[certNamespace] = cache.Config{}
 		}
+		if gatewayConfig.Enabled {
+			ensureNamespace(ctx, gatewayConfig.Namespace)
+			cleanupNamespace(ctx, gatewayConfig.Namespace)
+			cacheNamespaces[gatewayConfig.Namespace] = cache.Config{}
+		}
 
 		mgr, err := ctrl.NewManager(k8sCfg, ctrl.Options{
 			Scheme:         scheme,
