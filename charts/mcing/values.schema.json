@@ -83,6 +83,23 @@
         }
       }
     },
+    "agentClients": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "namespace"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+            "maxLength": 63,
+            "not": { "enum": ["mcing-controller"] }
+          },
+          "namespace": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63 }
+        }
+      }
+    },
     "resources": { "type": "object" },
     "podAnnotations": { "type": "object" },
     "podLabels": { "type": "object" },

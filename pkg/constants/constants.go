@@ -18,6 +18,12 @@ const (
 	LabelMinecraftNamespace = MetaPrefix + "minecraft-namespace"
 	LabelMinecraftName      = MetaPrefix + "minecraft-name"
 
+	// LabelAgentClientNamespace is on a Secret issued for a client of mcing-agent,
+	// and tells the controller the namespace to copy it to.
+	LabelAgentClientNamespace = MetaPrefix + "agent-client-namespace"
+	// LabelAgentClientCopy is on each of those copies, with the value "true".
+	LabelAgentClientCopy = MetaPrefix + "agent-client-copy"
+
 	AppName            = "mcing"
 	AppComponentServer = "server"
 	AppComponentAgent  = "agent"
@@ -56,6 +62,10 @@ const (
 	LazymcConfigName       = "lazymc.toml"
 	LazymcBinName          = "lazymc"
 	LazymcLicenseName      = "LICENSE"
+
+	// AgentControllerCommonName is the common name of the client certificate of the controller,
+	// which may call every RPC of mcing-agent.
+	AgentControllerCommonName = "mcing-controller"
 
 	AgentContainerName = "mcing-agent"
 	AgentPort          = int32(9080)

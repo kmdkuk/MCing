@@ -123,6 +123,15 @@ func subMain(config Config) error {
 		return err
 	}
 
+	if err = controller.NewAgentClientReconciler(
+		mgr.GetClient(),
+		ctrl.Log.WithName("controllers"),
+		agentCertNamespace,
+	).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "AgentClient")
+		return err
+	}
+
 	// Register Gateway controller if mc-router is enabled
 	if gatewayConfig.Enabled {
 		if err = controller.NewGatewayReconciler(

@@ -56,13 +56,24 @@ func NewTestCA(commonName string) (*TestCA, error) {
 // WriteLeaf issues a certificate with dnsNames and usage, and writes it with the key
 // and the CA certificate into dir in the layout of a cert-manager Secret.
 func (ca *TestCA) WriteLeaf(dir string, serial int64, usage x509.ExtKeyUsage, dnsNames ...string) error {
+	return ca.WriteLeafWithCommonName(dir, serial, usage, "test", dnsNames...)
+}
+
+// WriteLeafWithCommonName is WriteLeaf with the common name of the certificate.
+func (ca *TestCA) WriteLeafWithCommonName(
+	dir string,
+	serial int64,
+	usage x509.ExtKeyUsage,
+	commonName string,
+	dnsNames ...string,
+) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
 	}
 	tmpl := &x509.Certificate{ //nolint:exhaustruct_v5 // test certificate
 		SerialNumber: big.NewInt(serial),
-		Subject:      pkix.Name{CommonName: "test"}, //nolint:exhaustruct_v5 // test certificate
+		Subject:      pkix.Name{CommonName: commonName}, //nolint:exhaustruct_v5 // test certificate
 		DNSNames:     dnsNames,
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(time.Hour),

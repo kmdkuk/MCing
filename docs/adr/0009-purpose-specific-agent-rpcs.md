@@ -29,4 +29,4 @@ Clients of mcing-agent need to kick a player and send messages without the RCON 
 - Messages of `Say` and reasons of `Kick` with `@` followed by a, e, n, p, r or s are rejected, including addresses and mentions such as `@alice`. `Tell` accepts them
 - Messages and reasons over 256 UTF-16 code units are rejected on every server, although 1.20.1 has no such limit
 - The sender shown by `Tell` is always `Rcon`
-- Any client with a certificate can call every RPC (see [#1189](https://github.com/kmdkuk/mcing/issues/1189))
+- Clients other than the controller can call only the RPCs listed in [ADR 0011](0011-agent-client-certificates.md)

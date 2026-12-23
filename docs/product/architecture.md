@@ -116,6 +116,7 @@ The controller calls mcing-agent over gRPC with mutual TLS. [cert-manager][] iss
 | Certificate `mcing-agent-client-cert` | Client certificate of the controller, mounted at `/etc/mcing/agent-client-tls` |
 | Certificate `metrics-cert` (Secret `metrics-server-cert`) | Server certificate of the [metrics endpoint](monitoring.md#reading-the-metrics) of the controller. It has only `server auth`, so it cannot call an agent |
 | Certificate `mcing-agent.<namespace>.<name>` | Created by the controller for each `Minecraft`. Its DNS name is `mcing-<name>-0.mcing-<name>-headless.<namespace>.svc` |
+| Certificates of [clients](agent-clients.md) | Created by an administrator. The controller copies each issued Secret to the namespace of the client |
 
 The controller copies each issued agent certificate to the Secret `mcing-<name>-agent-tls` next to the `Minecraft`,
 and mounts it into mcing-agent at `/etc/mcing-agent/tls`. It creates the StatefulSet only after the certificate is issued.
@@ -123,6 +124,8 @@ A finalizer on the `Minecraft` deletes the Certificate and its Secret in `mcing-
 
 - The agent accepts only client certificates with the `client auth` usage signed by the CA.
   Agent certificates have only `server auth`, so one agent cannot call another
+- The agent authorizes each RPC by the common name of the client certificate. The controller (`mcing-controller`) may call
+  every RPC, and [other clients](agent-clients.md) only `GetPlayerList`, `Kick`, `Say` and `Tell`
 - The controller connects to the Pod IP and checks that the agent certificate has the DNS name of that Pod
 - Both sides read the files again when they change, so renewed certificates are used without restarts.
   A new CA reaches an agent only when its certificate is renewed and copied, so the CA is valid for 10 years

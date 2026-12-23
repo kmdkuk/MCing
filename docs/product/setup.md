@@ -70,6 +70,7 @@ $ helm show values oci://ghcr.io/kmdkuk/charts/mcing
 | `webhook.certManager.issuerRef` | A self-signed Issuer | Issuer of the webhook certificate |
 | `webhook.secretName` | `<fullname>-webhook-server-cert` | Secret with the webhook certificate |
 | `webhook.caBundle` | | CA of the webhook certificate, when `webhook.certManager.enabled` is false |
+| `agentClients` | `[]` | [Clients of mcing-agent](agent-clients.md), each with a `name` and a `namespace` |
 
 For example, to enable mc-router:
 
@@ -141,6 +142,9 @@ The MCing controller supports the following flags:
 | `--agent-cert-namespace`       | `$POD_NAMESPACE` | Namespace of the Issuer and the Certificates of mcing-agent |
 | `--agent-issuer-name`          | `mcing-agent-ca-issuer` | cert-manager Issuer that signs the certificates of mcing-agent |
 
+If you use your own client certificate in `--agent-client-cert-dir`, its common name must be `mcing-controller`.
+mcing-agent lets other names call only the [RPCs for clients](agent-clients.md#rpcs).
+
 For the `--enable-mc-router` and `--mc-router-*` flags, see [mc-router](mc-router.md#enabling-mc-router).
 
 ## Upgrading to the version with mutual TLS
@@ -171,6 +175,30 @@ $ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
 ```
 
 The Secrets `mcing-<name>-agent-tls` in the namespaces of the servers are deleted with each `Minecraft`.
+If you registered clients, also see [below](#clients-of-mcing-agent-and-versions).
+
+## Clients of mcing-agent and versions
+
+An agent of a version without [clients](agent-clients.md) allows every RPC to any client certificate.
+After an upgrade, this stays so for each server until its Pod restarts with the new mcing-agent.
+
+Before you roll back to such a version, remove the clients, because its controller does not delete their Secrets:
+
+1. Delete the Certificates of the clients, or remove them from `agentClients`
+2. Delete their issued Secrets:
+
+    ```console
+    $ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/agent-client-namespace
+    ```
+
+3. Check that the controller has deleted the copies. This must list nothing:
+
+    ```console
+    $ kubectl get secrets -A -l mcing.kmdkuk.com/agent-client-copy=true
+    ```
+
+The old agent allows every RPC to a client that still has its certificate.
+If a client may have kept it, also [replace the CA](#replacing-the-ca).
 
 ## Upgrading to the version with HTTPS metrics
 
@@ -198,11 +226,13 @@ To use a new CA at once, delete the issued Secrets in `mcing-system` after the C
 ```console
 $ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
 $ kubectl -n mcing-system delete secrets mcing-agent-client-cert metrics-server-cert
+$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/agent-client-namespace
 ```
 
-cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
+cert-manager issues them again, the controller copies the agent and client certificates, and both sides load the new files without restarts.
 The periodic sync fails until all of them are issued again.
 Give the new `ca.crt` to the readers of the [metrics](monitoring.md#reading-the-metrics) that have a copy of it.
+The Secrets of [clients](agent-clients.md) in their namespaces disappear until then. Running Pods keep their files.
 
 With Helm, the CA Secret is `<fullname>-agent-ca`, the client certificate Secret is `<fullname>-agent-client-cert` and the metrics certificate Secret is `<fullname>-metrics-server-cert`, in the release namespace.
 
