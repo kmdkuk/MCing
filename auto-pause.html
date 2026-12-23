@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e772339.js";
+            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -226,6 +226,7 @@ spec:
 <li>The Minecraft server starts when a player connects.</li>
 <li>After <code>timeoutSeconds</code> without players, lazymc stops the Minecraft server. It starts again when the next player connects.</li>
 </ol>
+<p>The <a href="monitoring.html#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> stays <code>True</code> while the server sleeps, because a player who joins wakes it.</p>
 <h2 id="what-changes-in-the-pod"><a class="header" href="#what-changes-in-the-pod">What changes in the Pod</a></h2>
 <ul>
 <li>The Minecraft server listens on port 25566 instead of 25565. MCing sets <code>SERVER_PORT=25566</code> on the <code>minecraft</code> container and overwrites any <code>SERVER_PORT</code> you specify.</li>

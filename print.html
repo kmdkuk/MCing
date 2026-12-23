@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e772339.js";
+            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -416,8 +416,8 @@ $ kubectl apply -f minecraft-sample.yaml
 
 # check resources
 $ kubectl get minecrafts.mcing.kmdkuk.com minecraft-sample
-NAME               AGE
-minecraft-sample   2m41s
+NAME               READY   RESTART REQUIRED   AGE
+minecraft-sample   True    False              2m41s
 
 $ kubectl get statefulsets.apps mcing-minecraft-sample
 NAME               READY   AGE
@@ -529,8 +529,8 @@ This behavior is a known issue.</p>
 <h2 id="knowing-when-a-restart-is-required"><a class="header" href="#knowing-when-a-restart-is-required">Knowing when a restart is required</a></h2>
 <p>MCing does not restart the server when the configuration changes. Instead, the <code>RestartRequired</code> condition of the <code>Minecraft</code> resource tells whether the configuration has changed since the Pod started.</p>
 <pre><code class="language-console">$ kubectl get minecraft
-NAME              RESTART REQUIRED   AGE
-minecraft-sample  True               3d
+NAME              READY   RESTART REQUIRED   AGE
+minecraft-sample  True    True               3d
 $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="RestartRequired")].message}'
 </code></pre>
 <div class="table-wrapper">
@@ -618,6 +618,7 @@ spec:
 <li>The Minecraft server starts when a player connects.</li>
 <li>After <code>timeoutSeconds</code> without players, lazymc stops the Minecraft server. It starts again when the next player connects.</li>
 </ol>
+<p>The <a href="#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> stays <code>True</code> while the server sleeps, because a player who joins wakes it.</p>
 <h2 id="what-changes-in-the-pod"><a class="header" href="#what-changes-in-the-pod">What changes in the Pod</a></h2>
 <ul>
 <li>The Minecraft server listens on port 25566 instead of 25565. MCing sets <code>SERVER_PORT=25566</code> on the <code>minecraft</code> container and overwrites any <code>SERVER_PORT</code> you specify.</li>
@@ -649,6 +650,7 @@ spec:
 <pre><code class="language-console">$ kubectl mcing suspend minecraft-sample -n default
 minecraft default/minecraft-sample suspended
 </code></pre>
+<p>Once you ask to suspend the server, its <a href="#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> becomes <code>False</code> with reason <code>Suspended</code>.</p>
 <p>The command returns at once. The server stops when its Pod ends (see <a href="#checking-the-state">Checking the state</a>).</p>
 <p>The controller scales the StatefulSet <code>mcing-&lt;name&gt;</code> to zero replicas. It stops the server with the usual <code>preStop</code> hook, which saves the world. It also stops syncing <a href="#operators-and-whitelist">operators and whitelist</a> until the server is resumed.</p>
 <h2 id="resuming-a-server"><a class="header" href="#resuming-a-server">Resuming a server</a></h2>
@@ -827,9 +829,11 @@ kubectl delete pod world-copy
 related:
   - internal/controller/minecraft_containers.go
   - internal/minecraft/metrics.go
+  - internal/controller/minecraft_status.go
+  - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
-update_when: the probes of the minecraft container, or the metrics exported by the controller, change
+update_when: the probes of the minecraft container, the Ready condition, or the metrics exported by the controller, change
 -->
 <h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
 <h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
@@ -866,6 +870,33 @@ If you use another image, set your own probes or provide an <code>mc-health</cod
 <p>With auto-pause, the Minecraft server is stopped while nobody plays, so <code>mc-health</code> would fail.
 The probes then check that lazymc accepts TCP connections on port 25565.
 lazymc starts the server only when a player joins, so the probes do not wake it.</p>
+<h2 id="checking-whether-a-server-is-ready"><a class="header" href="#checking-whether-a-server-is-ready">Checking whether a server is ready</a></h2>
+<p>The <code>Ready</code> condition of the <code>Minecraft</code> resource is <code>True</code> when players can join the server. You do not need to read the Pod or the Services.</p>
+<pre><code class="language-console">$ kubectl get minecraft
+NAME               READY   RESTART REQUIRED   AGE
+minecraft-sample   True    False              3d
+$ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
+</code></pre>
+<p>The reason of the condition tells why the server is not ready. When several apply, the first in this table is reported.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Reason</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>False</code></td><td><code>Suspended</code></td><td>The server is <a href="#suspend-and-resume">suspended</a></td></tr>
+<tr><td><code>False</code></td><td><code>PodNotFound</code></td><td>The Pod of the server does not exist yet, or has gone</td></tr>
+<tr><td><code>False</code></td><td><code>PodTerminating</code></td><td>The Pod is stopping</td></tr>
+<tr><td><code>True</code></td><td><code>ServerReady</code></td><td>The Pod is ready</td></tr>
+<tr><td><code>False</code></td><td><code>PodFailed</code></td><td>A container cannot start or has stopped with an error, or the Pod has failed</td></tr>
+<tr><td><code>False</code></td><td><code>PodStarting</code></td><td>The containers have not all started yet</td></tr>
+<tr><td><code>False</code></td><td><code>ContainerNotReady</code></td><td>The containers have started but the Pod is not ready, for example because the readiness probe fails</td></tr>
+</tbody>
+</table>
+</div>
+<p>While a container crash loops, the reason alternates between <code>PodFailed</code> and <code>PodStarting</code>.</p>
+<p>With <a href="#auto-pause">auto-pause</a>, the server stays <code>Ready</code> while it sleeps, because a player who joins wakes it.
+The condition follows the readiness of the Pod, so a probe that you set yourself decides it.</p>
 <h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
 <p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>).
 They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the result of <code>/list</code> over RCON.</p>
@@ -1269,7 +1300,7 @@ update_when: a custom resource is added or removed
 <tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
 </thead>
 <tbody>
-<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started.</td><td>[]metav1.Condition</td><td>false</td></tr>
+<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server.</td><td>[]metav1.Condition</td><td>false</td></tr>
 </tbody>
 </table>
 </div>

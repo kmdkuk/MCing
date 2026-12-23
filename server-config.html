@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e772339.js";
+            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -246,8 +246,8 @@ This behavior is a known issue.</p>
 <h2 id="knowing-when-a-restart-is-required"><a class="header" href="#knowing-when-a-restart-is-required">Knowing when a restart is required</a></h2>
 <p>MCing does not restart the server when the configuration changes. Instead, the <code>RestartRequired</code> condition of the <code>Minecraft</code> resource tells whether the configuration has changed since the Pod started.</p>
 <pre><code class="language-console">$ kubectl get minecraft
-NAME              RESTART REQUIRED   AGE
-minecraft-sample  True               3d
+NAME              READY   RESTART REQUIRED   AGE
+minecraft-sample  True    True               3d
 $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="RestartRequired")].message}'
 </code></pre>
 <div class="table-wrapper">

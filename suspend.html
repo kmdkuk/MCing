@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8e772339.js";
+            window.path_to_searchindex_js = "searchindex-5a0d37e6.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-c41ad0c6.js"></script>
@@ -220,6 +220,7 @@ spec:
 <pre><code class="language-console">$ kubectl mcing suspend minecraft-sample -n default
 minecraft default/minecraft-sample suspended
 </code></pre>
+<p>Once you ask to suspend the server, its <a href="monitoring.html#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> becomes <code>False</code> with reason <code>Suspended</code>.</p>
 <p>The command returns at once. The server stops when its Pod ends (see <a href="#checking-the-state">Checking the state</a>).</p>
 <p>The controller scales the StatefulSet <code>mcing-&lt;name&gt;</code> to zero replicas. It stops the server with the usual <code>preStop</code> hook, which saves the world. It also stops syncing <a href="players.html">operators and whitelist</a> until the server is resumed.</p>
 <h2 id="resuming-a-server"><a class="header" href="#resuming-a-server">Resuming a server</a></h2>
