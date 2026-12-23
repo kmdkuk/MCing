@@ -3,6 +3,7 @@ package rcon
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"maps"
 	"net"
@@ -24,7 +25,7 @@ const (
 type reaction int
 
 const (
-	// reply answers the command with the command itself and keeps the connection.
+	// reply answers the command with its output, by default the command itself, and keeps the connection.
 	reply reaction = iota
 	// replyAndClose answers the command and closes the connection.
 	replyAndClose
@@ -44,6 +45,7 @@ type fakeServer struct {
 	mu       sync.Mutex
 	conns    []net.Conn
 	commands map[string]int
+	outputs  map[string]string
 }
 
 func startFakeServer(t *testing.T, react func(cmd string, n int) reaction) *fakeServer {
@@ -59,6 +61,7 @@ func startFakeServer(t *testing.T, react func(cmd string, n int) reaction) *fake
 		mu:       sync.Mutex{},
 		conns:    nil,
 		commands: map[string]int{},
+		outputs:  map[string]string{},
 	}
 	s.wg.Go(func() {
 		for {
@@ -105,11 +108,15 @@ func (s *fakeServer) serve(conn net.Conn) {
 		}
 		s.mu.Lock()
 		s.commands[cmd]++
+		output, ok := s.outputs[cmd]
+		if !ok {
+			output = cmd
+		}
 		s.mu.Unlock()
 
 		r := s.react(cmd, n)
 		if r != drop {
-			if err := writePacket(conn, id, packetResponse, cmd); err != nil {
+			if err := writeResponse(conn, id, output); err != nil {
 				return
 			}
 		}
@@ -119,6 +126,13 @@ func (s *fakeServer) serve(conn net.Conn) {
 			return
 		}
 	}
+}
+
+// setOutput sets the output of a command.
+func (s *fakeServer) setOutput(cmd, output string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.outputs[cmd] = output
 }
 
 func (s *fakeServer) address() string {
@@ -140,19 +154,36 @@ func (s *fakeServer) connections() int {
 	return len(s.conns)
 }
 
+// readPacket reads a request like Minecraft, which takes what one read returns as one request.
+// If it gets more, such as two requests, it fails and the server closes the connection.
 func readPacket(r io.Reader) (int32, string, error) {
-	var size int32
-	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
+	buf := make([]byte, 1460)
+	n, err := r.Read(buf)
+	if err != nil {
 		return 0, "", err
 	}
-	data := make([]byte, size)
-	if _, err := io.ReadFull(r, data); err != nil {
-		return 0, "", err
+	if n < 14 || int(binary.LittleEndian.Uint32(buf)) != n-4 {
+		return 0, "", errors.New("not exactly one request")
 	}
+	data := buf[4:n]
 	// id (4 bytes), type (4 bytes), body and two null bytes
 	id := int32(binary.LittleEndian.Uint32(data[:4])) //nolint:gosec // the value is signed on the wire
 	body, _, _ := bytes.Cut(data[8:], []byte{0})
 	return id, string(body), nil
+}
+
+// writeResponse splits a response like Minecraft. No empty packet follows a full last one.
+func writeResponse(w io.Writer, id int32, output string) error {
+	for {
+		n := min(len(output), maxPacketLength)
+		if err := writePacket(w, id, packetResponse, output[:n]); err != nil {
+			return err
+		}
+		output = output[n:]
+		if output == "" {
+			return nil
+		}
+	}
 }
 
 func writePacket(w io.Writer, id, packetType int32, body string) error {

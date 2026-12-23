@@ -36,7 +36,7 @@ var (
 	playerPattern = regexp.MustCompile(`\A[A-Za-z0-9_.+-]{1,36}\z`)
 	// selectorPattern matches the selectors that Minecraft replaces in the text of `say` and `kick`,
 	// even within a word.
-	// Repeated selectors can make the echo of a command longer than one RCON packet.
+	// Repeated selectors can make the message very long.
 	selectorPattern = regexp.MustCompile(`@[aenprs]`)
 )
 

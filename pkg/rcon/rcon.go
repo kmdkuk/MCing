@@ -11,6 +11,13 @@ import (
 	"github.com/james4k/rcon"
 )
 
+const (
+	// maxPacketLength is the length at which Minecraft splits a response into packets.
+	maxPacketLength = 4096
+	// endMarkerCommand is a command that does not exist, so it changes nothing and its response is short.
+	endMarkerCommand = "mcing-end-of-response"
+)
+
 // Console is an interface for RCON client.
 type Console interface {
 	Write(cmd string) (int, error)
@@ -36,16 +43,43 @@ func exec(remoteConsole Console, command ...string) (string, error) {
 		return "", err
 	}
 
-	resp, respReqID, err := remoteConsole.Read()
-	if err != nil {
-		return "", fmt.Errorf("failed to read command: %w", err)
-	}
+	return readResponse(remoteConsole, reqID)
+}
 
-	if reqID != respReqID {
-		return "", fmt.Errorf("weird. this response is for another request. message: %s", resp)
+// readResponse reads all packets of the response to the request reqID.
+//
+// Nothing marks the last packet, and a response whose length is a multiple of maxPacketLength
+// ends with a full one. So after the first full packet it sends endMarkerCommand and reads until the response to that.
+// The marker must not be sent earlier: Minecraft closes the connection
+// if it receives two requests in one read, and it does not read while it sends a response.
+func readResponse(remoteConsole Console, reqID int) (string, error) {
+	var resp strings.Builder
+	markerID := 0
+	marked := false
+	for {
+		packet, id, err := remoteConsole.Read()
+		if err != nil {
+			return "", fmt.Errorf("failed to read command: %w", err)
+		}
+		if marked && id == markerID {
+			return resp.String(), nil
+		}
+		if id != reqID {
+			return "", fmt.Errorf("weird. this response is for another request. message: %s", packet)
+		}
+		resp.WriteString(packet)
+		if marked {
+			continue
+		}
+		if len(packet) < maxPacketLength {
+			return resp.String(), nil
+		}
+		markerID, err = remoteConsole.Write(endMarkerCommand)
+		if err != nil {
+			return "", fmt.Errorf("failed to send the end marker: %w", err)
+		}
+		marked = true
 	}
-
-	return resp, nil
 }
 
 // Reload reloads the server.
