@@ -56,7 +56,7 @@ func NewStopper(logger *zap.Logger, conn rcon.Console) *Stopper {
 
 // Stop runs `save-all flush` and then `stop`, and waits until the server has stopped
 // or ctx is done. If the sequence is already running, Stop waits for its result.
-// If an earlier run has stopped the server and it has not started again,
+// If the previous run has stopped the server and RCON refuses connections since then,
 // Stop returns the result of that run.
 func (s *Stopper) Stop(ctx context.Context) error {
 	r := s.join()
@@ -93,10 +93,11 @@ func (s *Stopper) run(prev *stopRun) (bool, error) {
 	var saveErr error
 	if err := rcon.SaveAllFlush(s.conn); err != nil {
 		// The preStop hook and SIGTERM request the same shutdown, and one may come after the other
-		// has finished. Only a refused connection means that no server listens. Other errors,
-		// such as a failed authentication, come from a server that has started again.
+		// has finished. A refused connection means that no server listens, so there is nothing to send.
+		// A server that is still starting again, or paused by lazymc, looks the same. It gets SIGTERM.
+		// Other errors, such as a failed authentication, come from a server that listens.
 		if prev != nil && prev.stopped && errors.Is(err, syscall.ECONNREFUSED) {
-			s.logger.Info("the server has already stopped")
+			s.logger.Info("no server accepts RCON since the previous stop, nothing to do")
 			return true, prev.err
 		}
 		saveErr = fmt.Errorf("failed to save the world: %w", err)

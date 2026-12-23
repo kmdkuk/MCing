@@ -241,9 +241,39 @@ func TestStopRPCRetriesAfterFailure(t *testing.T) {
 
 	// When: Stop is called again
 	_, err := s.Stop(context.Background(), &proto.StopRequest{})
-	// Then: it does not return the earlier error
+	// Then: it runs the sequence and does not return the earlier error
 	if err != nil {
 		t.Errorf("second Stop() error = %v", err)
+	}
+	want := []string{"save-all flush", "stop", "save-all flush", "stop"}
+	if got := conn.Commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %v, want %v", got, want)
+	}
+}
+
+func TestStopRPCRefusedAfterFailure(t *testing.T) {
+	// Given: a first call that failed to stop the server
+	conn := newRecordingConsole()
+	authErr := errors.New("authentication failed")
+	conn.SetWriteErr("save-all flush", authErr)
+	conn.SetWriteErr("stop", authErr)
+	s := newTestService(conn)
+	if _, err := s.Stop(context.Background(), &proto.StopRequest{}); !errors.Is(err, authErr) {
+		t.Fatalf("first Stop() error = %v, want %v", err, authErr)
+	}
+	conn.SetWriteErr("save-all flush", syscall.ECONNREFUSED)
+	conn.SetWriteErr("stop", syscall.ECONNREFUSED)
+
+	// When: Stop is called again and the connection is refused
+	_, err := s.Stop(context.Background(), &proto.StopRequest{})
+
+	// Then: the server is not taken for stopped, so the new error is returned
+	if !errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, authErr) {
+		t.Errorf("second Stop() error = %v, want only %v", err, syscall.ECONNREFUSED)
+	}
+	want := []string{"save-all flush", "stop", "save-all flush", "stop"}
+	if got := conn.Commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %v, want %v", got, want)
 	}
 }
 
