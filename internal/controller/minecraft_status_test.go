@@ -216,6 +216,7 @@ var _ = Describe("Minecraft status", func() {
 		updateStatus := func(pod *corev1.Pod, ready corev1.ConditionStatus, state corev1.ContainerState) {
 			GinkgoHelper()
 			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pod), pod)).To(Succeed())
+			base := pod.DeepCopy()
 			pod.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: ready}}
 			pod.Status.ContainerStatuses = []corev1.ContainerStatus{{
 				Name:    constants.MinecraftContainerName,
@@ -223,7 +224,7 @@ var _ = Describe("Minecraft status", func() {
 				Started: new(state.Running != nil),
 				Ready:   ready == corev1.ConditionTrue,
 			}}
-			Expect(k8sClient.Status().Update(ctx, pod)).To(Succeed())
+			Expect(k8sClient.Status().Patch(ctx, pod, client.MergeFrom(base))).To(Succeed())
 		}
 		running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
 

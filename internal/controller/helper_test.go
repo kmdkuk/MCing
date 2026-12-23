@@ -126,8 +126,9 @@ func cleanupNamespace(ctx context.Context, namespace string) {
 	Expect(k8sClient.List(ctx, ms, client.InNamespace(namespace))).To(Succeed())
 	for i := range ms.Items {
 		m := &ms.Items[i]
+		base := m.DeepCopy()
 		m.Finalizers = nil
-		Expect(k8sClient.Update(ctx, m)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, m, client.MergeFrom(base))).To(Succeed())
 	}
 
 	svcs := &corev1.ServiceList{}

@@ -108,8 +108,9 @@ var _ = Describe("Agent certificate", func() {
 		issued := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: certNamespace, Name: agentCertName(mc)}, issued)).
 			To(Succeed())
+		base := issued.DeepCopy()
 		issued.Data["tls.crt"] = []byte("renewed")
-		Expect(k8sClient.Update(ctx, issued)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, issued, client.MergeFrom(base))).To(Succeed())
 
 		// Then: the copy is updated
 		Eventually(func(g Gomega) {
@@ -130,17 +131,19 @@ var _ = Describe("Agent certificate", func() {
 			cert, err = getAgentCertificate(ctx, certNamespace, agentCertName(mc))
 			return err
 		}).Should(Succeed())
+		certBase := cert.DeepCopy()
 		Expect(unstructured.SetNestedField(cert.Object, "2160h", "spec", "duration")).To(Succeed())
 		Expect(unstructured.SetNestedField(cert.Object, "PKCS1", "spec", "privateKey", "encoding")).To(Succeed())
-		Expect(k8sClient.Update(ctx, cert)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, cert, client.MergeFrom(certBase))).To(Succeed())
 
 		// When: the Minecraft is reconciled again, triggered by a renewal of the issued Secret
 		issued := &corev1.Secret{}
 		Eventually(func() error {
 			return k8sClient.Get(ctx, types.NamespacedName{Namespace: certNamespace, Name: agentCertName(mc)}, issued)
 		}).Should(Succeed())
+		base := issued.DeepCopy()
 		issued.Data["tls.crt"] = []byte("renewed")
-		Expect(k8sClient.Update(ctx, issued)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, issued, client.MergeFrom(base))).To(Succeed())
 		Eventually(func(g Gomega) {
 			copied := &corev1.Secret{}
 			g.Expect(k8sClient.Get(ctx, types.NamespacedName{Namespace: namespace, Name: mc.AgentTLSSecretName()},
