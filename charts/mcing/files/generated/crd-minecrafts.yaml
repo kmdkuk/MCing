@@ -8536,6 +8536,16 @@ spec:
                   description: RconPasswordSecretName is a `Secret` name for RCON password.
                   nullable: true
                   type: string
+                restartRequestedAt:
+                  description: |-
+                    RestartRequestedAt restarts the server when it is set to a new value, usually the current time.
+                    The server is stopped gracefully and started again once for each new value, whatever the time is.
+                    While the server is suspended, the request takes effect when it is resumed.
+                    Removing the field does not restart the server.
+                    This field records the intent of a user; the controller never changes it.
+                  format: date-time
+                  nullable: true
+                  type: string
                 serverPropertiesConfigMapName:
                   description: ServerPropertiesConfigMapName is a `ConfigMap` name of `server.properties`.
                   nullable: true

@@ -9,7 +9,7 @@ update_when: the preStop hook, the shutdown sequence of the agent, or the defaul
 
 # Graceful shutdown
 
-When a server Pod is deleted, for example by `kubectl rollout restart` or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends `SIGTERM` to it.
+When a server Pod is deleted, for example by a [restart](restart.md), `kubectl rollout restart` or a node drain, MCing saves the world and stops the Minecraft server before Kubernetes sends `SIGTERM` to it.
 
 1. The init container `mcing-install-tools` copies the `mcing-agent` binary to the `mcing-tools` volume, mounted at `/mcing-tools` in the `minecraft` container
 2. When the Pod is deleted, the `preStop` hook of the `minecraft` container runs `/mcing-tools/mcing-agent client stop`

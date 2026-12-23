@@ -43,6 +43,8 @@ const (
 	ReadyReasonServerReady = "ServerReady"
 	// ReadyReasonSuspended means that the server is suspended, whether its Pod still exists or not.
 	ReadyReasonSuspended = "Suspended"
+	// ReadyReasonRestarting means that the server is asked to restart and the Pod from before the request still exists.
+	ReadyReasonRestarting = "Restarting"
 	// ReadyReasonPodNotFound means that the Pod of the server does not exist.
 	ReadyReasonPodNotFound = "PodNotFound"
 	// ReadyReasonPodTerminating means that the Pod of the server is being deleted.

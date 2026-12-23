@@ -119,6 +119,37 @@ func failedPod(reason string) *corev1.Pod {
 	return pod
 }
 
+// withRestartRequest is a restart request that no Pod of these tests has started with.
+func withRestartRequest(mc *mcingv1alpha1.Minecraft) *mcingv1alpha1.Minecraft {
+	mc.Spec.RestartRequestedAt = new(metav1.Now())
+	return mc
+}
+
+var _ = DescribeTable(
+	"readyCondition with a pending restart",
+	func(suspend bool, pod *corev1.Pod, wantReason, wantMessage string) {
+		// Given: a Minecraft resource with a restart request and a Pod from before it
+		mc := withRestartRequest(makeMinecraft("test", "default"))
+		mc.Spec.Suspend = suspend
+
+		// When: the condition is computed
+		cond := readyCondition(mc, pod)
+
+		// Then: it is False with the expected reason
+		Expect(cond.Status).To(Equal(metav1.ConditionFalse))
+		Expect(cond.Reason).To(Equal(wantReason))
+		Expect(cond.Message).To(Equal(wantMessage))
+	},
+	Entry("ready Pod", false, readyPod(),
+		mcingv1alpha1.ReadyReasonRestarting, "Waiting for Pod mcing-test-0 to stop so that the server restarts"),
+	Entry("terminating Pod", false, terminatingPod(),
+		mcingv1alpha1.ReadyReasonRestarting, "Waiting for Pod mcing-test-0 to stop so that the server restarts"),
+	Entry("no Pod", false, nil,
+		mcingv1alpha1.ReadyReasonPodNotFound, "Pod mcing-test-0 does not exist"),
+	Entry("suspended", true, readyPod(),
+		mcingv1alpha1.ReadyReasonSuspended, "The server is suspended"),
+)
+
 var _ = DescribeTable(
 	"readyCondition",
 	func(suspend bool, pod *corev1.Pod, wantStatus metav1.ConditionStatus, wantReason, wantMessage string) {

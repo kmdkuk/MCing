@@ -38,4 +38,5 @@ var _ = Describe("mcing", func() {
 	Context("download", testDownload)
 	Context("mcRouter", testMCRouter)
 	Context("metrics", testMetrics)
+	Context("restart", testRestart)
 })

@@ -72,7 +72,7 @@ $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.ty
 
 | Status | Meaning |
 | ------ | ------- |
-| `True` | The configuration has changed since the Pod started. Delete the Pod `mcing-<name>-0` to restart the server with it |
+| `True` | The configuration has changed since the Pod started. [Restart the server](restart.md) to apply it |
 | `False` | The Pod runs with the current configuration, or will start with it |
 | `Unknown` | The Pod was started by an older MCing that did not record its configuration. Restart it once |
 

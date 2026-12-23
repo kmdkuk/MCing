@@ -37,6 +37,11 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 
 	var orig, updated *appsv1.StatefulSetSpec
 
+	pod, _, podErr := r.getPod(ctx, mc)
+	if podErr != nil {
+		return podErr
+	}
+
 	result, err := ctrl.CreateOrUpdate(ctx, r.Client, sts, func() error {
 		if logger.V(1).Enabled() {
 			orig = sts.Spec.DeepCopy()
@@ -44,7 +49,7 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 		labels := labelSet(mc, constants.AppComponentServer)
 		sts.Labels = config.MergeMap(sts.Labels, labels)
 
-		sts.Spec.Replicas = new(desiredReplicas(mc))
+		sts.Spec.Replicas = new(desiredReplicas(mc, pod))
 		sts.Spec.Selector = &metav1.LabelSelector{
 			MatchLabels: labels,
 		}
@@ -64,6 +69,12 @@ func (r *MinecraftReconciler) reconcileStatefulSet(
 		}
 
 		sts.Spec.Template.Annotations = config.MergeMap(sts.Spec.Template.Annotations, mc.Spec.PodTemplate.Annotations)
+		if value := restartRequestValue(mc); value != "" {
+			if sts.Spec.Template.Annotations == nil {
+				sts.Spec.Template.Annotations = map[string]string{}
+			}
+			sts.Spec.Template.Annotations[constants.AnnotationRestartRequestedAt] = value
+		}
 		sts.Spec.Template.Labels = config.MergeMap(sts.Spec.Template.Labels, mc.Spec.PodTemplate.Labels)
 		sts.Spec.Template.Labels = config.MergeMap(sts.Spec.Template.Labels, labels)
 

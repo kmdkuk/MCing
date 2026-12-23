@@ -11,6 +11,7 @@
   - [RCON](rcon.md)
   - [Auto-pause](auto-pause.md)
   - [Suspend and resume](suspend.md)
+  - [Restart](restart.md)
   - [Operators and whitelist](players.md)
   - [Backup and download](backup.md)
   - [Bring existing data](existing-data.md)

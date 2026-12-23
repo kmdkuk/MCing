@@ -68,6 +68,7 @@ The reason of the condition tells why the server is not ready. When several appl
 | ------ | ------ | ------- |
 | `False` | `Suspended` | The server is [suspended](suspend.md) |
 | `False` | `PodNotFound` | The Pod of the server does not exist yet, or has gone |
+| `False` | `Restarting` | A [restart](restart.md) was requested and the old Pod is still there |
 | `False` | `PodTerminating` | The Pod is stopping |
 | `True` | `ServerReady` | The Pod is ready |
 | `False` | `PodFailed` | A container cannot start or has stopped with an error, or the Pod has failed |

@@ -96,6 +96,10 @@ func readyCondition(mc *mcingv1alpha1.Minecraft, pod *corev1.Pod) metav1.Conditi
 		cond.Status = metav1.ConditionFalse
 		cond.Reason = mcingv1alpha1.ReadyReasonPodNotFound
 		cond.Message = fmt.Sprintf("Pod %s does not exist", mc.PodName())
+	case restartPending(mc, pod):
+		cond.Status = metav1.ConditionFalse
+		cond.Reason = mcingv1alpha1.ReadyReasonRestarting
+		cond.Message = fmt.Sprintf("Waiting for Pod %s to stop so that the server restarts", mc.PodName())
 	default:
 		cond.Status, cond.Reason, cond.Message = podReadiness(pod)
 	}
@@ -192,12 +196,12 @@ func restartRequiredCondition(
 		cond.Status = metav1.ConditionUnknown
 		cond.Reason = mcingv1alpha1.ReasonConfigHashUnknown
 		cond.Message = fmt.Sprintf("%s of Pod %s did not record the hash of the configuration. "+
-			"Restart the Pod to record it.", constants.InitContainerName, pod.Name)
+			"Restart the server to record it.", constants.InitContainerName, pod.Name)
 	case started != config.HashConfigData(props.Data):
 		cond.Status = metav1.ConditionTrue
 		cond.Reason = mcingv1alpha1.ReasonConfigChanged
 		cond.Message = fmt.Sprintf("The configuration in ConfigMap %s has changed since Pod %s started. "+
-			"Restart the Pod to apply it.", props.Name, pod.Name)
+			"Restart the server to apply it.", props.Name, pod.Name)
 	default:
 		cond.Status = metav1.ConditionFalse
 		cond.Reason = mcingv1alpha1.ReasonConfigUpToDate
