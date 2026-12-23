@@ -254,6 +254,42 @@ var _ = Describe("Minecraft Webhook", func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
+		It("should allow an update that keeps volumeClaimTemplates", func() {
+			// Given: the same storage request written in another unit
+			requests := minecraft.Spec.VolumeClaimTemplates[0].Spec.Resources.Requests
+			requests[corev1.ResourceStorage] = resource.MustParse("1024Mi")
+			minecraft.Spec.PodTemplate.Spec.Containers[0].Image = "itzg/minecraft-server:latest"
+
+			// When: updating another field
+			_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
+
+			// Then: it is accepted
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		DescribeTable("should fail if volumeClaimTemplates is changed",
+			func(change func(oldSpec, newSpec *MinecraftSpec)) {
+				// Given: an update that changes the templates
+				change(&oldMinecraft.Spec, &minecraft.Spec)
+
+				// When: validating it
+				_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)
+
+				// Then: it is rejected
+				Expect(err).To(MatchError(ContainSubstring("spec.volumeClaimTemplates: Forbidden: cannot be changed")))
+			},
+			Entry("storage request", func(_, newSpec *MinecraftSpec) {
+				requests := newSpec.VolumeClaimTemplates[0].Spec.Resources.Requests
+				requests[corev1.ResourceStorage] = resource.MustParse("2Gi")
+			}),
+			Entry("added template", func(_, newSpec *MinecraftSpec) {
+				newSpec.VolumeClaimTemplates = append(newSpec.VolumeClaimTemplates, PersistentVolumeClaim{})
+			}),
+			Entry("removed template", func(oldSpec, _ *MinecraftSpec) {
+				oldSpec.VolumeClaimTemplates = append(oldSpec.VolumeClaimTemplates, PersistentVolumeClaim{})
+			}),
+		)
+
 		It("should fail if update creates an invalid state (missing EULA)", func() {
 			minecraft.Spec.PodTemplate.Spec.Containers[0].Env = []corev1.EnvVar{}
 			_, err := minecraft.ValidateUpdate(ctx, oldMinecraft, minecraft)

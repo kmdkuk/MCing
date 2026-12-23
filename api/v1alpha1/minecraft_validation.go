@@ -122,6 +122,11 @@ func (s *MinecraftSpec) validateUpdate(old MinecraftSpec) field.ErrorList {
 		allErrs = append(allErrs, field.Forbidden(
 			field.NewPath("spec", "existingDataClaimName"), "cannot be set, changed or removed after creation"))
 	}
+	if !apiequality.Semantic.DeepEqual(s.VolumeClaimTemplates, old.VolumeClaimTemplates) {
+		allErrs = append(allErrs, field.Forbidden(
+			field.NewPath("spec", "volumeClaimTemplates"),
+			"cannot be changed after creation; recreate the Minecraft resource to use different templates"))
+	}
 
 	return append(allErrs, s.validateCreate()...)
 }
