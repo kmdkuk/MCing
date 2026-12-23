@@ -41,9 +41,10 @@ var _ Conn = agentConn{} //nolint:exhaustruct_v5 // interface check
 
 // Factory represents the interface of a factory to create Conn.
 type Factory interface {
-	// New connects to the agent at podIP over mutual TLS.
+	// New connects to the agent at host over mutual TLS. host is the IP of the Pod,
+	// or its DNS name for clients that cannot read Pods.
 	// serverName must be one of the DNS names in the certificate of the agent.
-	New(ctx context.Context, podIP, serverName string) (Conn, error)
+	New(ctx context.Context, host, serverName string) (Conn, error)
 }
 
 // NewFactory returns a new Factory that authenticates with the client certificate in source.
@@ -58,12 +59,12 @@ type defaultAgentFactory struct {
 
 var _ Factory = defaultAgentFactory{} //nolint:exhaustruct_v5 // interface check
 
-func (f defaultAgentFactory) New(_ context.Context, podIP, serverName string) (Conn, error) {
+func (f defaultAgentFactory) New(_ context.Context, host, serverName string) (Conn, error) {
 	tlsConfig, err := f.source.ClientConfig(serverName)
 	if err != nil {
 		return agentConn{}, err
 	}
-	addr := net.JoinHostPort(podIP, strconv.Itoa(int(f.port)))
+	addr := net.JoinHostPort(host, strconv.Itoa(int(f.port)))
 	kp := keepalive.ClientParameters{
 		Time:                keepaliveTime,
 		Timeout:             0,

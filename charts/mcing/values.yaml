@@ -89,6 +89,12 @@ webhook:
     #  kind: ClusterIssuer
     #  name: my-issuer
 
+# Clients of mcing-agent other than the controller. Each gets a client certificate, which the controller
+# copies to a Secret `<fullname>-client-<name>` in its namespace. See https://kmdk.uk/MCing/agent-clients.html
+agentClients: []
+#  - name: sabawner
+#    namespace: default
+
 resources:
   limits:
     cpu: 500m

@@ -6,6 +6,8 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
 func TestAgentCertificates(t *testing.T) {
@@ -58,4 +60,96 @@ func TestAgentCertificateNames(t *testing.T) {
 	require.Equal(t, fullname+"-agent-client-cert", volumeSecret(t, deploy, "agent-client-cert"))
 	require.Contains(t, deploy.Spec.Template.Spec.Containers[0].Args,
 		"--agent-issuer-name="+fullname+"-agent-ca-issuer")
+}
+
+func TestAgentClientCertificates(t *testing.T) {
+	t.Parallel()
+
+	// Given: two registered clients
+	// When: the chart is rendered
+	objects := mustRender(t,
+		"--set", "agentClients[0].name=sabawner,agentClients[0].namespace=default",
+		"--set", "agentClients[1].name=cert,agentClients[1].namespace=bots")
+
+	// Then: each client has a client certificate whose Secret names its namespace
+	for name, clientNamespace := range map[string]string{"sabawner": "default", "cert": "bots"} {
+		certName := "mcing-client-" + name
+		require.Equal(t, map[string]any{
+			"commonName": name,
+			"usages":     []any{"client auth", "digital signature"},
+			"secretName": certName,
+			"secretTemplate": map[string]any{
+				"labels": map[string]any{constants.LabelAgentClientNamespace: clientNamespace},
+			},
+			"privateKey": map[string]any{"algorithm": "ECDSA", "size": float64(256), "rotationPolicy": "Always"},
+			"issuerRef":  map[string]any{"kind": "Issuer", "name": "mcing-agent-ca-issuer"},
+		}, specOf(t, objects, "Certificate/"+certName))
+	}
+}
+
+func TestNoAgentClientCertificatesByDefault(t *testing.T) {
+	t.Parallel()
+
+	// Given: the default values
+	// When: the chart is rendered
+	objects := mustRender(t)
+
+	// Then: no client is registered
+	for _, key := range keys(objects) {
+		require.NotContains(t, key, "Certificate/mcing-client-")
+	}
+}
+
+func TestInvalidAgentClients(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		values string
+		want   string
+	}{
+		{
+			name:   "invalid name",
+			values: `[{"name":"Saba_wner","namespace":"default"}]`,
+			want:   "agentClients",
+		},
+		{
+			name:   "name of the controller",
+			values: `[{"name":"mcing-controller","namespace":"default"}]`,
+			want:   "agentClients",
+		},
+		{
+			name:   "duplicate names",
+			values: `[{"name":"sabawner","namespace":"default"},{"name":"sabawner","namespace":"bots"}]`,
+			want:   "more than one client is named",
+		},
+		{
+			name:   "missing namespace",
+			values: `[{"name":"sabawner"}]`,
+			want:   "namespace",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Given: invalid clients
+			// When: the chart is rendered
+			_, err := render(t, "--set-json", "agentClients="+tt.values)
+
+			// Then: it fails
+			require.ErrorContains(t, err, tt.want)
+		})
+	}
+}
+
+func TestControllerCommonName(t *testing.T) {
+	t.Parallel()
+
+	// Given: the default values
+	// When: the chart is rendered
+	client := specOf(t, mustRender(t), "Certificate/mcing-agent-client-cert")
+
+	// Then: the certificate of the controller has the common name that mcing-agent allows everything
+	require.Equal(t, constants.AgentControllerCommonName, client["commonName"])
 }

@@ -55,3 +55,36 @@ spec:
   issuerRef:
     kind: Issuer
     name: {{ include "mcing.agentCAIssuerName" . }}
+{{- $names := dict }}
+{{- range .Values.agentClients }}
+{{- if hasKey $names .name }}
+{{- fail (printf "agentClients: more than one client is named %q" .name) }}
+{{- end }}
+{{- $_ := set $names .name true }}
+{{- $certName := printf "%s-client-%s" (include "mcing.fullname" $) .name }}
+---
+# Client certificate of a client of mcing-agent. The controller copies its Secret to the namespace of the client.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $certName }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" $ | nindent 4 }}
+spec:
+  commonName: {{ .name | quote }}
+  usages:
+    - client auth
+    - digital signature
+  secretName: {{ $certName }}
+  secretTemplate:
+    labels:
+      mcing.kmdkuk.com/agent-client-namespace: {{ .namespace | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: {{ include "mcing.agentCAIssuerName" $ }}
+{{- end }}

@@ -11,6 +11,7 @@ related:
   - internal/controller/minecraft_status.go
   - internal/controller/minecraft_address.go
   - internal/controller/minecraft_agent_cert.go
+  - internal/controller/agent_client_controller.go
   - api/v1alpha1/minecraft_validation.go
   - api/v1alpha1/minecraft_webhook.go
 update_when: the order of reconciliation, created resources, watched objects, validation rules, or webhook behavior change
@@ -115,6 +116,15 @@ The address is not set for a `ClusterIP` Service without mc-router, or while the
 - Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
 - A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`
+
+## Clients of mcing-agent
+
+`AgentClientReconciler` in `agent_client_controller.go` is a separate controller, named `agent-client`. It watches only Secrets:
+
+- a Secret in the controller namespace with the label `mcing.kmdkuk.com/agent-client-namespace`, which cert-manager issues for a registered client
+- a copy of it in another namespace, with the label `mcing.kmdkuk.com/agent-client-copy=true`
+
+It copies the issued Secret to the namespace in the label, under the same name, and deletes the copies with that name in other namespaces. The copies are not owned by anything, so it deletes them when the issued Secret or its label is removed. It copies only a certificate of a client (`validateClientCertificate`), and never overwrites a Secret that is not a copy. If the copy cannot be made because of such a Secret or a missing namespace, it tries again after a minute. [Why?](../adr/0010-agent-client-certificates.md)
 
 ## Pitfall
 

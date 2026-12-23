@@ -1,0 +1,21 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{.Name}}
+  namespace: {{.Namespace}}
+spec:
+  commonName: {{.Name}}
+  usages:
+    - client auth
+    - digital signature
+  secretName: {{.Name}}
+  secretTemplate:
+    labels:
+      mcing.kmdkuk.com/agent-client-namespace: {{.ClientNamespace}}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: mcing-agent-ca-issuer

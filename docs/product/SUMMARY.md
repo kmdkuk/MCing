@@ -18,6 +18,7 @@
   - [Health checks and metrics](monitoring.md)
   - [mc-router](mc-router.md)
   - [Graceful shutdown](shutdown.md)
+  - [Clients of mcing-agent](agent-clients.md)
 - [Architecture](architecture.md)
 
 # References

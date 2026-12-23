@@ -1,0 +1,5 @@
+agentClients:
+  - name: sabawner
+    namespace: default
+  - name: bot
+    namespace: bots
