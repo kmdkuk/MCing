@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3d037600.js";
+            window.path_to_searchindex_js = "searchindex-3df32482.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a6c2272.js"></script>
+        <script src="toc-f7a62e1b.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -257,6 +257,7 @@ update_when: the installation steps or controller flags change
 <tr><td><code>webhook.certManager.issuerRef</code></td><td>A self-signed Issuer</td><td>Issuer of the webhook certificate</td></tr>
 <tr><td><code>webhook.secretName</code></td><td><code>&lt;fullname&gt;-webhook-server-cert</code></td><td>Secret with the webhook certificate</td></tr>
 <tr><td><code>webhook.caBundle</code></td><td></td><td>CA of the webhook certificate, when <code>webhook.certManager.enabled</code> is false</td></tr>
+<tr><td><code>agentClients</code></td><td><code>[]</code></td><td><a href="agent-clients.html">Clients of mcing-agent</a>, each with a <code>name</code> and a <code>namespace</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -321,6 +322,8 @@ $ kubectl apply --server-side -f install.yaml
 </tbody>
 </table>
 </div>
+<p>If you use your own client certificate in <code>--agent-client-cert-dir</code>, its common name must be <code>mcing-controller</code>.
+mcing-agent lets other names call only the <a href="agent-clients.html#rpcs">RPCs for clients</a>.</p>
 <p>For the <code>--enable-mc-router</code> and <code>--mc-router-*</code> flags, see <a href="mc-router.html#enabling-mc-router">mc-router</a>.</p>
 <h2 id="upgrading-to-the-version-with-mutual-tls"><a class="header" href="#upgrading-to-the-version-with-mutual-tls">Upgrading to the version with mutual TLS</a></h2>
 <p>From this version, the controller connects to mcing-agent over mutual TLS. Upgrading works as follows:</p>
@@ -342,7 +345,29 @@ $ kubectl -n mcing-system delete certificates.cert-manager.io mcing-agent-ca mci
 $ kubectl -n mcing-system delete issuers.cert-manager.io mcing-agent-ca-issuer
 $ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
 </code></pre>
-<p>The Secrets <code>mcing-&lt;name&gt;-agent-tls</code> in the namespaces of the servers are deleted with each <code>Minecraft</code>.</p>
+<p>The Secrets <code>mcing-&lt;name&gt;-agent-tls</code> in the namespaces of the servers are deleted with each <code>Minecraft</code>.
+If you registered clients, also see <a href="#clients-of-mcing-agent-and-versions">below</a>.</p>
+<h2 id="clients-of-mcing-agent-and-versions"><a class="header" href="#clients-of-mcing-agent-and-versions">Clients of mcing-agent and versions</a></h2>
+<p>An agent of a version without <a href="agent-clients.html">clients</a> allows every RPC to any client certificate.
+After an upgrade, this stays so for each server until its Pod restarts with the new mcing-agent.</p>
+<p>Before you roll back to such a version, remove the clients, because its controller does not delete their Secrets:</p>
+<ol>
+<li>
+<p>Delete the Certificates of the clients, or remove them from <code>agentClients</code></p>
+</li>
+<li>
+<p>Delete their issued Secrets:</p>
+<pre><code class="language-console">$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/agent-client-namespace
+</code></pre>
+</li>
+<li>
+<p>Check that the controller has deleted the copies. This must list nothing:</p>
+<pre><code class="language-console">$ kubectl get secrets -A -l mcing.kmdkuk.com/agent-client-copy=true
+</code></pre>
+</li>
+</ol>
+<p>The old agent allows every RPC to a client that still has its certificate.
+If a client may have kept it, also <a href="#replacing-the-ca">replace the CA</a>.</p>
 <h2 id="upgrading-to-the-version-with-https-metrics"><a class="header" href="#upgrading-to-the-version-with-https-metrics">Upgrading to the version with HTTPS metrics</a></h2>
 <p>From this version, <code>/metrics</code> is served over HTTPS on port 8443 and requires authentication and authorization.
 Plain HTTP on port 8080 is gone, so change every reader of the metrics as described in <a href="monitoring.html#reading-the-metrics">Reading the metrics</a>:
@@ -370,10 +395,12 @@ The account that runs <code>helm upgrade</code> needs the permission to create t
 To use a new CA at once, delete the issued Secrets in <code>mcing-system</code> after the CA Secret <code>mcing-agent-ca</code> is renewed:</p>
 <pre><code class="language-console">$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
 $ kubectl -n mcing-system delete secrets mcing-agent-client-cert metrics-server-cert
+$ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/agent-client-namespace
 </code></pre>
-<p>cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
+<p>cert-manager issues them again, the controller copies the agent and client certificates, and both sides load the new files without restarts.
 The periodic sync fails until all of them are issued again.
-Give the new <code>ca.crt</code> to the readers of the <a href="monitoring.html#reading-the-metrics">metrics</a> that have a copy of it.</p>
+Give the new <code>ca.crt</code> to the readers of the <a href="monitoring.html#reading-the-metrics">metrics</a> that have a copy of it.
+The Secrets of <a href="agent-clients.html">clients</a> in their namespaces disappear until then. Running Pods keep their files.</p>
 <p>With Helm, the CA Secret is <code>&lt;fullname&gt;-agent-ca</code>, the client certificate Secret is <code>&lt;fullname&gt;-agent-client-cert</code> and the metrics certificate Secret is <code>&lt;fullname&gt;-metrics-server-cert</code>, in the release namespace.</p>
 
                     </main>

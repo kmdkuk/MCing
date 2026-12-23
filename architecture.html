@@ -50,10 +50,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3d037600.js";
+            window.path_to_searchindex_js = "searchindex-3df32482.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-1a6c2272.js"></script>
+        <script src="toc-f7a62e1b.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -324,6 +324,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tr><td>Certificate <code>mcing-agent-client-cert</code></td><td>Client certificate of the controller, mounted at <code>/etc/mcing/agent-client-tls</code></td></tr>
 <tr><td>Certificate <code>metrics-cert</code> (Secret <code>metrics-server-cert</code>)</td><td>Server certificate of the <a href="monitoring.html#reading-the-metrics">metrics endpoint</a> of the controller. It has only <code>server auth</code>, so it cannot call an agent</td></tr>
 <tr><td>Certificate <code>mcing-agent.&lt;namespace&gt;.&lt;name&gt;</code></td><td>Created by the controller for each <code>Minecraft</code>. Its DNS name is <code>mcing-&lt;name&gt;-0.mcing-&lt;name&gt;-headless.&lt;namespace&gt;.svc</code></td></tr>
+<tr><td>Certificates of <a href="agent-clients.html">clients</a></td><td>Created by an administrator. The controller copies each issued Secret to the namespace of the client</td></tr>
 </tbody>
 </table>
 </div>
@@ -333,6 +334,8 @@ A finalizer on the <code>Minecraft</code> deletes the Certificate and its Secret
 <ul>
 <li>The agent accepts only client certificates with the <code>client auth</code> usage signed by the CA.
 Agent certificates have only <code>server auth</code>, so one agent cannot call another</li>
+<li>The agent authorizes each RPC by the common name of the client certificate. The controller (<code>mcing-controller</code>) may call
+every RPC, and <a href="agent-clients.html">other clients</a> only <code>GetPlayerList</code>, <code>Kick</code>, <code>Say</code> and <code>Tell</code></li>
 <li>The controller connects to the Pod IP and checks that the agent certificate has the DNS name of that Pod</li>
 <li>Both sides read the files again when they change, so renewed certificates are used without restarts.
 A new CA reaches an agent only when its certificate is renewed and copied, so the CA is valid for 10 years</li>
@@ -345,7 +348,7 @@ The <code>preStop</code> hook of the <code>minecraft</code> container uses the s
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="shutdown.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="agent-clients.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -359,7 +362,7 @@ The <code>preStop</code> hook of the <code>minecraft</code> container uses the s
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="shutdown.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="agent-clients.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
