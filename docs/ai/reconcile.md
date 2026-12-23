@@ -21,7 +21,7 @@ A `Minecraft` resource first passes the webhook (`api/v1alpha1/minecraft_webhook
 Validation requires:
 
 - a volume claim template named `minecraft-data`, or `existingDataClaimName` instead. With `existingDataClaimName`, `volumeClaimTemplates` must be empty, the claim name must be a valid object name, and the pod template must not define a volume named `minecraft-data`
-- on update, that `existingDataClaimName` is not set, changed or removed. See [ADR 0007](../adr/0007-existing-data-claim.md)
+- on update, that `volumeClaimTemplates` is not changed, and `existingDataClaimName` is not set, changed or removed. See [ADR 0007](../adr/0007-existing-data-claim.md)
 - a container named `minecraft` with the `EULA` environment variable
 - that the container does not use the reserved ports 25565 and 25575, or their names
 

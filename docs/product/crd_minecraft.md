@@ -68,7 +68,7 @@ MinecraftSpec defines the desired state of Minecraft.
 | Field | Description | Scheme | Required |
 | ----- | ----------- | ------ | -------- |
 | podTemplate | PodTemplate is a `Pod` template for Minecraft server container. | [PodTemplateSpec](#podtemplatespec) | true |
-| volumeClaimTemplates | PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft. A claim named \"minecraft-data\" must be included in the list unless `existingDataClaimName` is set. It must be empty when `existingDataClaimName` is set. | [][PersistentVolumeClaim](#persistentvolumeclaim) | false |
+| volumeClaimTemplates | PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft. A claim named \"minecraft-data\" must be included in the list unless `existingDataClaimName` is set. It must be empty when `existingDataClaimName` is set. It cannot be changed after creation. | [][PersistentVolumeClaim](#persistentvolumeclaim) | false |
 | existingDataClaimName | ExistingDataClaimName is the name of an existing `PersistentVolumeClaim` in the same namespace. It is mounted at /data instead of a claim created from `volumeClaimTemplates`. Use it to bring existing world data into MCing. MCing does not own or delete this claim. It cannot be set, changed or removed after creation. | *string | false |
 | serviceTemplate | ServiceTemplate is a `Service` template. | *[ServiceTemplate](#servicetemplate) | false |
 | ops | operators on server. exec /op or /deop | [Ops](#ops) | false |

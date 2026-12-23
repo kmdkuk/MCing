@@ -22,6 +22,7 @@ type MinecraftSpec struct {
 	// PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft.
 	// A claim named "minecraft-data" must be included in the list unless `existingDataClaimName` is set.
 	// It must be empty when `existingDataClaimName` is set.
+	// It cannot be changed after creation.
 	// +kubebuilder:validation:MaxItems=1
 	// +optional
 	VolumeClaimTemplates []PersistentVolumeClaim `json:"volumeClaimTemplates,omitempty"`

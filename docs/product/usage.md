@@ -3,7 +3,8 @@ related:
   - config/samples/
   - internal/controller/minecraft_statefulset.go
   - internal/controller/minecraft_service.go
-update_when: the resources created for a server, their names, or the way to reach a server change
+  - api/v1alpha1/minecraft_validation.go
+update_when: the resources created for a server, their names, the way to reach a server, or the validation of volumeClaimTemplates change
 -->
 
 # Usage
@@ -90,6 +91,21 @@ update_when: the resources created for a server, their names, or the way to reac
     ```console
     kubectl port-forward svc/mcing-minecraft-sample 25565:25565
     ```
+
+## Changing the data volume
+
+`volumeClaimTemplates` cannot be changed after the `Minecraft` resource is created, because Kubernetes does not allow it for a StatefulSet. Such an update is rejected.
+
+To grow the volume, edit the `PersistentVolumeClaim` directly. Its storage class must have `allowVolumeExpansion: true`:
+
+```console
+kubectl patch persistentvolumeclaims minecraft-data-mcing-minecraft-sample-0 \
+  -p '{"spec":{"resources":{"requests":{"storage":"5Gi"}}}}'
+```
+
+After that, `volumeClaimTemplates` still shows the old size and no longer matches the real claim. This is expected: leave it as it is. MCing does not change the size of an existing claim.
+
+For any other change, such as the storage class, delete the `Minecraft` resource and create it again. This deletes the claim and the world in it, so [download the data](backup.md) first. To start the new server with that world, see [Bring existing data](existing-data.md).
 
 ## Features
 
