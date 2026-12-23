@@ -13,6 +13,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 	"github.com/kmdkuk/mcing/pkg/config"
@@ -218,4 +220,30 @@ func startedConfigHash(pod *corev1.Pod) (string, bool) {
 		return strings.TrimSpace(t.Message), true
 	}
 	return "", false
+}
+
+// podStatusChanged passes Pod updates only when the configuration hash recorded by mcing-init or
+// what the Ready condition tells about the Pod changes, so other probe and status updates of the Pod
+// do not trigger a reconcile. Creates and deletes always pass.
+func podStatusChanged() predicate.Funcs {
+	return predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldPod, ok := e.ObjectOld.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			newPod, ok := e.ObjectNew.(*corev1.Pod)
+			if !ok {
+				return true
+			}
+			oldHash, oldOK := startedConfigHash(oldPod)
+			newHash, newOK := startedConfigHash(newPod)
+			if oldOK != newOK || oldHash != newHash {
+				return true
+			}
+			oldStatus, oldReason, oldMessage := podReadiness(oldPod)
+			newStatus, newReason, newMessage := podReadiness(newPod)
+			return oldStatus != newStatus || oldReason != newReason || oldMessage != newMessage
+		},
+	}
 }

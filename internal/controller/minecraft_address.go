@@ -6,6 +6,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
@@ -93,11 +95,29 @@ func (r *MinecraftReconciler) gatewayServiceKey() types.NamespacedName {
 	return types.NamespacedName{Namespace: r.gatewayConfig.Namespace, Name: constants.MCRouterAppName}
 }
 
-// mapGatewayService maps the Service of mc-router to every Minecraft, because the address of each has its port.
-func (r *MinecraftReconciler) mapGatewayService(ctx context.Context, obj client.Object) []reconcile.Request {
-	if !r.gatewayConfig.Enabled || client.ObjectKeyFromObject(obj) != r.gatewayServiceKey() {
-		return nil
-	}
+// gatewayPortChanged passes only events of the Service of mc-router that can change the port in the addresses,
+// because each event it passes reconciles every Minecraft.
+func (r *MinecraftReconciler) gatewayPortChanged() predicate.Predicate {
+	isGateway := predicate.NewPredicateFuncs(func(obj client.Object) bool {
+		return client.ObjectKeyFromObject(obj) == r.gatewayServiceKey()
+	})
+	return predicate.And(isGateway, predicate.Funcs{
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldSvc, ok := e.ObjectOld.(*corev1.Service)
+			if !ok {
+				return true
+			}
+			newSvc, ok := e.ObjectNew.(*corev1.Service)
+			if !ok {
+				return true
+			}
+			return servicePort(oldSvc, constants.MCRouterPortName) != servicePort(newSvc, constants.MCRouterPortName)
+		},
+	})
+}
+
+// mapAllMinecrafts maps the Service of mc-router to every Minecraft, because the address of each has its port.
+func (r *MinecraftReconciler) mapAllMinecrafts(ctx context.Context, _ client.Object) []reconcile.Request {
 	mcs := &mcingv1alpha1.MinecraftList{}
 	if err := r.List(ctx, mcs); err != nil {
 		r.log.Error(err, "failed to list Minecraft for the Service of mc-router")

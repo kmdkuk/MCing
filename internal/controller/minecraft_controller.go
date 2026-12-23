@@ -13,9 +13,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
-	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
-	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
@@ -260,41 +258,18 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: a.GetNamespace(), Name: name}}}
 		},
 	)
-	return ctrl.NewControllerManagedBy(mgr).
+	b := ctrl.NewControllerManagedBy(mgr).
 		For(&mcingv1alpha1.Minecraft{}).
 		Owns(&appsv1.StatefulSet{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ConfigMap{}).
 		Owns(&corev1.Secret{}).
 		Watches(&corev1.ConfigMap{}, configMapHandler).
-		Watches(&corev1.Service{}, handler.EnqueueRequestsFromMapFunc(r.mapGatewayService)).
 		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(podStatusChanged())).
-		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.mapIssuedSecret)).
-		Complete(r)
-}
-
-// podStatusChanged passes Pod updates only when the configuration hash recorded by mcing-init or
-// what the Ready condition tells about the Pod changes, so other probe and status updates of the Pod
-// do not trigger a reconcile. Creates and deletes always pass.
-func podStatusChanged() predicate.Funcs {
-	return predicate.Funcs{
-		UpdateFunc: func(e event.UpdateEvent) bool {
-			oldPod, ok := e.ObjectOld.(*corev1.Pod)
-			if !ok {
-				return true
-			}
-			newPod, ok := e.ObjectNew.(*corev1.Pod)
-			if !ok {
-				return true
-			}
-			oldHash, oldOK := startedConfigHash(oldPod)
-			newHash, newOK := startedConfigHash(newPod)
-			if oldOK != newOK || oldHash != newHash {
-				return true
-			}
-			oldStatus, oldReason, oldMessage := podReadiness(oldPod)
-			newStatus, newReason, newMessage := podReadiness(newPod)
-			return oldStatus != newStatus || oldReason != newReason || oldMessage != newMessage
-		},
+		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.mapIssuedSecret))
+	if r.gatewayConfig.Enabled {
+		b = b.Watches(&corev1.Service{}, handler.EnqueueRequestsFromMapFunc(r.mapAllMinecrafts),
+			builder.WithPredicates(r.gatewayPortChanged()))
 	}
+	return b.Complete(r)
 }

@@ -105,7 +105,7 @@ The address is not set for a `ClusterIP` Service without mc-router, or while the
 
 - Changes of a `Minecraft` resource, or of the StatefulSet, Services, ConfigMap and Secrets it owns
 - Changes of a Pod with the labels of MCing, mapped by `app.kubernetes.io/instance`. The Pod is owned by the StatefulSet. An update passes only if the configuration hash, or the status, reason or message of `Ready` that follow from the Pod, change
-- With mc-router enabled, changes of the Service `mc-router`, mapped to every `Minecraft` resource
+- With mc-router enabled, changes of the Service `mc-router`, mapped to every `Minecraft` resource. An update passes only if the port that players connect to changes
 - Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
 - A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`

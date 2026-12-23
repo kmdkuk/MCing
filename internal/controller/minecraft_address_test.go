@@ -7,6 +7,7 @@ import (
 	. "github.com/onsi/ginkgo/v2" //nolint:revive // dot imports for tests
 	. "github.com/onsi/gomega"    //nolint:revive // dot imports for tests
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -103,8 +104,8 @@ func expectAddress(ctx context.Context, mc *mcingv1alpha1.Minecraft, want *mcing
 	Eventually(func(g Gomega) {
 		got := &mcingv1alpha1.Minecraft{}
 		g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got)).To(Succeed())
-		// The conditions are written together with the address, so they tell that the status is up to date.
-		g.Expect(got.Status.Conditions).NotTo(BeEmpty())
+		// The Ready condition is written together with the address, so it tells that the address was considered.
+		g.Expect(meta.FindStatusCondition(got.Status.Conditions, mcingv1alpha1.ConditionReady)).NotTo(BeNil())
 		g.Expect(got.Status.Address).To(Equal(want))
 	}).Should(Succeed())
 }
@@ -158,6 +159,17 @@ var _ = Describe("Address in the status without mc-router", func() {
 		expectAddress(ctx, mc, &mcingv1alpha1.ServerAddress{
 			Type: mcingv1alpha1.AddressTypeLoadBalancer, Host: "192.0.2.1", Port: constants.ServerPort,
 		})
+
+		// When: the Service becomes a NodePort again
+		setServiceType(ctx, mc, corev1.ServiceTypeNodePort)
+
+		// Then: the host is removed
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)).To(Succeed())
+			g.Expect(mc.Status.Address).NotTo(BeNil())
+			g.Expect(mc.Status.Address.Type).To(Equal(mcingv1alpha1.AddressTypeNodePort))
+			g.Expect(mc.Status.Address.Host).To(BeEmpty())
+		}).Should(Succeed())
 	})
 })
 
@@ -221,5 +233,19 @@ var _ = Describe("Address in the status with mc-router", func() {
 		// Then: the address has it
 		want.Host = "survival.example.com"
 		expectAddress(ctx, mc, want)
+
+		// When: the Service of mc-router becomes a LoadBalancer
+		svc.Spec.Type = corev1.ServiceTypeLoadBalancer
+		Expect(k8sClient.Update(ctx, svc)).To(Succeed())
+
+		// Then: the address has the port of the Service
+		want.Port = constants.MCRouterPort
+		expectAddress(ctx, mc, want)
+
+		// When: the Service of mc-router is deleted
+		Expect(k8sClient.Delete(ctx, svc)).To(Succeed())
+
+		// Then: the address is removed
+		expectAddress(ctx, mc, nil)
 	})
 })

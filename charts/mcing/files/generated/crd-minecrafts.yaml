@@ -9167,6 +9167,8 @@ spec:
                     port:
                       description: Port is the port that players connect to.
                       format: int32
+                      maximum: 65535
+                      minimum: 1
                       type: integer
                     type:
                       description: 'Type tells how the server is exposed: `MCRouter`, `LoadBalancer` or `NodePort`.'
