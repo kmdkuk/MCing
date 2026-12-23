@@ -68,12 +68,12 @@ The RCON library reads one packet of 4096 bytes for each response, and the rest 
 
 ## Shutdown
 
-`server.Stopper` (`pkg/server/stop.go`) runs `save-all flush` and then `stop`, even if the save fails, and waits until the server closes the RCON connection. It runs at most once; later callers wait for the same result. Two triggers share it, because Kubernetes runs the `preStop` hook of `minecraft` and sends `SIGTERM` to the agent at the same time:
+`server.Stopper` (`pkg/server/stop.go`) runs `save-all flush` and then `stop`, even if the save fails, and waits until the server closes the RCON connection. Concurrent callers share one run. Two triggers share it, because Kubernetes runs the `preStop` hook of `minecraft` and sends `SIGTERM` to the agent at the same time:
 
 - the `Stop` RPC, called by `mcing-agent client stop` in the `preStop` hook
 - `SIGTERM` to the agent. The agent stops serving gRPC only after the sequence ends, so the RPC is not cut off
 
-The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. After `Stop`, later commands can reach a restarted server again, but the shutdown sequence does not run a second time.
+The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. The `minecraft` container can restart while the agent keeps running, for example after a failed liveness probe, so a call after the end of a run starts the sequence again. If an earlier run stopped the server and the RCON port now refuses connections, the server has not started again, and the call returns the earlier result. So the hook succeeds even if it calls `Stop` after the sequence of `SIGTERM` has ended.
 
 ## Adding an RPC
 

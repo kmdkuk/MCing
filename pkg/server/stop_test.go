@@ -3,18 +3,22 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
 	"go.uber.org/zap"
 
 	"github.com/kmdkuk/mcing/pkg/proto"
+	"github.com/kmdkuk/mcing/pkg/rcon"
 )
 
 // recordingConsole records the commands and closes the connection after "stop".
+// It then refuses connections until Restart is called.
 type recordingConsole struct {
 	mu       sync.Mutex
 	commands []string
@@ -36,6 +40,9 @@ func newRecordingConsole() *recordingConsole {
 func (c *recordingConsole) Write(cmd string) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.stopped {
+		return 0, fmt.Errorf("%w: %w", rcon.ErrNotConnected, syscall.ECONNREFUSED)
+	}
 	c.commands = append(c.commands, cmd)
 	if err := c.writeErr[cmd]; err != nil {
 		return 0, err
@@ -64,6 +71,20 @@ func (c *recordingConsole) Commands() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return slices.Clone(c.commands)
+}
+
+// Restart starts the server again after "stop".
+func (c *recordingConsole) Restart() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopped = false
+}
+
+// SetWriteErr sets the error of a command. A nil err clears it.
+func (c *recordingConsole) SetWriteErr(cmd string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.writeErr[cmd] = err
 }
 
 func newTestService(conn *recordingConsole) agentService {
@@ -161,5 +182,88 @@ func TestStopRPCSaveFailure(t *testing.T) {
 	}
 	if got, want := conn.Commands(), []string{"save-all flush", "stop"}; !slices.Equal(got, want) {
 		t.Errorf("commands = %v, want %v", got, want)
+	}
+}
+
+func TestStopRPCAfterRestart(t *testing.T) {
+	// Given: a server that has started again after it was stopped
+	conn := newRecordingConsole()
+	s := newTestService(conn)
+	if _, err := s.Stop(context.Background(), &proto.StopRequest{}); err != nil {
+		t.Fatalf("first Stop() error = %v", err)
+	}
+	conn.Restart()
+
+	// When: Stop is called again
+	_, err := s.Stop(context.Background(), &proto.StopRequest{})
+	// Then: the sequence runs for the new server too
+	if err != nil {
+		t.Fatalf("second Stop() error = %v", err)
+	}
+	want := []string{"save-all flush", "stop", "save-all flush", "stop"}
+	if got := conn.Commands(); !slices.Equal(got, want) {
+		t.Errorf("commands = %v, want %v", got, want)
+	}
+}
+
+func TestStopRPCAlreadyStoppedKeepsSaveError(t *testing.T) {
+	// Given: a server that failed to save and then stopped
+	conn := newRecordingConsole()
+	saveErr := errors.New("broken pipe")
+	conn.SetWriteErr("save-all flush", saveErr)
+	s := newTestService(conn)
+	if _, err := s.Stop(context.Background(), &proto.StopRequest{}); !errors.Is(err, saveErr) {
+		t.Fatalf("first Stop() error = %v, want %v", err, saveErr)
+	}
+
+	// When: Stop is called while the server is still stopped, more than once
+	for range 2 {
+		_, err := s.Stop(context.Background(), &proto.StopRequest{})
+
+		// Then: it returns the result of the run that stopped the server
+		if !errors.Is(err, saveErr) || errors.Is(err, syscall.ECONNREFUSED) {
+			t.Errorf("Stop() error = %v, want only %v", err, saveErr)
+		}
+	}
+}
+
+func TestStopRPCRetriesAfterFailure(t *testing.T) {
+	// Given: a server that could not be reached by the first call
+	conn := newRecordingConsole()
+	conn.SetWriteErr("save-all flush", syscall.ECONNREFUSED)
+	conn.SetWriteErr("stop", syscall.ECONNREFUSED)
+	s := newTestService(conn)
+	if _, err := s.Stop(context.Background(), &proto.StopRequest{}); !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Fatalf("first Stop() error = %v, want %v", err, syscall.ECONNREFUSED)
+	}
+	conn.SetWriteErr("save-all flush", nil)
+	conn.SetWriteErr("stop", nil)
+
+	// When: Stop is called again
+	_, err := s.Stop(context.Background(), &proto.StopRequest{})
+	// Then: it does not return the earlier error
+	if err != nil {
+		t.Errorf("second Stop() error = %v", err)
+	}
+}
+
+func TestStopRPCAfterRestartReportsOtherErrors(t *testing.T) {
+	// Given: a restarted server that rejects the RCON password
+	conn := newRecordingConsole()
+	s := newTestService(conn)
+	if _, err := s.Stop(context.Background(), &proto.StopRequest{}); err != nil {
+		t.Fatalf("first Stop() error = %v", err)
+	}
+	conn.Restart()
+	authErr := errors.New("authentication failed")
+	conn.SetWriteErr("save-all flush", authErr)
+	conn.SetWriteErr("stop", authErr)
+
+	// When: Stop is called again
+	_, err := s.Stop(context.Background(), &proto.StopRequest{})
+
+	// Then: the error is not taken for a stopped server
+	if !errors.Is(err, authErr) {
+		t.Errorf("second Stop() error = %v, want %v", err, authErr)
 	}
 }
