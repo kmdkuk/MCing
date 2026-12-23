@@ -89,16 +89,24 @@ func Test_managerProcess_do_updatesMetricsIndependently(t *testing.T) {
 		tickRateErr   error
 		wantPlayers   int
 		wantTickRate  int
+		wantErr       error
 	}{
-		{name: "GetTickRate fails", tickRateErr: errTickRate, wantPlayers: 1},
-		{name: "GetPlayerList fails", playerListErr: errPlayerList, wantTickRate: 1},
+		{name: "GetTickRate fails", tickRateErr: errTickRate, wantPlayers: 1, wantErr: errTickRate},
+		{name: "GetPlayerList fails", playerListErr: errPlayerList, wantTickRate: 1, wantErr: errPlayerList},
+		{
+			name:        "GetTickRate is not supported",
+			tickRateErr: status.Error(codes.Unimplemented, "unsupported"),
+			wantPlayers: 1,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Given: an agent that fails one of the two RPCs
+			// Given: an agent that fails one of the two RPCs, and all series of the resource
 			name := types.NamespacedName{Namespace: "ns", Name: "mc"}
 			mc := newTestMinecraft(name)
 			m, reg := newTestServerMetrics(t)
+			m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
+			m.setTickRate(name, 19)
 			var synced bool
 			conn := &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
 				getPlayerListFunc: func(
@@ -127,15 +135,17 @@ func Test_managerProcess_do_updatesMetricsIndependently(t *testing.T) {
 			// When: the operation runs
 			err := p.do(context.Background())
 
-			// Then: the other series is exported and the sync runs
-			if err == nil {
-				t.Fatal("do() error = nil, want error")
+			// Then: only the series of the failed RPC are removed, and the sync runs
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("do() error = %v, want %v", err, tt.wantErr)
 			}
 			if !synced {
 				t.Error("the operators are not synced")
 			}
-			if n, err := testutil.GatherAndCount(reg, "mcing_players_online"); err != nil || n != tt.wantPlayers {
-				t.Errorf("GatherAndCount(mcing_players_online) = %d, %v, want %d", n, err, tt.wantPlayers)
+			for _, metric := range []string{"mcing_players_online", "mcing_players_max"} {
+				if n, err := testutil.GatherAndCount(reg, metric); err != nil || n != tt.wantPlayers {
+					t.Errorf("GatherAndCount(%s) = %d, %v, want %d", metric, n, err, tt.wantPlayers)
+				}
 			}
 			if n, err := testutil.GatherAndCount(reg, "mcing_ticks_per_second"); err != nil || n != tt.wantTickRate {
 				t.Errorf("GatherAndCount(mcing_ticks_per_second) = %d, %v, want %d", n, err, tt.wantTickRate)

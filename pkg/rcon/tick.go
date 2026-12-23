@@ -14,7 +14,8 @@ var ErrTickRateUnsupported = errors.New("the server does not report the tick rat
 var (
 	// tpsPattern matches the 1-minute value in the output of `tps` of Spigot and Paper, for example
 	// "TPS from last 1m, 5m, 15m: 7.4, 7.4, 7.4". Older versions mark a value over 20 with "*".
-	tpsPattern = regexp.MustCompile(`TPS from last 1m, 5m, 15m:\s*\*?(\d+(?:\.\d+)?)`)
+	// The end of the number is checked, so that a value in another format is not cut off to a wrong one.
+	tpsPattern = regexp.MustCompile(`TPS from last 1m, 5m, 15m:\s*\*?(\d+(?:\.\d+)?)(?:,\s|\s|$)`)
 	// tickQueryPattern matches the target tick rate and the average time per tick in the output of
 	// `tick query` of vanilla 1.20.3 and later. The optional group tells that the game is sprinting.
 	// RCON joins separate messages without a newline, so the pattern must not be anchored to lines.

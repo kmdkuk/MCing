@@ -42,6 +42,19 @@ func TestTickRate(t *testing.T) {
 		{name: "tps of Paper", tps: "§6TPS from last 1m, 5m, 15m: §c7.4§r, §c7.4§r, §c7.4\n§r", want: 7.4},
 		{name: "tps over 20 with a mark", tps: "§6TPS from last 1m, 5m, 15m: §a*20.0, §a*20.0, §a*20.0", want: 20},
 		{name: "tps over 20", tps: "TPS from last 1m, 5m, 15m: 20.02, 20.0, 20.0", want: 20.02},
+		{name: "tps with one value", tps: "TPS from last 1m, 5m, 15m: 19.5", want: 19.5},
+		{
+			name:  "tps with decimal commas",
+			tps:   "TPS from last 1m, 5m, 15m: 19,5, 20,0, 20,0",
+			query: tickQuery(tickQueryRunning, "20.0", "100.0"),
+			want:  10,
+		},
+		{
+			name:    "tps in an unknown number format",
+			tps:     "TPS from last 1m, 5m, 15m: 19.5.1, 20.0, 20.0",
+			query:   oldUnknownTick,
+			wantErr: ErrTickRateUnsupported,
+		},
 		{
 			name:  "running",
 			tps:   vanillaUnknownTPS,
