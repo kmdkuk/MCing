@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3df32482.js";
+            window.path_to_searchindex_js = "searchindex-9f268555.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -209,6 +209,12 @@
 <p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-GetTickRateRequest">GetTickRateRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetTickRateResponse">GetTickRateResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-KickRequest">KickRequest</a></p>
 </li>
 <li>
@@ -296,6 +302,24 @@
 <tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
 <tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
 <tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-GetTickRateRequest"></a></p>
+<h3 id="gettickraterequest"><a class="header" href="#gettickraterequest">GetTickRateRequest</a></h3>
+<p>GetTickRateRequest is the request message to get the tick rate of the server via rcon.
+The agent executes <code>/tps</code>, and <code>/tick query</code> if the server does not answer <code>/tps</code>.
+A request fails with Unimplemented when the server supports neither.</p>
+<p><a name="mcing-GetTickRateResponse"></a></p>
+<h3 id="gettickrateresponse"><a class="header" href="#gettickrateresponse">GetTickRateResponse</a></h3>
+<p>GetTickRateResponse is the response message of GetTickRate.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>ticks_per_second</td><td><a href="#double">double</a></td><td></td><td>ticks_per_second is the number of ticks per second of the server. It is the 1-minute value that the server measures with <code>/tps</code>, or a value converted from the average time per tick of <code>/tick query</code>.</td></tr>
 </tbody>
 </table>
 </div>
@@ -470,6 +494,7 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
 <tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
 <tr><td>GetPlayerList</td><td><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></td><td><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></td><td></td></tr>
+<tr><td>GetTickRate</td><td><a href="#mcing-GetTickRateRequest">GetTickRateRequest</a></td><td><a href="#mcing-GetTickRateResponse">GetTickRateResponse</a></td><td></td></tr>
 <tr><td>Kick</td><td><a href="#mcing-KickRequest">KickRequest</a></td><td><a href="#mcing-KickResponse">KickResponse</a></td><td></td></tr>
 <tr><td>Say</td><td><a href="#mcing-SayRequest">SayRequest</a></td><td><a href="#mcing-SayResponse">SayResponse</a></td><td></td></tr>
 <tr><td>Tell</td><td><a href="#mcing-TellRequest">TellRequest</a></td><td><a href="#mcing-TellResponse">TellResponse</a></td><td></td></tr>

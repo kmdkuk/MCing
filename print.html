@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3df32482.js";
+            window.path_to_searchindex_js = "searchindex-9f268555.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -958,6 +958,7 @@ related:
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
+  - pkg/rcon/tick.go
 update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
 -->
 <h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
@@ -1025,7 +1026,7 @@ $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 The condition follows the readiness of the Pod, so a probe that you set yourself decides it.</p>
 <h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
 <p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>), see <a href="#reading-the-metrics">Reading the metrics</a>.
-They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the result of <code>/list</code> over RCON.</p>
+They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the players and the tick rate over RCON.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1034,11 +1035,33 @@ They are updated at every <code>--check-interval</code> by the periodic sync, wh
 <tbody>
 <tr><td><code>mcing_players_online</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Number of players online</td></tr>
 <tr><td><code>mcing_players_max</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Maximum number of players</td></tr>
+<tr><td><code>mcing_ticks_per_second</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Number of ticks per second, <a href="#tick-rate">measured or converted</a></td></tr>
 </tbody>
 </table>
 </div>
 <p>The labels are the name and namespace of the <code>Minecraft</code> resource.
-A series is removed when the controller cannot get the number of players, for example while the server starts or is paused by auto-pause, and when the <code>Minecraft</code> resource is deleted.</p>
+The players come from <code>/list</code>. Each metric is removed on its own when the controller cannot get its value, for example while the server starts or is paused by auto-pause.
+All series of a server are removed when the <code>Minecraft</code> resource is deleted.</p>
+<h3 id="tick-rate"><a class="header" href="#tick-rate">Tick rate</a></h3>
+<p><code>mcing_ticks_per_second</code> holds one of two kinds of values, depending on what the server answers.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Server</th><th>Command</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>Spigot, Paper and others with <code>/tps</code></td><td><code>/tps</code></td><td>Measured by the server, the average of the last minute. It can be a little over 20</td></tr>
+<tr><td>Vanilla 1.20.3 and later</td><td><code>/tick query</code></td><td>Converted from the average time per tick of recent ticks (100 in the output): <code>min(target, 1000 / milliseconds)</code></td></tr>
+<tr><td>Vanilla before 1.20.3</td><td>None</td><td>No series</td></tr>
+</tbody>
+</table>
+</div>
+<p>A converted value tells what the server can keep up with, so it reacts faster than the 1-minute value and never exceeds the target tick rate. Keep this in mind when you compare servers of different types.</p>
+<ul>
+<li>While the game is sprinting (<code>/tick sprint</code>), the converted value has no upper limit</li>
+<li>While the game is frozen (<code>/tick freeze</code>), the converted value is normally the target, 20 by default. It is the rate of the server loop, not of the frozen world</li>
+</ul>
+<p>A server without a value has no series. It is never 0 or 20 as a filler.</p>
 <h2 id="reading-the-metrics"><a class="header" href="#reading-the-metrics">Reading the metrics</a></h2>
 <p><code>/metrics</code> is served over HTTPS. Every request is authenticated and authorized by the Kubernetes API server.</p>
 <div class="table-wrapper">
@@ -1731,6 +1754,12 @@ update_when: a custom resource is added or removed
 <p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-GetTickRateRequest">GetTickRateRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetTickRateResponse">GetTickRateResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-KickRequest">KickRequest</a></p>
 </li>
 <li>
@@ -1818,6 +1847,24 @@ update_when: a custom resource is added or removed
 <tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
 <tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
 <tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-GetTickRateRequest"></a></p>
+<h3 id="gettickraterequest"><a class="header" href="#gettickraterequest">GetTickRateRequest</a></h3>
+<p>GetTickRateRequest is the request message to get the tick rate of the server via rcon.
+The agent executes <code>/tps</code>, and <code>/tick query</code> if the server does not answer <code>/tps</code>.
+A request fails with Unimplemented when the server supports neither.</p>
+<p><a name="mcing-GetTickRateResponse"></a></p>
+<h3 id="gettickrateresponse"><a class="header" href="#gettickrateresponse">GetTickRateResponse</a></h3>
+<p>GetTickRateResponse is the response message of GetTickRate.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>ticks_per_second</td><td><a href="#double">double</a></td><td></td><td>ticks_per_second is the number of ticks per second of the server. It is the 1-minute value that the server measures with <code>/tps</code>, or a value converted from the average time per tick of <code>/tick query</code>.</td></tr>
 </tbody>
 </table>
 </div>
@@ -1992,6 +2039,7 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 <tr><td>SaveOn</td><td><a href="#mcing-SaveOnRequest">SaveOnRequest</a></td><td><a href="#mcing-SaveOnResponse">SaveOnResponse</a></td><td></td></tr>
 <tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
 <tr><td>GetPlayerList</td><td><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></td><td><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></td><td></td></tr>
+<tr><td>GetTickRate</td><td><a href="#mcing-GetTickRateRequest">GetTickRateRequest</a></td><td><a href="#mcing-GetTickRateResponse">GetTickRateResponse</a></td><td></td></tr>
 <tr><td>Kick</td><td><a href="#mcing-KickRequest">KickRequest</a></td><td><a href="#mcing-KickResponse">KickResponse</a></td><td></td></tr>
 <tr><td>Say</td><td><a href="#mcing-SayRequest">SayRequest</a></td><td><a href="#mcing-SayResponse">SayResponse</a></td><td></td></tr>
 <tr><td>Tell</td><td><a href="#mcing-TellRequest">TellRequest</a></td><td><a href="#mcing-TellResponse">TellResponse</a></td><td></td></tr>
