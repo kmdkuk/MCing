@@ -43,6 +43,11 @@ func (s *SyncConsole) Read() (string, int, error) {
 	return s.console.Read()
 }
 
+// markBroken marks the connection of the wrapped console as broken. Callers must hold the lock.
+func (s *SyncConsole) markBroken() {
+	markBroken(s.console)
+}
+
 // lock locks console if it is a [sync.Locker] such as [SyncConsole], and returns the function to unlock it.
 func lock(console Console) func() {
 	l, ok := console.(sync.Locker)

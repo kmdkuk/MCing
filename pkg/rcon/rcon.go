@@ -65,6 +65,8 @@ func readResponse(remoteConsole Console, reqID int) (string, error) {
 			return resp.String(), nil
 		}
 		if id != reqID {
+			// More responses may be left, which the next commands would read.
+			markBroken(remoteConsole)
 			return "", fmt.Errorf("weird. this response is for another request. message: %s", packet)
 		}
 		resp.WriteString(packet)

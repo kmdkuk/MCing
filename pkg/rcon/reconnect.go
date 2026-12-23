@@ -29,7 +29,7 @@ type ReconnectingConsole struct {
 	logger *zap.Logger
 	dial   func() (Conn, error)
 	conn   Conn
-	// broken means that conn has returned an error. The next Write replaces it.
+	// broken means that conn has returned an error or an unexpected response. The next Write replaces it.
 	broken bool
 	// failing means that the last dial failed.
 	failing bool
@@ -78,6 +78,18 @@ func (c *ReconnectingConsole) Read() (string, int, error) {
 		return resp, id, err
 	}
 	return resp, id, nil
+}
+
+// markBroken makes the next Write replace the connection.
+func (c *ReconnectingConsole) markBroken() {
+	c.broken = true
+}
+
+// markBroken marks the connection of console as broken if console can reconnect.
+func markBroken(console Console) {
+	if b, ok := console.(interface{ markBroken() }); ok {
+		b.markBroken()
+	}
 }
 
 // reconnect closes the old connection if there is one, and dials once.

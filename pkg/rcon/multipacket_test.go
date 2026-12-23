@@ -71,22 +71,61 @@ func TestListManyPlayers(t *testing.T) {
 	assert.Equal(t, players, whitelist)
 }
 
-func TestReconnectAfterMarkerWriteError(t *testing.T) {
-	// Given: a connection that breaks after the first full packet
+func TestReconnectAfterIncompleteResponse(t *testing.T) {
 	broken := errors.New("broken pipe")
-	full := strings.Repeat("x", maxPacketLength)
-	old := newFakeConn([]error{nil, broken}, []readResult{{resp: full, id: 1, err: nil}})
-	fresh := newFakeConn(nil, []readResult{{resp: "ok", id: 1, err: nil}})
-	dial, dials := sequenceDialer(old, fresh)
-	console := NewReconnectingConsole(zap.NewNop(), dial)
+	first := readResult{resp: strings.Repeat("x", maxPacketLength), id: 1, err: nil}
+	other := readResult{resp: "other", id: 2, err: nil}
+	tests := []struct {
+		name      string
+		writeErrs []error
+		reads     []readResult
+		wantErr   string
+	}{
+		{
+			name:      "marker is not sent",
+			writeErrs: []error{nil, broken},
+			reads:     []readResult{first},
+			wantErr:   "broken pipe",
+		},
+		{
+			name:      "read error after the first packet",
+			writeErrs: nil,
+			reads:     []readResult{first, {resp: "", id: 0, err: broken}},
+			wantErr:   "broken pipe",
+		},
+		{
+			name:      "response to another request",
+			writeErrs: nil,
+			reads:     []readResult{other},
+			wantErr:   "another request",
+		},
+		{
+			name:      "response to another request after the first packet",
+			writeErrs: nil,
+			reads:     []readResult{first, other},
+			wantErr:   "another request",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: a connection that does not give the complete response
+			old := newFakeConn(tt.writeErrs, tt.reads)
+			fresh := newFakeConn(nil, []readResult{{resp: "ok", id: 1, err: nil}})
+			dial, dials := sequenceDialer(old, fresh)
+			console := NewSyncConsole(NewReconnectingConsole(zap.NewNop(), dial))
 
-	// When: the command and the next one run
-	_, err := exec(console, "long")
-	resp, errNext := exec(console, "next")
+			// When: the command and the next one run
+			resp, err := exec(console, "long")
+			respNext, errNext := exec(console, "next")
 
-	// Then: the partial response is not returned as a success, and the next command reconnects
-	require.ErrorIs(t, err, broken)
-	require.NoError(t, errNext)
-	assert.Equal(t, "ok", resp)
-	assert.Equal(t, 2, *dials)
+			// Then: the partial response is not returned
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.Empty(t, resp)
+			// Then: the next command uses a new connection
+			require.NoError(t, errNext)
+			assert.Equal(t, "ok", respNext)
+			assert.Equal(t, 2, *dials)
+			assert.True(t, old.closed)
+		})
+	}
 }
