@@ -35,8 +35,9 @@ controller:
   leaderElect: true
   # -- `--check-interval`
   checkInterval: 1m
-  # -- `--metrics-bind-address`. Set "0" to disable the metrics endpoint.
-  metricsBindAddress: ":8080"
+  # -- `--metrics-bind-address`. The endpoint serves HTTPS, and requires authentication and authorization.
+  # To disable it, set "0" (with `--set-string controller.metricsBindAddress=0`, because `--set` passes a number).
+  metricsBindAddress: ":8443"
   # -- Port of `--health-probe-bind-address`, also used by the probes.
   healthProbePort: 8081
   # -- `--init-image-name`. Defaults to ghcr.io/kmdkuk/mcing-init with the version of the controller.
@@ -62,6 +63,17 @@ mcRouter:
   image: itzg/mc-router:latest
   # -- `--mc-router-reconcile-interval`
   reconcileInterval: 3m
+
+# The metrics Service, its certificate and RBAC are created unless controller.metricsBindAddress is "0".
+# See https://kmdk.uk/MCing/monitoring.html
+metrics:
+  serviceMonitor:
+    # -- Create a ServiceMonitor of the Prometheus Operator.
+    enabled: false
+    # -- Additional labels of the ServiceMonitor, for example to be selected by Prometheus.
+    labels: {}
+    # -- Scrape interval, such as 30s. Empty to use the one of Prometheus.
+    interval: ""
 
 webhook:
   # -- Secret with `tls.crt` and `tls.key` of the webhook server. Defaults to `<fullname>-webhook-server-cert`.

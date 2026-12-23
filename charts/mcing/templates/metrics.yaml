@@ -1,0 +1,115 @@
+{{- /* The rules come from config/rbac through files/generated. */}}
+{{- if include "mcing.metricsEnabled" . }}
+{{- $fullname := include "mcing.fullname" . }}
+{{- $service := include "mcing.metricsServiceName" . }}
+{{- $certName := include "mcing.metricsCertName" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $service }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+    mcing.kmdkuk.com/metrics: "true"
+spec:
+  ports:
+    - name: https
+      port: 8443
+      protocol: TCP
+      targetPort: https
+  selector:
+    {{- include "mcing.selectorLabels" . | nindent 4 }}
+---
+# Signed by the CA of mcing-agent, so that readers can keep trusting the same CA when the certificate is renewed.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $certName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+spec:
+  dnsNames:
+    - {{ $service }}.{{ .Release.Namespace }}.svc
+    - {{ $service }}.{{ .Release.Namespace }}.svc.cluster.local
+  # No client auth, so this certificate cannot be used to call mcing-agent.
+  usages:
+    - server auth
+    - digital signature
+  secretName: {{ $certName }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  issuerRef:
+    kind: Issuer
+    name: {{ include "mcing.agentCAIssuerName" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-metrics-auth-role
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+rules:
+  {{- (.Files.Get "files/generated/metrics-auth-role.yaml" | fromYaml).rules | toYaml | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fullname }}-metrics-auth-rolebinding
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fullname }}-metrics-auth-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "mcing.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+# Bind this role to the readers of /metrics, such as Prometheus.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fullname }}-metrics-reader
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+rules:
+  {{- (.Files.Get "files/generated/metrics-reader-role.yaml" | fromYaml).rules | toYaml | nindent 2 }}
+{{- if .Values.metrics.serviceMonitor.enabled }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ $fullname }}-metrics-monitor
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "mcing.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  endpoints:
+    - path: /metrics
+      port: https
+      scheme: https
+      {{- with .Values.metrics.serviceMonitor.interval }}
+      interval: {{ . }}
+      {{- end }}
+      bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+      tlsConfig:
+        serverName: {{ $service }}.{{ .Release.Namespace }}.svc
+        ca:
+          secret:
+            name: {{ $certName }}
+            key: ca.crt
+  selector:
+    matchLabels:
+      {{- include "mcing.selectorLabels" . | nindent 6 }}
+      mcing.kmdkuk.com/metrics: "true"
+{{- end }}
+{{- else if .Values.metrics.serviceMonitor.enabled }}
+{{- fail "metrics.serviceMonitor.enabled needs the metrics endpoint, but controller.metricsBindAddress is \"0\"" }}
+{{- end }}

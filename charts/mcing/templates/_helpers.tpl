@@ -76,6 +76,21 @@ app.kubernetes.io/component: controller
 {{- printf "%s-agent-client-cert" (include "mcing.fullname" .) }}
 {{- end }}
 
+{{/* "true" if the metrics endpoint is enabled, otherwise empty. */}}
+{{- define "mcing.metricsEnabled" -}}
+{{- if ne .Values.controller.metricsBindAddress "0" }}true{{- end }}
+{{- end }}
+
+{{/* Name of the Service of the metrics endpoint, within the 63 characters of a Service name. */}}
+{{- define "mcing.metricsServiceName" -}}
+{{- printf "%s-metrics-service" (include "mcing.fullname" . | trunc 47 | trimSuffix "-") }}
+{{- end }}
+
+{{/* Name of the Certificate and the Secret of the metrics endpoint. */}}
+{{- define "mcing.metricsCertName" -}}
+{{- printf "%s-metrics-server-cert" (include "mcing.fullname" .) }}
+{{- end }}
+
 {{/*
 Webhook configuration from files/generated, with the names, the Service
 and the CA of this release. Call it with (list . "file name").

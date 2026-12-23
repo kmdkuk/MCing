@@ -17,7 +17,7 @@ The chart is published as an OCI artifact on GitHub Container Registry. Its vers
 
 1. Install [cert-manager][]
 
-    cert-manager is required. It issues the certificates of the admission webhooks and of the [connection between the controller and mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent).
+    cert-manager is required. It issues the certificates of the admission webhooks, of the [metrics endpoint](monitoring.md#reading-the-metrics), and of the [connection between the controller and mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent).
 
     ```console
     $ kubectl apply -f https://github.com/cert-manager/cert-manager/releases/latest/download/cert-manager.yaml
@@ -55,11 +55,14 @@ $ helm show values oci://ghcr.io/kmdkuk/charts/mcing
 | `crds.keep` | `true` | Keep the CRD on `helm uninstall` |
 | `controller.leaderElect` | `true` | `--leader-elect` |
 | `controller.checkInterval` | `1m` | `--check-interval` |
-| `controller.metricsBindAddress` | `:8080` | `--metrics-bind-address` |
+| `controller.metricsBindAddress` | `:8443` | `--metrics-bind-address`. To disable it, use `--set-string controller.metricsBindAddress=0` |
 | `controller.healthProbePort` | `8081` | Port of `--health-probe-bind-address` |
 | `controller.initImage` | Same version as the controller | `--init-image-name` |
 | `controller.agentImage` | Same version as the controller | `--agent-image-name` |
 | `controller.extraArgs` | `[]` | Other flags, such as `--zap-log-level=debug` |
+| `metrics.serviceMonitor.enabled` | `false` | Create a ServiceMonitor of the Prometheus Operator, see [Reading the metrics](monitoring.md#reading-the-metrics) |
+| `metrics.serviceMonitor.labels` | `{}` | Additional labels of the ServiceMonitor |
+| `metrics.serviceMonitor.interval` | | Scrape interval |
 | `mcRouter.enabled` | `false` | `--enable-mc-router` |
 | `mcRouter.defaultDomain` | `minecraft.local` | `--mc-router-default-domain` |
 | `mcRouter.*` | | The other `--mc-router-*` flags, see [mc-router](mc-router.md#enabling-mc-router) |
@@ -81,14 +84,14 @@ The chart grants permissions to the service account of mc-router in `mcRouter.na
 
 ### Bringing your own webhook certificate
 
-cert-manager is still needed for the certificates of mcing-agent. Only the webhook certificate is yours: set `webhook.certManager.enabled=false`. Then create a TLS Secret for the DNS name `<fullname>-webhook-service.<namespace>.svc` yourself, name it in `webhook.secretName`, and set `webhook.caBundle` to the base64 encoded CA certificate that signed it.
+cert-manager is still needed for the certificates of mcing-agent and of the metrics endpoint. Only the webhook certificate is yours: set `webhook.certManager.enabled=false`. Then create a TLS Secret for the DNS name `<fullname>-webhook-service.<namespace>.svc` yourself, name it in `webhook.secretName`, and set `webhook.caBundle` to the base64 encoded CA certificate that signed it.
 
 ## Installing with manifests
 
 1. Prepare cert-manager
 
-    MCing depends on [cert-manager][] to issue the TLS certificates for the admission webhooks
-    and for the [connection between the controller and mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent).
+    MCing depends on [cert-manager][] to issue the TLS certificates for the admission webhooks,
+    for the [metrics endpoint](monitoring.md#reading-the-metrics), and for the [connection between the controller and mcing-agent](architecture.md#connection-between-the-controller-and-mcing-agent).
     If cert-manager is not installed on your cluster, install it as follows:
 
     ```console
@@ -122,7 +125,10 @@ The MCing controller supports the following flags:
 
 | Flag                           | Default  | Description                                     |
 | ------------------------------ | -------- | ----------------------------------------------- |
-| `--metrics-bind-address`       | `:8080`  | The address the metric endpoint binds to        |
+| `--metrics-bind-address`       | `:8443`  | The address of the [metrics endpoint](monitoring.md#reading-the-metrics) (HTTPS). `0` disables it |
+| `--metrics-cert-path`          |          | Directory of the metrics certificate. A self-signed certificate is generated when empty |
+| `--metrics-cert-name`          | `tls.crt` | File name of the metrics certificate           |
+| `--metrics-cert-key`           | `tls.key` | File name of the metrics key                   |
 | `--health-probe-bind-address`  | `:8081`  | The address the probe endpoint binds to         |
 | `--leader-elect`               | `false`  | Enable leader election for HA                   |
 | `--check-interval`             | `1m`     | Interval of Minecraft server maintenance checks |
@@ -166,6 +172,24 @@ $ kubectl -n mcing-system delete secrets mcing-agent-ca mcing-agent-client-cert
 
 The Secrets `mcing-<name>-agent-tls` in the namespaces of the servers are deleted with each `Minecraft`.
 
+## Upgrading to the version with HTTPS metrics
+
+From this version, `/metrics` is served over HTTPS on port 8443 and requires authentication and authorization.
+Plain HTTP on port 8080 is gone, so change every reader of the metrics as described in [Reading the metrics](monitoring.md#reading-the-metrics):
+use the URL of the metrics Service, send the token of a ServiceAccount that has the reader ClusterRole, and trust the CA.
+
+- If you set `--metrics-bind-address=:8080` or `controller.metricsBindAddress: ":8080"` yourself, the endpoint now serves HTTPS on 8080
+- The new Pod waits until cert-manager issues the certificate of the metrics endpoint
+- With the manifests, `kubectl apply` does not delete the RBAC of the previous version. Delete it yourself:
+
+    ```console
+    $ kubectl delete clusterrolebinding mcing-proxy-rolebinding
+    $ kubectl delete clusterrole mcing-proxy-role
+    ```
+
+- The Helm chart now creates a Service, a Certificate and ClusterRoles for the metrics endpoint, and lets the controller create TokenReviews and SubjectAccessReviews.
+  The account that runs `helm upgrade` needs the permission to create them
+
 ## Replacing the CA
 
 cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
@@ -173,12 +197,13 @@ To use a new CA at once, delete the issued Secrets in `mcing-system` after the C
 
 ```console
 $ kubectl -n mcing-system delete secrets -l mcing.kmdkuk.com/minecraft-name
-$ kubectl -n mcing-system delete secrets mcing-agent-client-cert
+$ kubectl -n mcing-system delete secrets mcing-agent-client-cert metrics-server-cert
 ```
 
 cert-manager issues them again, the controller copies the agent certificates, and both sides load the new files without restarts.
 The periodic sync fails until all of them are issued again.
+Give the new `ca.crt` to the readers of the [metrics](monitoring.md#reading-the-metrics) that have a copy of it.
 
-With Helm, the CA Secret is `<fullname>-agent-ca` and the client certificate Secret is `<fullname>-agent-client-cert`, in the release namespace.
+With Helm, the CA Secret is `<fullname>-agent-ca`, the client certificate Secret is `<fullname>-agent-client-cert` and the metrics certificate Secret is `<fullname>-metrics-server-cert`, in the release namespace.
 
 [cert-manager]: https://cert-manager.io/

@@ -54,6 +54,9 @@ spec:
             {{- end }}
             - --agent-issuer-name={{ include "mcing.agentCAIssuerName" . }}
             - --webhook-cert-path=/tmp/k8s-webhook-server/serving-certs
+            {{- if include "mcing.metricsEnabled" . }}
+            - --metrics-cert-path=/tmp/k8s-metrics-server/metrics-certs
+            {{- end }}
             {{- with .Values.mcRouter }}
             {{- if .enabled }}
             - --enable-mc-router
@@ -80,6 +83,11 @@ spec:
             - name: health
               containerPort: {{ .Values.controller.healthProbePort }}
               protocol: TCP
+            {{- if include "mcing.metricsEnabled" . }}
+            - name: https
+              containerPort: {{ .Values.controller.metricsBindAddress | splitList ":" | last | int }}
+              protocol: TCP
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -107,6 +115,11 @@ spec:
             - name: agent-client-cert
               mountPath: /etc/mcing/agent-client-tls
               readOnly: true
+            {{- if include "mcing.metricsEnabled" . }}
+            - name: metrics-certs
+              mountPath: /tmp/k8s-metrics-server/metrics-certs
+              readOnly: true
+            {{- end }}
       volumes:
         - name: webhook-certs
           secret:
@@ -114,6 +127,11 @@ spec:
         - name: agent-client-cert
           secret:
             secretName: {{ include "mcing.agentClientCertName" . }}
+        {{- if include "mcing.metricsEnabled" . }}
+        - name: metrics-certs
+          secret:
+            secretName: {{ include "mcing.metricsCertName" . }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
