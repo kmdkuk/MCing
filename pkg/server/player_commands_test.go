@@ -64,14 +64,14 @@ func TestPlayerCommands(t *testing.T) {
 	for _, c := range calls {
 		for _, r := range results {
 			t.Run(c.name+" "+r.name, func(t *testing.T) {
-				// Given
+				// Given: a server that returns the output or fails
 				core, logs := observer.New(zapcore.DebugLevel)
 				s := newPlayerCommandService(zap.New(core), r.output, r.writeErr)
 
-				// When
+				// When: the RPC is called
 				out, err := c.call(s)
 
-				// Then
+				// Then: the code and the output are returned, and only a success is logged
 				if status.Code(err) != r.code {
 					t.Errorf("code = %v, want %v (error: %v)", status.Code(err), r.code, err)
 				}
@@ -111,14 +111,14 @@ func TestPlayerCommandsPlayerNotFound(t *testing.T) {
 
 	for _, c := range calls {
 		t.Run(c.name, func(t *testing.T) {
-			// Given
+			// Given: a server without the player
 			core, logs := observer.New(zapcore.DebugLevel)
 			s := newPlayerCommandService(zap.New(core), "No player was found", nil)
 
-			// When
+			// When: the RPC is called
 			err := c.call(s)
 
-			// Then
+			// Then: it returns NotFound and logs nothing
 			if status.Code(err) != codes.NotFound {
 				t.Errorf("code = %v, want %v (error: %v)", status.Code(err), codes.NotFound, err)
 			}
@@ -126,6 +126,52 @@ func TestPlayerCommandsPlayerNotFound(t *testing.T) {
 				t.Errorf("unexpected logs: %v", logs.All())
 			}
 		})
+	}
+}
+
+// The gRPC interceptor logs the errors, so they must not contain the message or the reason.
+func TestPlayerCommandsInvalidText(t *testing.T) {
+	calls := map[string]func(agentService, string) error{
+		"kick": func(s agentService, text string) error {
+			_, err := s.Kick(context.Background(), &proto.KickRequest{Player: "alice", Reason: text})
+			return err
+		},
+		"say": func(s agentService, text string) error {
+			_, err := s.Say(context.Background(), &proto.SayRequest{Message: text})
+			return err
+		},
+		"tell": func(s agentService, text string) error {
+			_, err := s.Tell(context.Background(), &proto.TellRequest{Player: "alice", Message: text})
+			return err
+		},
+	}
+	texts := map[string]string{
+		"control character": secretText + "\n",
+		"too long":          strings.Repeat(secretText, 30),
+	}
+
+	for command, call := range calls {
+		for name, text := range texts {
+			t.Run(command+" "+name, func(t *testing.T) {
+				// Given: a running server
+				core, logs := observer.New(zapcore.DebugLevel)
+				s := newPlayerCommandService(zap.New(core), "", nil)
+
+				// When: the RPC is called with an invalid text
+				err := call(s, text)
+
+				// Then: it returns InvalidArgument without the text and logs nothing
+				if status.Code(err) != codes.InvalidArgument {
+					t.Errorf("code = %v, want %v (error: %v)", status.Code(err), codes.InvalidArgument, err)
+				}
+				if err != nil && strings.Contains(err.Error(), secretText) {
+					t.Errorf("error contains the text: %v", err)
+				}
+				if logs.Len() != 0 {
+					t.Errorf("unexpected logs: %v", logs.All())
+				}
+			})
+		}
 	}
 }
 

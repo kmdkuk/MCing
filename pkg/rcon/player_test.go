@@ -72,13 +72,13 @@ func TestPlayerCommands(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Given
+			// Given: a server that responds to a command
 			var commands []string
 			console := respondingConsole(&commands, "output")
 
-			// When
+			// When: the command is run
 			out, err := tt.run(console)
-			// Then
+			// Then: one command is sent and its output is returned
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -126,14 +126,14 @@ func TestPlayerCommandsInvalidArgument(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Given
+			// Given: a server that records the commands
 			var commands []string
 			console := respondingConsole(&commands, "")
 
-			// When
+			// When: the command is run with an invalid argument
 			_, err := tt.run(console)
 
-			// Then
+			// Then: it is rejected and nothing is sent
 			if !errors.Is(err, ErrInvalidArgument) {
 				t.Errorf("error = %v, want ErrInvalidArgument", err)
 			}
@@ -168,14 +168,14 @@ func TestPlayerCommandsTextLength(t *testing.T) {
 	for _, c := range commands {
 		for _, tt := range texts {
 			t.Run(c.name+" "+tt.name, func(t *testing.T) {
-				// Given
+				// Given: a server that records the commands
 				var written []string
 				console := respondingConsole(&written, "")
 
-				// When
+				// When: the command is run with a text around the limit
 				_, err := c.run(tt.text)(console)
 
-				// Then
+				// Then: only a text over the limit is rejected
 				if tt.accepted {
 					if err != nil || len(written) != 1 {
 						t.Errorf("error = %v, commands = %d, want one command", err, len(written))
@@ -210,14 +210,14 @@ func TestPlayerCommandsPlayerNotFound(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Given
+			// Given: a server that responds with the output
 			var commands []string
 			console := respondingConsole(&commands, tt.output)
 
-			// When
+			// When: the command is run
 			_, err := tt.run(console)
 
-			// Then
+			// Then: only the whole output is taken as a missing player
 			if errors.Is(err, ErrPlayerNotFound) != tt.notFound {
 				t.Errorf("error = %v, want not found %v", err, tt.notFound)
 			}
@@ -236,31 +236,49 @@ func TestPlayerCommandsWriteError(t *testing.T) {
 		run             func(Console) (string, error)
 		writeErr        error
 		invalidArgument bool
+		overLimit       bool
 	}{
-		{name: "command too long", run: say("hello"), writeErr: rcon.ErrCommandTooLong, invalidArgument: true},
+		{
+			name:            "command too long",
+			run:             say("hello"),
+			writeErr:        rcon.ErrCommandTooLong,
+			invalidArgument: true,
+			overLimit:       false,
+		},
 		{
 			name:            "escaped tell too long",
 			run:             tell("alice", escaped),
 			writeErr:        rcon.ErrCommandTooLong,
 			invalidArgument: true,
+			overLimit:       true,
 		},
-		{name: "other error", run: say("hello"), writeErr: errors.New("write error"), invalidArgument: false},
+		{
+			name:            "other error",
+			run:             say("hello"),
+			writeErr:        errors.New("write error"),
+			invalidArgument: false,
+			overLimit:       false,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Given
+			// Given: a connection that fails to write
 			console := &MockConsole{
-				WriteFunc: func(_ string) (int, error) {
+				WriteFunc: func(cmd string) (int, error) {
+					// 1014 bytes is the limit of the RCON library.
+					if (len(cmd) > 1014) != tt.overLimit {
+						t.Errorf("command has %d bytes, want over the limit %v", len(cmd), tt.overLimit)
+					}
 					return 0, tt.writeErr
 				},
 				ReadFunc: nil,
 			}
 
-			// When
+			// When: the command is run
 			_, err := tt.run(console)
 
-			// Then
+			// Then: the error is returned, as an invalid argument only if the command is too long
 			if !errors.Is(err, tt.writeErr) {
 				t.Errorf("error = %v, want %v", err, tt.writeErr)
 			}
