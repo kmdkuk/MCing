@@ -12,6 +12,13 @@
 
 version: "2"
 
+run:
+  # Let several worktrees and repositories lint at the same time instead of failing with
+  # "parallel golangci-lint is running". The shared cache is safe for concurrent processes.
+  # If the load becomes a problem, use allow-serial-runners to queue the runs instead.
+  # Default: false
+  allow-parallel-runners: true
+
 issues:
   # Maximum count of issues with the same text.
   # Set to 0 to disable.
