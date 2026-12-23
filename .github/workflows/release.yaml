@@ -63,4 +63,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "${GITHUB_TOKEN}" | helm registry login ghcr.io --username "${GITHUB_REPOSITORY_OWNER}" --password-stdin
-          helm push "dist/chart/mcing-${GITHUB_REF_NAME#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          # GHCR can fail to find the manifest that was just pushed when helm tags it (#1213).
+          # Pushing the same package again is safe.
+          for delay in 10 30 60 0; do
+            if helm push "dist/chart/mcing-${GITHUB_REF_NAME#v}.tgz" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"; then
+              exit 0
+            fi
+            echo "::warning::helm push failed"
+            sleep "${delay}"
+          done
+          echo "::error::The chart was not published"
+          exit 1
