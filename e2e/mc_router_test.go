@@ -9,6 +9,7 @@ import (
 	. "github.com/onsi/gomega"    //nolint:revive // dot imports for tests
 	corev1 "k8s.io/api/core/v1"
 
+	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
@@ -69,6 +70,7 @@ func testMCRouter() {
 			expectedFQDN := fmt.Sprintf("%s.%s.%s", name, testNS, defaultDomain)
 			g.Expect(annotation).Should(Equal(expectedFQDN))
 		}).Should(Succeed())
+		expectMCRouterAddress(testNS, name, fmt.Sprintf("%s.%s.%s", name, testNS, defaultDomain))
 
 		By("Verifying service is ClusterIP type")
 		Eventually(func(g Gomega) {
@@ -113,5 +115,25 @@ func testMCRouter() {
 			annotation := svc.Annotations[constants.MCRouterAnnotation]
 			g.Expect(annotation).Should(Equal(customHostname))
 		}).Should(Succeed())
+		expectMCRouterAddress(testNS, name, customHostname)
 	})
+}
+
+// expectMCRouterAddress waits until the status of the Minecraft has the hostname and the port of mc-router.
+func expectMCRouterAddress(namespace, name, host string) {
+	GinkgoHelper()
+
+	By("Verifying the status has the address")
+	Eventually(func(g Gomega) {
+		stdout, stderr, err := kubectl("get", "minecraft", name, "-n", namespace, "-o", "json")
+		g.Expect(err).ShouldNot(HaveOccurred(), "stdout: %s, stderr: %s", stdout, stderr)
+
+		mc := &mcingv1alpha1.Minecraft{}
+		g.Expect(json.Unmarshal(stdout, mc)).Should(Succeed())
+		g.Expect(mc.Status.Address).Should(Equal(&mcingv1alpha1.ServerAddress{
+			Type: mcingv1alpha1.AddressTypeMCRouter,
+			Host: host,
+			Port: constants.MCRouterPort,
+		}))
+	}).Should(Succeed())
 }

@@ -3,6 +3,7 @@ related:
   - config/samples/
   - internal/controller/minecraft_statefulset.go
   - internal/controller/minecraft_service.go
+  - internal/controller/minecraft_address.go
   - api/v1alpha1/minecraft_validation.go
 update_when: the resources created for a server, their names, the way to reach a server, or the validation of volumeClaimTemplates change
 -->
@@ -91,6 +92,24 @@ update_when: the resources created for a server, their names, the way to reach a
     ```console
     kubectl port-forward svc/mcing-minecraft-sample 25565:25565
     ```
+
+## Finding the address of a server
+
+`status.address` of the `Minecraft` resource tells where players connect, with or without [mc-router](mc-router.md). You do not need to read the Services.
+
+```console
+$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.address}'
+{"port":30088,"type":"NodePort"}
+```
+
+| `type` | `host` | `port` |
+| ------ | ------ | ------ |
+| `MCRouter` | The [hostname](mc-router.md#hostnames) of the server | The port of mc-router |
+| `LoadBalancer` | The hostname or IP address of the load balancer | 25565 |
+| `NodePort` | Not set. Use an address of a node that players can reach | The node port of the server |
+
+`address` is not set when the server cannot be reached from outside the cluster, for example with a `ClusterIP` Service, or while its address is not assigned yet.
+It stays set while the server is stopped. To know whether players can join, see [the `Ready` condition](monitoring.md#checking-whether-a-server-is-ready).
 
 ## Changing the data volume
 

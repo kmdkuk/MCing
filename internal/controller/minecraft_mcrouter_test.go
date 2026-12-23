@@ -25,7 +25,7 @@ var _ = Describe("Minecraft controller with mc-router", func() {
 	runMinecraftController(mcRouterNamespace, GatewayConfig{
 		Enabled:           true,
 		DefaultDomain:     defaultDomain,
-		Namespace:         "mcing-gateway",
+		Namespace:         "test-mcrouter-gateway",
 		ServiceAccount:    "mc-router",
 		ServiceType:       corev1.ServiceTypeLoadBalancer,
 		Image:             "itzg/mc-router:latest",

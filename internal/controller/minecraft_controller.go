@@ -267,6 +267,7 @@ func (r *MinecraftReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&corev1.ConfigMap{}).
 		Owns(&corev1.Secret{}).
 		Watches(&corev1.ConfigMap{}, configMapHandler).
+		Watches(&corev1.Service{}, handler.EnqueueRequestsFromMapFunc(r.mapGatewayService)).
 		Watches(&corev1.Pod{}, podHandler, builder.WithPredicates(podStatusChanged())).
 		Watches(&corev1.Secret{}, handler.EnqueueRequestsFromMapFunc(r.mapIssuedSecret)).
 		Complete(r)

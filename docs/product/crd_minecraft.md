@@ -14,6 +14,7 @@
 * [Ops](#ops)
 * [PersistentVolumeClaim](#persistentvolumeclaim)
 * [PodTemplateSpec](#podtemplatespec)
+* [ServerAddress](#serveraddress)
 * [ServiceTemplate](#servicetemplate)
 * [Whitelist](#whitelist)
 
@@ -90,6 +91,7 @@ MinecraftStatus defines the observed state of Minecraft.
 | Field | Description | Scheme | Required |
 | ----- | ----------- | ------ | -------- |
 | conditions | Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server. | []metav1.Condition | false |
+| address | Address is where players connect to the server. It is not set while the server cannot be reached from outside the cluster, for example because its `Service` is of type `ClusterIP`, or no address has been assigned yet. It stays set while the server is stopped. The Ready condition tells whether players can join. | *[ServerAddress](#serveraddress) | false |
 
 [Back to Custom Resources](#custom-resources)
 
@@ -134,6 +136,18 @@ PodTemplateSpec describes the data a pod should have when created from a templat
 | ----- | ----------- | ------ | -------- |
 | metadata | Standard object's metadata.  The name in this metadata is ignored. | [ObjectMeta](#objectmeta) | false |
 | spec | Specification of the desired behavior of the pod. The name of the Minecraft server container in this spec must be `minecraft`. The available fields follow the latest supported Kubernetes version. The API server silently drops a field that its version does not know or whose feature gate is disabled, including security options such as `bindMountOptions`, which needs Kubernetes 1.37 and the `VolumeBindMountOptions` feature gate. | corev1.PodSpec | true |
+
+[Back to Custom Resources](#custom-resources)
+
+#### ServerAddress
+
+ServerAddress is the address that players connect to.
+
+| Field | Description | Scheme | Required |
+| ----- | ----------- | ------ | -------- |
+| type | Type tells how the server is exposed: `MCRouter`, `LoadBalancer` or `NodePort`. | AddressType | true |
+| host | Host is the hostname or IP address that players connect to. It is not set when the type is `NodePort`, because the controller does not know which address of the nodes players can reach. | string | false |
+| port | Port is the port that players connect to. | int32 | true |
 
 [Back to Custom Resources](#custom-resources)
 

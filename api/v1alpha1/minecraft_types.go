@@ -1,7 +1,6 @@
 package v1alpha1
 
 import (
-	"fmt"
 	"maps"
 
 	corev1 "k8s.io/api/core/v1"
@@ -221,6 +220,41 @@ type MinecraftStatus struct {
 	// +patchStrategy=merge
 	// +patchMergeKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty" patchStrategy:"merge" patchMergeKey:"type"`
+
+	// Address is where players connect to the server.
+	// It is not set while the server cannot be reached from outside the cluster, for example because its `Service`
+	// is of type `ClusterIP`, or no address has been assigned yet.
+	// It stays set while the server is stopped. The Ready condition tells whether players can join.
+	// +optional
+	Address *ServerAddress `json:"address,omitempty"`
+}
+
+// AddressType tells how the server is exposed to players.
+// +kubebuilder:validation:Enum=MCRouter;LoadBalancer;NodePort
+type AddressType string
+
+const (
+	// AddressTypeMCRouter means that players connect through mc-router, which routes them by the hostname.
+	AddressTypeMCRouter AddressType = "MCRouter"
+	// AddressTypeLoadBalancer means that players connect to the load balancer of the Service of the server.
+	AddressTypeLoadBalancer AddressType = "LoadBalancer"
+	// AddressTypeNodePort means that players connect to a port of the nodes.
+	AddressTypeNodePort AddressType = "NodePort"
+)
+
+// ServerAddress is the address that players connect to.
+type ServerAddress struct {
+	// Type tells how the server is exposed: `MCRouter`, `LoadBalancer` or `NodePort`.
+	Type AddressType `json:"type"`
+
+	// Host is the hostname or IP address that players connect to.
+	// It is not set when the type is `NodePort`, because the controller does not know which address of the nodes
+	// players can reach.
+	// +optional
+	Host string `json:"host,omitempty"`
+
+	// Port is the port that players connect to.
+	Port int32 `json:"port"`
 }
 
 //+kubebuilder:object:root=true
@@ -236,50 +270,6 @@ type Minecraft struct {
 
 	Spec   MinecraftSpec   `json:"spec,omitempty"`
 	Status MinecraftStatus `json:"status,omitempty"`
-}
-
-// PrefixedName returns the prefixed name.
-func (m *Minecraft) PrefixedName() string {
-	return "mcing-" + m.Name
-}
-
-// PodName returns the pod name.
-func (m *Minecraft) PodName() string {
-	return m.PrefixedName() + "-0"
-}
-
-// HeadlessServiceName returns the headless service name.
-func (m *Minecraft) HeadlessServiceName() string {
-	return m.PrefixedName() + "-headless"
-}
-
-// AgentDNSName returns the DNS name of the Pod in the headless Service.
-// The certificate of mcing-agent has this name, and mcing-controller verifies it.
-func (m *Minecraft) AgentDNSName() string {
-	return fmt.Sprintf("%s.%s.%s.svc", m.PodName(), m.HeadlessServiceName(), m.Namespace)
-}
-
-// AgentTLSSecretName returns the name of the Secret that has the certificate of mcing-agent.
-func (m *Minecraft) AgentTLSSecretName() string {
-	return m.PrefixedName() + "-agent-tls"
-}
-
-// RconSecretName returns the RCON secret name.
-func (m *Minecraft) RconSecretName() string {
-	if m.Spec.RconPasswordSecretName != nil {
-		return *m.Spec.RconPasswordSecretName
-	}
-	return m.PrefixedName() + "-rcon-password"
-}
-
-// GetExternalServerName returns the external server name for mc-router annotation.
-// If ExternalHostname is set, it returns that value.
-// Otherwise, it generates FQDN as <name>.<namespace>.<defaultDomain>.
-func (m *Minecraft) GetExternalServerName(defaultDomain string) string {
-	if m.Spec.ExternalHostname != nil && *m.Spec.ExternalHostname != "" {
-		return *m.Spec.ExternalHostname
-	}
-	return fmt.Sprintf("%s.%s.%s", m.Name, m.Namespace, defaultDomain)
 }
 
 //+kubebuilder:object:root=true

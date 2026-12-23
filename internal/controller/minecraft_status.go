@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,6 +30,11 @@ func (r *MinecraftReconciler) reconcileStatus(
 		return err
 	}
 
+	address, err := r.serverAddress(ctx, mc)
+	if err != nil {
+		return err
+	}
+
 	orig := mc.DeepCopy()
 	var changed []metav1.Condition
 	for _, cond := range []metav1.Condition{
@@ -40,7 +46,9 @@ func (r *MinecraftReconciler) reconcileStatus(
 			changed = append(changed, cond)
 		}
 	}
-	if len(changed) == 0 {
+	addressChanged := !equality.Semantic.DeepEqual(mc.Status.Address, address)
+	mc.Status.Address = address
+	if len(changed) == 0 && !addressChanged {
 		return nil
 	}
 	// The patch replaces the whole list of conditions, so refuse it if mc is out of date.
@@ -52,6 +60,10 @@ func (r *MinecraftReconciler) reconcileStatus(
 		r.log.WithName("status").Info("updated condition",
 			"minecraft", client.ObjectKeyFromObject(mc),
 			"type", cond.Type, "status", cond.Status, "reason", cond.Reason)
+	}
+	if addressChanged {
+		r.log.WithName("status").Info("updated address",
+			"minecraft", client.ObjectKeyFromObject(mc), "address", address)
 	}
 	return nil
 }
