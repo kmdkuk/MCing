@@ -36,7 +36,7 @@ Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow
 
 ## Authorization
 
-On the listener with TLS, the interceptors in `pkg/server/authorize.go` authorize each RPC by the common name of the verified client certificate ([Why?](../adr/0010-agent-client-certificates.md)). `mcing-controller` (`constants.AgentControllerCommonName`) may call every RPC, any other name only `GetPlayerList`, `Kick`, `Say` and `Tell`. The log of each call has the name in the field `client`. The listener on `127.0.0.1:9081` authorizes nothing.
+On the listener with TLS, the interceptors in `pkg/server/authorize.go` authorize each RPC by the common name of the verified client certificate ([Why?](../adr/0011-agent-client-certificates.md)). `mcing-controller` (`constants.AgentControllerCommonName`) may call every RPC, any other name only `GetPlayerList`, `Kick`, `Say` and `Tell`. The log of each call has the name in the field `client`. The listener on `127.0.0.1:9081` authorizes nothing.
 
 The controller copies the certificates of other clients to their namespaces, see [Reconcile](reconcile.md#clients-of-mcing-agent).
 
@@ -87,5 +87,5 @@ The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir,
 
 1. Edit `pkg/proto/agentrpc.proto` and [regenerate](codegen.md)
 2. Add the RCON command to `pkg/rcon` and the handler to `pkg/server`. No command may write its output asynchronously, see [RCON connection](#rcon-connection)
-3. Decide whether clients other than the controller may call it. It is denied by default; to allow it, add it to `authorize` in `pkg/server/authorize.go`, and update [ADR 0010](../adr/0010-agent-client-certificates.md) and [Clients of mcing-agent](../product/agent-clients.md)
+3. Decide whether clients other than the controller may call it. It is denied by default; to allow it, add it to `authorize` in `pkg/server/authorize.go`, and update [ADR 0011](../adr/0011-agent-client-certificates.md) and [Clients of mcing-agent](../product/agent-clients.md)
 4. Call it from `internal/minecraft` or the CLI

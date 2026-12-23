@@ -124,7 +124,7 @@ The address is not set for a `ClusterIP` Service without mc-router, or while the
 - a Secret in the controller namespace with the label `mcing.kmdkuk.com/agent-client-namespace`, which cert-manager issues for a registered client
 - a copy of it in another namespace, with the label `mcing.kmdkuk.com/agent-client-copy=true`
 
-It copies the issued Secret to the namespace in the label, under the same name, and deletes the copies with that name in other namespaces. The copies are not owned by anything, so it deletes them when the issued Secret or its label is removed. It copies only a certificate of a client (`validateClientCertificate`), and never overwrites a Secret that is not a copy. If the copy cannot be made because of such a Secret or a missing namespace, it tries again after a minute. [Why?](../adr/0010-agent-client-certificates.md)
+It copies the issued Secret to the namespace in the label, under the same name, and deletes the copies with that name in other namespaces. The copies are not owned by anything, so it deletes them when the issued Secret or its label is removed. It copies only a certificate of a client (`validateClientCertificate`), and never overwrites a Secret that is not a copy. If the copy cannot be made because of such a Secret or a missing namespace, it tries again after a minute. [Why?](../adr/0011-agent-client-certificates.md)
 
 ## Pitfall
 

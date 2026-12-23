@@ -2,8 +2,11 @@ package e2e
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -57,6 +60,22 @@ func newAgentClient(address, certDir, serverName string) proto.AgentClient {
 	ExpectWithOffset(1, err).NotTo(HaveOccurred())
 	DeferCleanup(conn.Close)
 	return proto.NewAgentClient(conn)
+}
+
+// verifyClientCertificate verifies the certificate in certDir in the same way as mcing-agent verifies its clients.
+func verifyClientCertificate(certDir string) error {
+	pair, err := tls.LoadX509KeyPair(
+		filepath.Join(certDir, tlsconfig.CertFileName), filepath.Join(certDir, tlsconfig.KeyFileName))
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	ca, err := os.ReadFile(filepath.Join(certDir, tlsconfig.CAFileName))
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	roots := x509.NewCertPool()
+	ExpectWithOffset(1, roots.AppendCertsFromPEM(ca)).To(BeTrue())
+	_, err = pair.Leaf.Verify(x509.VerifyOptions{ //nolint:exhaustruct_v5 // defaults are fine
+		Roots:     roots,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	return err
 }
 
 func testAgentClient() {
@@ -117,14 +136,17 @@ func testAgentClient() {
 		_, err = agentClient.Stop(ctx, &proto.StopRequest{})
 		Expect(status.Code(err)).To(Equal(codes.PermissionDenied), "error: %v", err)
 
-		By("Calling an RPC with the certificate of the agent")
+		By("Checking that the certificate of the agent cannot be used as a client")
 		agentDir := writeSecretFiles(serverNS, mc.AgentTLSSecretName())
+		Expect(verifyClientCertificate(clientDir)).To(Succeed())
+		var invalid x509.CertificateInvalidError
+		err = verifyClientCertificate(agentDir)
+		Expect(errors.As(err, &invalid)).To(BeTrue(), "error: %v", err)
+		Expect(invalid.Reason).To(Equal(x509.IncompatibleUsage))
+		// The rejected connection can end the port-forward, so this has to be the last call.
 		_, err = newAgentClient(address, agentDir, mc.AgentDNSName()).
 			Say(ctx, &proto.SayRequest{Message: "hello"})
 		Expect(status.Code(err)).To(Equal(codes.Unavailable), "error: %v", err)
-		// The forwarded port still works, so it is the certificate that was rejected.
-		_, err = agentClient.Say(ctx, &proto.SayRequest{Message: "hello"})
-		Expect(err).NotTo(HaveOccurred())
 
 		// Cleanup (skip on failure)
 		kubectlSafeWithInput(manifest, "delete", "-f", "-")

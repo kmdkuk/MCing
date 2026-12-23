@@ -1,7 +1,7 @@
 # Mutual TLS for the gRPC connection to mcing-agent
 
 - Status: Accepted
-- See also: [ADR 0010](0010-agent-client-certificates.md) for clients other than the controller
+- See also: [ADR 0011](0011-agent-client-certificates.md) for clients other than the controller
 - Date: 2026-12-20
 - Related rules or tests: `pkg/tlsconfig/tlsconfig_test.go`, `pkg/agent/agent_test.go`, `internal/controller/minecraft_agent_cert_test.go`
 
