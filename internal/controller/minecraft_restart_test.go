@@ -185,10 +185,10 @@ var _ = Describe("Minecraft restart", func() {
 		// When: the Pod starts with the request
 		createPod(mc, requestAnnotations)
 
-		// Then: the server keeps running and is no longer Restarting
+		// Then: the controller sees the new Pod, and the server keeps running
 		Eventually(getCondition(mc, mcingv1alpha1.ConditionReady)).Should(And(
 			Not(BeNil()),
-			HaveField("Reason", Not(Equal(mcingv1alpha1.ReadyReasonRestarting))),
+			HaveField("Reason", mcingv1alpha1.ReadyReasonPodStarting),
 		))
 		Consistently(getReplicas(mc), "2s").Should(Equal(int32(1)))
 	})
@@ -224,9 +224,17 @@ var _ = Describe("Minecraft restart", func() {
 		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
 		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
 		createPod(mc, requestAnnotations)
+		Eventually(getCondition(mc, mcingv1alpha1.ConditionReady)).Should(And(
+			Not(BeNil()),
+			HaveField("Reason", mcingv1alpha1.ReadyReasonPodStarting),
+		))
 
-		// When: the field is removed
+		// When: the field is removed and the controller has seen it
 		patchSpec(mc, func(spec *mcingv1alpha1.MinecraftSpec) { spec.RestartRequestedAt = nil })
+		got := &mcingv1alpha1.Minecraft{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got)).To(Succeed())
+		Eventually(getCondition(mc, mcingv1alpha1.ConditionReady)).Should(
+			HaveField("ObservedGeneration", got.Generation))
 
 		// Then: the server keeps running and the template keeps the annotation
 		Consistently(getReplicas(mc), "2s").Should(Equal(int32(1)))

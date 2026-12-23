@@ -27,7 +27,7 @@ $ kubectl patch minecraft minecraft-sample -n default --type merge \
   -p "{\"spec\":{\"restartRequestedAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}"
 ```
 
-The server restarts once for each new value, even if the time is in the past or in the future. Removing the field does not restart it. The controller never changes the field.
+The server restarts once for each new value, even if the time is in the past or in the future. Values are compared in whole seconds. Removing the field does not restart it. The controller never changes the field.
 
 ## Waiting for the restart
 
@@ -55,4 +55,4 @@ With [auto-pause](auto-pause.md), the restarted Pod does not start the Minecraft
 
 ## GitOps
 
-If a GitOps tool manages the `Minecraft` resource, it may own `spec.restartRequestedAt` and revert your change. Set the value in the repository instead, or tell the tool to ignore the field.
+If a GitOps tool manages the `Minecraft` resource, it may own `spec.restartRequestedAt` and revert your change. Going back to an older value restarts the server again. Set the value in the repository instead, or tell the tool to ignore the field.
