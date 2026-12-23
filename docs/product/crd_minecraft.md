@@ -81,6 +81,7 @@ MinecraftSpec defines the desired state of Minecraft.
 | backup | Backup configuration | [Backup](#backup) | false |
 | externalHostname | ExternalHostname is the custom hostname for mc-router routing. If not set, FQDN will be generated as `<name>.<namespace>.<default-domain>`. Only used when mc-router is enabled on the controller. | *string | false |
 | suspend | Suspend stops the server by scaling its StatefulSet to zero replicas while keeping its data. Set it back to false to start the server again. This field records the intent of a user; the controller never changes it. | bool | false |
+| restartRequestedAt | RestartRequestedAt restarts the server when it is set to a new value, usually the current time. The server is stopped gracefully and started again once for each new value, whatever the time is. While the server is suspended, the request takes effect when it is resumed. Removing the field does not restart the server. This field records the intent of a user; the controller never changes it. | *metav1.Time | false |
 
 [Back to Custom Resources](#custom-resources)
 

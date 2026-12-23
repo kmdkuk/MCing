@@ -134,6 +134,7 @@ For any other change, such as the storage class, delete the `Minecraft` resource
 | [RCON](rcon.md) | Use your own RCON password |
 | [Auto-pause](auto-pause.md) | Stop the server while nobody is playing |
 | [Suspend and resume](suspend.md) | Stop a server and start it again later, keeping its data |
+| [Restart](restart.md) | Restart a server, for example to apply a changed configuration |
 | [Operators and whitelist](players.md) | Manage operators and allowed players in the `Minecraft` resource |
 | [Backup and download](backup.md) | Download server data with the kubectl plugin |
 | [Bring existing data](existing-data.md) | Run a server on an existing `PersistentVolumeClaim` with your world data |

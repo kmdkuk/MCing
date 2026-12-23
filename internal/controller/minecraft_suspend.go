@@ -6,7 +6,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -29,9 +28,9 @@ func suspendReason(mc *mcingv1alpha1.Minecraft) (string, bool) {
 	return mcingv1alpha1.SuspendedReasonNotSuspended, false
 }
 
-// desiredReplicas returns the number of replicas of the StatefulSet.
-func desiredReplicas(mc *mcingv1alpha1.Minecraft) int32 {
-	if _, suspended := suspendReason(mc); suspended {
+// desiredReplicas returns the number of replicas of the StatefulSet. pod is nil if it does not exist.
+func desiredReplicas(mc *mcingv1alpha1.Minecraft, pod *corev1.Pod) int32 {
+	if _, suspended := suspendReason(mc); suspended || restartPending(mc, pod) {
 		return 0
 	}
 	return 1
@@ -62,25 +61,14 @@ func suspendedCondition(mc *mcingv1alpha1.Minecraft, podExists bool) metav1.Cond
 	return cond
 }
 
-// podExists returns whether the Pod of mc still exists, including a terminating one.
-func (r *MinecraftReconciler) podExists(ctx context.Context, mc *mcingv1alpha1.Minecraft) (bool, error) {
-	pod := &corev1.Pod{}
-	if err := r.Get(ctx, client.ObjectKey{Namespace: mc.Namespace, Name: mc.PodName()}, pod); err != nil {
-		if apierrors.IsNotFound(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
-}
-
-// suspendedPodExists returns whether the server is suspended but its Pod still exists.
+// suspendedPodExists returns whether the server is suspended but its Pod still exists, including a terminating one.
 // It does not read the Pod of a server that is not suspended.
 func (r *MinecraftReconciler) suspendedPodExists(ctx context.Context, mc *mcingv1alpha1.Minecraft) (bool, error) {
 	if _, suspended := suspendReason(mc); !suspended {
 		return false, nil
 	}
-	return r.podExists(ctx, mc)
+	_, exists, err := r.getPod(ctx, mc)
+	return exists, err
 }
 
 // reconcileSuspendedCondition records the Suspended condition in the status of mc.

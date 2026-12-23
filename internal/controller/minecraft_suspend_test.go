@@ -30,7 +30,7 @@ var _ = DescribeTable(
 		Expect(cond.Status).To(Equal(wantStatus))
 		Expect(cond.Reason).To(Equal(wantReason))
 		Expect(cond.ObservedGeneration).To(Equal(int64(3)))
-		Expect(desiredReplicas(mc)).To(Equal(wantReplicas))
+		Expect(desiredReplicas(mc, nil)).To(Equal(wantReplicas))
 	},
 	Entry(
 		"not suspended, pod exists",

@@ -80,6 +80,15 @@ type MinecraftSpec struct {
 	// +optional
 	// +kubebuilder:default=false
 	Suspend bool `json:"suspend,omitempty"`
+
+	// RestartRequestedAt restarts the server when it is set to a new value, usually the current time.
+	// The server is stopped gracefully and started again once for each new value, whatever the time is.
+	// While the server is suspended, the request takes effect when it is resumed.
+	// Removing the field does not restart the server.
+	// This field records the intent of a user; the controller never changes it.
+	// +nullable
+	// +optional
+	RestartRequestedAt *metav1.Time `json:"restartRequestedAt,omitempty"`
 }
 
 // Backup defines the backup configuration for the Minecraft server.

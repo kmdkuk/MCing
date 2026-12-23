@@ -88,6 +88,7 @@ This plugin provides commands to interact with Minecraft servers managed by MCin
 	rootCmd.AddCommand(NewDownloadCmd(o))
 	rootCmd.AddCommand(NewSuspendCmd(o))
 	rootCmd.AddCommand(NewResumeCmd(o))
+	rootCmd.AddCommand(NewRestartCmd(o))
 	rootCmd.AddCommand(NewVersionCmd())
 
 	return rootCmd

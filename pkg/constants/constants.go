@@ -5,6 +5,9 @@ const (
 	MetaPrefix = "mcing.kmdkuk.com/"
 	Finalizer  = MetaPrefix + "finalizer"
 
+	// AnnotationRestartRequestedAt records on a server Pod the restart request that it started with.
+	AnnotationRestartRequestedAt = MetaPrefix + "restart-requested-at"
+
 	LabelAppInstance  = "app.kubernetes.io/instance"
 	LabelAppName      = "app.kubernetes.io/name"
 	LabelAppComponent = "app.kubernetes.io/component"

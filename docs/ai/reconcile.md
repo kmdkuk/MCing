@@ -7,6 +7,7 @@ related:
   - internal/controller/minecraft_service.go
   - internal/controller/minecraft_secret.go
   - internal/controller/minecraft_suspend.go
+  - internal/controller/minecraft_restart.go
   - internal/controller/minecraft_status.go
   - internal/controller/minecraft_address.go
   - internal/controller/minecraft_agent_cert.go
@@ -37,7 +38,7 @@ Validation requires:
 | 2 | `minecraft_secret.go` | Secret `mcing-<name>-rcon-password`. Skipped if `rconPasswordSecretName` is set. An existing password is kept |
 | 3 | `minecraft_service.go` | Services `mcing-<name>-headless` and `mcing-<name>` |
 | 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` writes the status of steps 6 and 7, stops here and requeues after 10 seconds |
-| 5 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend). Mounts `mcing-<name>-agent-tls` into mcing-agent |
+| 5 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend) or [restarting](#restart). Mounts `mcing-<name>-agent-tls` into mcing-agent |
 | 6 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
 | 7 | `minecraft_status.go`, `minecraft_address.go` | Conditions `RestartRequired` and `Ready` in `status.conditions`, and [`status.address`](#address), patched together through the status subresource |
 | 8 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
@@ -57,6 +58,10 @@ With `volumeClaimTemplates`, the StatefulSet creates the claim `minecraft-data-m
 The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`, and `Reconcile` requeues every 5 seconds (`suspendingRequeueInterval`). The deletion of the Pod also triggers a reconcile through the Pod watch, but the requeue does not depend on it.
 
 The condition is written with a merge patch of the status subresource, only when it changes. `status.conditions` is a list of `metav1.Condition` keyed by `type`; add other conditions to it.
+
+## Restart
+
+The controller writes `spec.restartRequestedAt` (UTC, RFC 3339) to the annotation `mcing.kmdkuk.com/restart-requested-at` of the Pod template, so a Pod records the request that it started with. `restartPending` in `minecraft_restart.go` is true while the Pod exists with another value. The StatefulSet then has zero replicas, and one again when the deletion of the Pod triggers a reconcile. Removing the field keeps the annotation and restarts nothing. [Why?](../adr/0012-restart-request-in-spec.md)
 
 ## Pod template
 
@@ -81,6 +86,7 @@ The StatefulSet is built from `spec.podTemplate`. Only the container named `mine
 | ------ | ------ | ---- |
 | `False` | `Suspended` | `suspendReason` asks to stop the server, whatever the Pod is |
 | `False` | `PodNotFound` | The Pod does not exist |
+| `False` | `Restarting` | `restartPending`: the Pod started before the current restart request |
 | `False` | `PodTerminating` | The Pod is being deleted |
 | `True` | `ServerReady` | The `Ready` condition of the Pod is `True` |
 | `False` | `PodFailed` | An init or other container waits for a reason other than none, `ContainerCreating` or `PodInitializing`, or has terminated with a non-zero exit code, or the Pod phase is `Failed` |
