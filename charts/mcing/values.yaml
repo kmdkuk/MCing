@@ -93,7 +93,7 @@ webhook:
 # copies to a Secret `<fullname>-client-<name>` in its namespace. See https://kmdk.uk/MCing/agent-clients.html
 agentClients: []
 #  - name: sabawner
-#    namespace: default
+#    namespace: sabawner
 
 resources:
   limits:

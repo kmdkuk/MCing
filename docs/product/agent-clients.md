@@ -23,7 +23,7 @@ Add the client to the value `agentClients`:
 ```yaml
 agentClients:
   - name: sabawner
-    namespace: default
+    namespace: sabawner
 ```
 
 The Secret is `<fullname>-client-<name>`, for example `mcing-client-sabawner`. See [Values](setup.md#values) for `<fullname>`.
@@ -46,7 +46,7 @@ spec:
   secretName: sabawner-mcing-client
   secretTemplate:
     labels:
-      mcing.kmdkuk.com/agent-client-namespace: default # the namespace of the client
+      mcing.kmdkuk.com/agent-client-namespace: sabawner # the namespace of the client
   privateKey:
     algorithm: ECDSA
     size: 256
@@ -134,7 +134,7 @@ cert-manager renews the certificate, and MCing copies it. `factory.New` reads th
 | `Say` | Send a message to all players |
 | `Tell` | Send a message to a player |
 
-See [Agent RPC](agentrpc.md). Any other RPC returns `PermissionDenied`.
+See [Agent RPC](agentrpc.md). Any other RPC returns `PermissionDenied`. Without a client certificate, the connection itself fails, so no RPC can be called.
 
 ## Removing a client
 
@@ -150,6 +150,7 @@ MCing then deletes the copy in the namespace of the client. A certificate that t
 ## Limits
 
 - There is no revocation list. A leaked certificate works until it expires, 90 days by default, or until you [replace the CA](setup.md#replacing-the-ca)
+- The agent checks only the certificate, not the ServiceAccount of the caller. Any Pod in the namespace of the client that can mount the Secret can call these RPCs. So run the client in its own namespace, not in one where others can create Pods or read Secrets
 - A client can call these RPCs on every server, in any namespace
 - MCing authenticates the client, not the users of the client. The client must authenticate its own users before it acts for them
 

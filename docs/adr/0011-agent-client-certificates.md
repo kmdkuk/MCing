@@ -28,4 +28,5 @@ Services in the cluster need to call mcing-agent, for example to send messages t
 
 - There is no revocation list. A leaked certificate works until it expires, 90 days by default, or until the CA is replaced
 - A registered client can call the four RPCs on every server
+- The certificate is the only identity. Any Pod in the namespace of the client that can mount the Secret can use it, whatever its ServiceAccount, so a client should have its own namespace
 - A controller of an earlier version does not delete the copies, and an agent of an earlier version allows every RPC to a client that still has its certificate. Before a rollback, delete the clients, and replace the CA if a client may have kept its certificate. See [Deploying MCing](../product/setup.md#clients-of-mcing-agent-and-versions)
