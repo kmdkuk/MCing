@@ -25,7 +25,7 @@ Clients of mcing-agent need to kick a player and send messages without the RCON 
 ## Consequences
 
 - Each new operation needs its own RPC
-- The not-found text is the English one of vanilla 1.13 and later, so other servers can return a normal response with that output
+- The not-found texts are the English ones of vanilla 1.12, and of 1.13 and later. Other servers can return a normal response with their own output
 - Messages of `Say` and reasons of `Kick` with `@` followed by a, e, n, p, r or s are rejected, including addresses and mentions such as `@alice`. `Tell` accepts them
 - Messages and reasons over 256 UTF-16 code units are rejected on every server, although 1.20.1 has no such limit
 - The sender shown by `Tell` is always `Rcon`

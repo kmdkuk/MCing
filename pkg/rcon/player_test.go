@@ -200,6 +200,14 @@ func TestPlayerCommandsPlayerNotFound(t *testing.T) {
 		{name: "kick", run: kick("alice", ""), output: "No player was found", notFound: true},
 		{name: "tell", run: tell("alice", "hi"), output: "No player was found", notFound: true},
 		{name: "formatting code", run: kick("alice", ""), output: "§cNo player was found", notFound: true},
+		{name: "kick on 1.12", run: kick("alice", ""), output: "Player 'alice' cannot be found", notFound: true},
+		{name: "tell on 1.12", run: tell("alice", "hi"), output: "Player 'alice' cannot be found", notFound: true},
+		{
+			name:     "echo of kick on 1.12",
+			run:      kick("alice", "Player 'alice' cannot be found"),
+			output:   "Kicked alice from the game: 'Player 'alice' cannot be found'",
+			notFound: false,
+		},
 		{
 			name:     "echo of kick",
 			run:      kick("alice", "No player was found"),

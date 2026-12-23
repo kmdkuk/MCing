@@ -19,8 +19,12 @@ var (
 	ErrPlayerNotFound = errors.New("player not found")
 )
 
-// playerNotFoundOutput is the output of vanilla 1.13 and later for a player who is not online.
-const playerNotFoundOutput = "No player was found"
+const (
+	// playerNotFoundOutput is the output of vanilla 1.13 and later for a player who is not online.
+	playerNotFoundOutput = "No player was found"
+	// legacyPlayerNotFoundFormat is the output of vanilla 1.12, which contains the name of the player.
+	legacyPlayerNotFoundFormat = "Player '%s' cannot be found"
+)
 
 // maxTextLength is the maximum length of a message or reason in UTF-16 code units.
 // Minecraft 26.4.1 rejects a longer one with a normal output, which would look like a success.
@@ -53,7 +57,7 @@ func Kick(remoteConsole Console, player, reason string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return out, checkPlayerFound(out)
+	return out, checkPlayerFound(player, out)
 }
 
 // Say sends a message to all players.
@@ -90,7 +94,7 @@ func Tell(remoteConsole Console, player, message string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return out, checkPlayerFound(out)
+	return out, checkPlayerFound(player, out)
 }
 
 func validatePlayer(player string) error {
@@ -168,8 +172,9 @@ func execPlayerCommand(remoteConsole Console, command ...string) (string, error)
 
 // checkPlayerFound returns ErrPlayerNotFound if the whole output says so.
 // The output of other results can contain the same text, because `kick` echoes the reason.
-func checkPlayerFound(out string) error {
-	if strings.TrimSpace(formatCodePattern.ReplaceAllString(out, "")) == playerNotFoundOutput {
+func checkPlayerFound(player, out string) error {
+	out = strings.TrimSpace(formatCodePattern.ReplaceAllString(out, ""))
+	if out == playerNotFoundOutput || out == fmt.Sprintf(legacyPlayerNotFoundFormat, player) {
 		return ErrPlayerNotFound
 	}
 	return nil
