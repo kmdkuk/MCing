@@ -130,11 +130,13 @@ var _ = Describe("Minecraft controller", func() {
 
 		By("triggering a reconcile")
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)).To(Succeed())
+		// Patch without the resource version, because the controller may update the Minecraft at the same time.
+		base := mc.DeepCopy()
 		if mc.Annotations == nil {
 			mc.Annotations = map[string]string{}
 		}
 		mc.Annotations["test"] = "trigger"
-		Expect(k8sClient.Update(ctx, mc)).To(Succeed())
+		Expect(k8sClient.Patch(ctx, mc, client.MergeFrom(base))).To(Succeed())
 
 		By("checking that the generated ConfigMap keeps ops.json")
 		Consistently(func(g Gomega) {
