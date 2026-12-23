@@ -49,11 +49,13 @@ The goroutine removes the series of its resource when it cannot get the player c
 
 ## Agent startup
 
-The agent reads the RCON port from `/data/server.properties` and retries the connection with increasing waits, because the server takes time to open RCON. It serves gRPC only after the connection succeeds.
+The agent serves gRPC at once and does not connect to RCON at startup. With [auto-pause](config-flow.md#with-auto-pause), the server may not run for a long time, and RCON refuses connections until it does.
 
 ## RCON connection
 
-The agent opens one RCON connection and wraps it in `rcon.SyncConsole`, shared by the gRPC handlers, the stopper and the watcher. The functions in `pkg/rcon` lock it for each command and its response, so concurrent RPCs do not get each other's responses. `rcon.Stop` keeps it locked until the server closes the connection.
+The agent wraps one `rcon.ReconnectingConsole` in `rcon.SyncConsole`, shared by the gRPC handlers, the stopper and the watcher. The functions in `pkg/rcon` lock it for each command and its response, so concurrent RPCs do not get each other's responses. `rcon.Stop` keeps it locked until the server closes the connection.
+
+`ReconnectingConsole` connects when a command is written, and reads the RCON port from `/data/server.properties` each time. It connects again after a write or read error, including a timeout. No command is sent twice, so the first command after a broken connection fails and the next one reconnects. There is no backoff between failed attempts, so that the shutdown sequence always tries to reach a server that has just woken up.
 
 The RCON library reads one packet of 4096 bytes for each response, and the rest of a longer one would be read as the response to the next command on the shared connection. So `pkg/rcon/player.go` validates the arguments before it writes the command:
 
@@ -71,7 +73,7 @@ The RCON library reads one packet of 4096 bytes for each response, and the rest 
 - the `Stop` RPC, called by `mcing-agent client stop` in the `preStop` hook
 - `SIGTERM` to the agent. The agent stops serving gRPC only after the sequence ends, so the RPC is not cut off
 
-The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. The agent never reconnects RCON, so after `Stop` it cannot control a restarted server until the agent itself restarts.
+The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. After `Stop`, later commands can reach a restarted server again, but the shutdown sequence does not run a second time.
 
 ## Adding an RPC
 

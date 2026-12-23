@@ -76,8 +76,10 @@ func Watch(ctx context.Context, conn rcon.Console, interval time.Duration, cfg C
 		}
 
 		if reload {
+			// A failed reload is not retried: the file is already in the data
+			// directory, and the server reads it when it starts.
 			if err := rcon.Reload(conn); err != nil {
-				return err
+				log.Error("failed to reload the server: ", err)
 			}
 		}
 	}
