@@ -155,7 +155,7 @@ var _ = Describe("AgentClientReconciler", func() {
 		expectCopy(ctx, clientA, source)
 	})
 
-	DescribeTable("should not overwrite a Secret that is not a copy",
+	DescribeTable("should not overwrite or delete a Secret that is not a copy",
 		func(labels map[string]string) {
 			// Given: a Secret with the name of the copy
 			other := &corev1.Secret{
@@ -166,15 +166,25 @@ var _ = Describe("AgentClientReconciler", func() {
 			Expect(k8sClient.Create(ctx, other)).To(Succeed())
 
 			// When: the certificate of a client is issued
-			createSource()
+			source := createSource()
 
 			// Then: the Secret is left as it is
-			Consistently(func(g Gomega) {
-				s, err := getSecret(ctx, clientA, name)
-				g.Expect(err).NotTo(HaveOccurred())
-				g.Expect(s.Data).To(Equal(other.Data))
-				g.Expect(s.ResourceVersion).To(Equal(other.ResourceVersion))
-			}).WithTimeout(2 * time.Second).Should(Succeed())
+			expectUnchanged := func() {
+				GinkgoHelper()
+				Consistently(func(g Gomega) {
+					s, err := getSecret(ctx, clientA, name)
+					g.Expect(err).NotTo(HaveOccurred())
+					g.Expect(s.Data).To(Equal(other.Data))
+					g.Expect(s.ResourceVersion).To(Equal(other.ResourceVersion))
+				}).WithTimeout(2 * time.Second).Should(Succeed())
+			}
+			expectUnchanged()
+
+			// When: the issued Secret is deleted
+			Expect(k8sClient.Delete(ctx, source)).To(Succeed())
+
+			// Then: the Secret is still left as it is
+			expectUnchanged()
 		},
 		Entry("an unrelated Secret", nil),
 		Entry("a Secret with the copy label and another type",

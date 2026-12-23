@@ -113,7 +113,7 @@ func (r *AgentClientReconciler) deleteCopies(ctx context.Context, name, target s
 	}
 	for i := range copies.Items {
 		s := &copies.Items[i]
-		if s.Name != name || s.Namespace == target || s.Namespace == r.certNamespace {
+		if s.Name != name || s.Namespace == target || s.Namespace == r.certNamespace || !isAgentClientCopy(s) {
 			continue
 		}
 		if err := r.Delete(ctx, s); err != nil {
@@ -125,6 +125,11 @@ func (r *AgentClientReconciler) deleteCopies(ctx context.Context, name, target s
 		r.log.Info("deleted a copy of a client certificate", "namespace", s.Namespace, "secret", s.Name)
 	}
 	return nil
+}
+
+// isAgentClientCopy returns whether secret is a copy that the controller created, so that it may change or delete it.
+func isAgentClientCopy(secret *corev1.Secret) bool {
+	return secret.Labels[constants.LabelAgentClientCopy] == "true" && secret.Type == corev1.SecretTypeTLS
 }
 
 // reconcileCopy creates or updates the copy of source in the namespace target.
@@ -140,8 +145,7 @@ func (r *AgentClientReconciler) reconcileCopy(
 	secret.Name = source.Name
 	result, err := ctrl.CreateOrUpdate(ctx, r.Client, secret, func() error {
 		// Never overwrite a Secret of someone else.
-		if secret.ResourceVersion != "" &&
-			(secret.Labels[constants.LabelAgentClientCopy] != "true" || secret.Type != corev1.SecretTypeTLS) {
+		if secret.ResourceVersion != "" && !isAgentClientCopy(secret) {
 			return errNotOurCopy
 		}
 		secret.Labels = config.MergeMap(secret.Labels, map[string]string{
