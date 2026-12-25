@@ -12,5 +12,8 @@
 	changelog = false
 	# GoReleaser in release.yaml creates the GitHub release from the tag.
 	release = false
-	# A merged PR labeled enhancement makes a minor release; otherwise patch.
-	minorLabels = enhancement
+	# A merged PR labeled breaking-change makes a minor release; otherwise patch.
+	# The project is on 0.x, where a backward-incompatible change raises the minor
+	# version. A new feature that keeps compatibility is released as a patch, so
+	# enhancement is not listed here.
+	minorLabels = breaking-change

@@ -13,6 +13,11 @@ changelog:
       - wontfix
       - help wanted
   categories:
+    # Keep this first so that a breaking change is listed here even when the pull
+    # request also carries enhancement, bug or another category label.
+    - title: Breaking Changes
+      labels:
+        - breaking-change
     - title: Security
       labels:
         - area/security

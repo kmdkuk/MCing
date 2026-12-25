@@ -9,7 +9,7 @@ related:
   - .github/workflows/tagpr.yaml
   - .github/workflows/release-approval.yaml
   - .github/workflows/release.yaml
-synced: 4181d053bcdda090df38f54b6e2282b76212c17f
+synced: 4f410eeba253826921ca87f224f168f69bde1b1a
 ---
 
 # Release procedure
@@ -26,7 +26,11 @@ Releases are managed by [tagpr](https://github.com/Songmu/tagpr) (`tagpr.yaml`, 
 
 ## Choosing the version
 
-tagpr proposes a minor release if a PR merged since the last tag has the label `enhancement`, and a patch release otherwise. It shows this with the label `tagpr:minor` on the release PR.
+MCing is on 0.x, so a change that breaks backward compatibility raises the minor version, and everything else is a patch release. A new feature that keeps compatibility does not raise the minor version.
+
+tagpr proposes a minor release if a PR merged since the last tag has the label `breaking-change`, and a patch release otherwise. It shows this with the label `tagpr:minor` on the release PR.
+
+So label a pull request `breaking-change` when users have to act on it, for example when it removes or renames a field of the `Minecraft` CRD or a flag of `kubectl mcing`, changes a default so that an existing resource behaves differently, or makes an upgrade need a manual step. Those pull requests get their own `Breaking Changes` section in the release notes (`.github/release.yaml`).
 
 To choose another version, do one of these on the release PR before merging it. Prefer the labels when they give the version you want, because tagpr then updates both files itself:
 
