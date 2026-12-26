@@ -7,5 +7,5 @@ sources:
   - https://github.com/kmdkuk/MCing
 # The release workflow overwrites both with the version of the Git tag.
 # `make helm-chart-version` keeps them in line with kustomization.yaml.
-version: 0.9.0
-appVersion: "0.9.0"
+version: 0.10.0
+appVersion: "0.10.0"
