@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/james4k/rcon"
@@ -187,8 +188,9 @@ func newPlayerCommandService(logger *zap.Logger, output string, writeErr error) 
 				return output, 1, nil
 			},
 		},
-		dataPath: "",
-		stopper:  nil,
+		dataPath:  "",
+		stopper:   nil,
+		storageMu: &sync.Mutex{},
 	}
 }
 

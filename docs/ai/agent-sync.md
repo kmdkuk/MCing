@@ -28,8 +28,9 @@ The agent serves the same gRPC service on two listeners ([Why?](../adr/0008-mutu
 | Caller | RPC | Purpose |
 | ------ | --- | ------- |
 | `MinecraftManager` (controller) | `SyncWhitelist`, `SyncOps` | Apply `spec.whitelist` and `spec.ops` |
-| `MinecraftManager` (controller) | `GetPlayerList` | Players online, from `/list`, for [metrics](#player-and-tick-rate-metrics) |
-| `MinecraftManager` (controller) | `GetTickRate` | Ticks per second, from `/tps` or `/tick query`, for [metrics](#player-and-tick-rate-metrics). `Unimplemented` if the server has neither |
+| `MinecraftManager` (controller) | `GetPlayerList` | Players online, from `/list`, for [metrics](#metrics) |
+| `MinecraftManager` (controller) | `GetTickRate` | Ticks per second, from `/tps` or `/tick query`, for [metrics](#metrics). `Unimplemented` if the server has neither |
+| `MinecraftManager` (controller) | `GetStorageUsage` | Bytes of the blocks used in `/data`, for [metrics](#metrics). No RCON |
 | `kubectl mcing download` | `SaveOff`, `SaveAllFlush`, `SaveOn` | Consistent backup |
 | `mcing-agent client stop` (`preStop` hook of `minecraft`) | `Stop` | [Graceful shutdown](../product/shutdown.md) |
 
@@ -43,18 +44,20 @@ The controller copies the certificates of other clients to their namespaces, see
 
 ## Periodic sync
 
-`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0` over mutual TLS, updates the player and tick rate metrics, and syncs the whitelist and then the operators. The connection is created and closed at every sync, not reused, so a renewed client certificate and a new Pod IP are used from the next interval. A failure of one metric does not skip the other or the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
+`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0` over mutual TLS, updates the player and tick rate metrics, syncs the whitelist and then the operators, and updates the storage metric last, with a deadline of half of the interval, because reading a slow volume can take long. The connection is created and closed at every sync, not reused, so a renewed client certificate and a new Pod IP are used from the next interval. A failure of one metric does not skip the others or the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
 
 - **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. If enabled, adds and removes the difference between the spec and `/whitelist list`.
 - **Operators**: adds and removes the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)
 
-## Player and tick rate metrics
+## Metrics
 
-`GetPlayerList` in `internal/minecraft/players.go` returns the players online, so that other features such as idle detection can reuse it. `internal/minecraft/metrics.go` registers `mcing_players_online`, `mcing_players_max` and `mcing_ticks_per_second` to the controller-runtime registry, served on `/metrics` of the controller. [Why the controller?](../adr/0005-export-metrics-from-controller.md)
+`GetPlayerList` in `internal/minecraft/players.go` returns the players online, so that other features such as idle detection can reuse it. `internal/minecraft/metrics.go` registers `mcing_players_online`, `mcing_players_max`, `mcing_ticks_per_second` and `mcing_storage_used_bytes` to the controller-runtime registry, served on `/metrics` of the controller. [Why the controller?](../adr/0005-export-metrics-from-controller.md)
 
 The goroutine removes the series of a metric when it cannot get its value, so that no stale value is exported, and all series of its resource when it quits. It removes them itself, after its last operation, so that an operation running during `Stop` cannot set them again. `pkg/rcon` parses the output of `/list` in the formats of 1.16 and later, of 1.13 to 1.15, and of earlier versions.
 
 `rcon.TickRate` (`pkg/rcon/tick.go`) sends `tps`, and `tick query` only if the output of `tps` has no value. If neither has one, the agent returns `Unimplemented`, which the controller logs without an error. An agent older than the controller returns the same code. [Why two commands?](../adr/0013-tick-rate-from-tps-or-tick-query.md) RCON joins the messages of one command without a newline, and some servers add `§` formatting codes, so the patterns do not depend on line breaks and remove the codes first.
+
+`GetStorageUsage` (`pkg/server/storage.go`) walks `/data` and sums the allocated blocks, counting hard links once and not following symbolic links. It fails if a directory cannot be read, except `lost+found` directly in `/data`, and answers `Unavailable` while another walk runs. An `Unimplemented` answer of an older agent is logged without an error. [Why walk the files?](../adr/0014-storage-usage-by-walking-data.md)
 
 ## Agent startup
 

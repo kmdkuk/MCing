@@ -12,6 +12,7 @@ related:
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
   - pkg/rcon/tick.go
+  - pkg/server/storage.go
 update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
 -->
 
@@ -84,13 +85,14 @@ The condition follows the readiness of the Pod, so a probe that you set yourself
 ## Metrics
 
 The controller exports the following metrics on its metrics endpoint (`--metrics-bind-address`, `/metrics`), see [Reading the metrics](#reading-the-metrics).
-They are updated at every `--check-interval` by the periodic sync, which asks the agent for the players and the tick rate over RCON.
+They are updated at every `--check-interval` by the periodic sync, which asks the agent for the players and the tick rate over RCON, and for the storage usage, which it reads from the data volume.
 
 | Metric | Type | Labels | Description |
 | ------ | ---- | ------ | ----------- |
 | `mcing_players_online` | Gauge | `name`, `namespace` | Number of players online |
 | `mcing_players_max` | Gauge | `name`, `namespace` | Maximum number of players |
 | `mcing_ticks_per_second` | Gauge | `name`, `namespace` | Number of ticks per second, [measured or converted](#tick-rate) |
+| `mcing_storage_used_bytes` | Gauge | `name`, `namespace` | Storage [used by the files](#storage-usage) in the data volume, in bytes |
 
 The labels are the name and namespace of the `Minecraft` resource.
 The players come from `/list`. Each metric is removed on its own when the controller cannot get its value, for example while the server starts or is paused by auto-pause.
@@ -112,6 +114,19 @@ A converted value tells what the server can keep up with, so it reacts faster th
 - While the game is frozen (`/tick freeze`), the converted value is normally the target, 20 by default. It is the rate of the server loop, not of the frozen world
 
 A server without a value has no series. It is never 0 or 20 as a filler.
+
+### Storage usage
+
+`mcing_storage_used_bytes` is the sum of the blocks allocated to the files and directories in `/data`, like `du`.
+The holes of sparse files are not counted, a file with several hard links is counted once, and symbolic links are not followed.
+It does not tell the capacity of the volume.
+
+It does not use RCON, so it is exported while the server sleeps with [auto-pause](auto-pause.md).
+There is no series:
+
+- While the server is [suspended](suspend.md)
+- When a directory in `/data` cannot be read, for example one that a plugin creates for another user with mode 0700. The log of the controller has the path. `lost+found` directly in `/data` is an exception: if it cannot be read, its contents are not counted
+- When reading the files takes longer than half of `--check-interval`, which is 30 seconds by default. Raise the interval on a slow volume with many files
 
 ## Reading the metrics
 

@@ -25,7 +25,9 @@ type managerProcess struct {
 	name      types.NamespacedName
 	log       logr.Logger
 	metrics   *serverMetrics
-	cancel    func()
+	// storageTimeout is the deadline of the request for the storage usage.
+	storageTimeout time.Duration
+	cancel         func()
 }
 
 func newManagerProcess(
@@ -34,6 +36,7 @@ func newManagerProcess(
 	name types.NamespacedName,
 	log logr.Logger,
 	metrics *serverMetrics,
+	storageTimeout time.Duration,
 	cancel func(),
 ) *managerProcess {
 	return &managerProcess{
@@ -42,7 +45,9 @@ func newManagerProcess(
 		name:      name,
 		log:       log,
 		metrics:   metrics,
-		cancel:    cancel,
+
+		storageTimeout: storageTimeout,
+		cancel:         cancel,
 	}
 }
 
@@ -98,6 +103,8 @@ func (p *managerProcess) do(ctx context.Context) error {
 		p.updatePlayerMetrics(ctx, agent),
 		p.updateTickRateMetric(ctx, agent),
 		p.sync(ctx, mc, agent),
+		// Keep this last. It can take long on a slow volume, and must not delay the others.
+		p.updateStorageMetric(ctx, agent),
 	)
 }
 
@@ -127,6 +134,25 @@ func (p *managerProcess) updateTickRateMetric(ctx context.Context, agent agent.C
 		return fmt.Errorf("failed to get tick rate: %w", err)
 	}
 	p.metrics.setTickRate(p.name, rate)
+	return nil
+}
+
+// updateStorageMetric exports the storage usage. If the agent cannot tell it, the series is removed.
+// Unimplemented is not an error, because an agent older than the controller has no RPC for it.
+func (p *managerProcess) updateStorageMetric(ctx context.Context, agent agent.Conn) error {
+	ctx, cancel := context.WithTimeout(ctx, p.storageTimeout)
+	defer cancel()
+
+	used, err := GetStorageUsage(ctx, agent)
+	if err != nil {
+		p.metrics.deleteStorageUsage(p.name)
+		if status.Code(err) == codes.Unimplemented {
+			p.log.Info("the storage usage is not available", "reason", err.Error())
+			return nil
+		}
+		return fmt.Errorf("failed to get storage usage: %w", err)
+	}
+	p.metrics.setStorageUsage(p.name, used)
 	return nil
 }
 

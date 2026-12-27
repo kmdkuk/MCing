@@ -6,6 +6,8 @@
 - [pkg/proto/agentrpc.proto](#pkg_proto_agentrpc-proto)
     - [GetPlayerListRequest](#mcing-GetPlayerListRequest)
     - [GetPlayerListResponse](#mcing-GetPlayerListResponse)
+    - [GetStorageUsageRequest](#mcing-GetStorageUsageRequest)
+    - [GetStorageUsageResponse](#mcing-GetStorageUsageResponse)
     - [GetTickRateRequest](#mcing-GetTickRateRequest)
     - [GetTickRateResponse](#mcing-GetTickRateResponse)
     - [KickRequest](#mcing-KickRequest)
@@ -63,6 +65,34 @@ GetPlayerListResponse is the response message of GetPlayerList.
 | online | [int32](#int32) |  | online is the number of players online. |
 | max | [int32](#int32) |  | max is the maximum number of players. |
 | players | [string](#string) | repeated | players is the names of the players online. |
+
+
+
+
+
+
+<a name="mcing-GetStorageUsageRequest"></a>
+
+### GetStorageUsageRequest
+GetStorageUsageRequest is the request message to get the storage used by the files in the data directory.
+It does not use rcon, so it works while the server sleeps.
+A request fails if a directory cannot be read, rather than returning a value that is too small.
+It fails with Unavailable while another request is still being processed.
+
+
+
+
+
+
+<a name="mcing-GetStorageUsageResponse"></a>
+
+### GetStorageUsageResponse
+GetStorageUsageResponse is the response message of GetStorageUsage.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| used_bytes | [int64](#int64) |  | used_bytes is the sum of the blocks allocated to the files and directories, like `du`. A file with several hard links is counted once. |
 
 
 
@@ -378,6 +408,7 @@ Agent provides services for MCing.
 | Stop | [StopRequest](#mcing-StopRequest) | [StopResponse](#mcing-StopResponse) |  |
 | GetPlayerList | [GetPlayerListRequest](#mcing-GetPlayerListRequest) | [GetPlayerListResponse](#mcing-GetPlayerListResponse) |  |
 | GetTickRate | [GetTickRateRequest](#mcing-GetTickRateRequest) | [GetTickRateResponse](#mcing-GetTickRateResponse) |  |
+| GetStorageUsage | [GetStorageUsageRequest](#mcing-GetStorageUsageRequest) | [GetStorageUsageResponse](#mcing-GetStorageUsageResponse) |  |
 | Kick | [KickRequest](#mcing-KickRequest) | [KickResponse](#mcing-KickResponse) |  |
 | Say | [SayRequest](#mcing-SayRequest) | [SayResponse](#mcing-SayResponse) |  |
 | Tell | [TellRequest](#mcing-TellRequest) | [TellResponse](#mcing-TellResponse) |  |

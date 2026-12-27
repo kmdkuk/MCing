@@ -15,6 +15,10 @@ import (
 	"github.com/kmdkuk/mcing/pkg/agent"
 )
 
+// storageTimeoutDivisor makes the deadline of the request for the storage usage half of the interval,
+// so that reading a slow volume cannot by itself make the periodic sync miss a tick.
+const storageTimeoutDivisor = 2
+
 // MinecraftManager manages the lifecycle of Minecraft server.
 type MinecraftManager interface { //nolint:revive // MinecraftManager is exported identifier
 	Update(types.NamespacedName) error
@@ -80,7 +84,8 @@ func (m *minecraftManager) update(name types.NamespacedName) error {
 	ctx, cancel := context.WithCancel(context.Background())
 
 	log := m.log.WithName(key)
-	p = newManagerProcess(m.af, m.k8sclient, name, log, m.metrics, cancel)
+	p = newManagerProcess(
+		m.af, m.k8sclient, name, log, m.metrics, m.interval/storageTimeoutDivisor, cancel)
 	m.wg.Go(func() {
 		p.Start(ctx, m.interval)
 	})
