@@ -45,7 +45,7 @@ spec:
     spec:
       containers:
       - name: minecraft
-        image: itzg/minecraft-server:java17
+        image: itzg/minecraft-server
         env:
         - name: TYPE
           value: "PAPER"
