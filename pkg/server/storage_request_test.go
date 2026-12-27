@@ -91,6 +91,36 @@ func TestGetStorageUsage_contextDone(t *testing.T) {
 	}
 }
 
+// countdownContext is cancelled after Err was called a number of times.
+type countdownContext struct {
+	context.Context //nolint:containedctx // wraps the parent like the contexts of the standard library
+
+	left int
+}
+
+func (c *countdownContext) Err() error {
+	if c.left == 0 {
+		return context.Canceled
+	}
+	c.left--
+	return nil
+}
+
+func TestGetStorageUsage_cancelledDuringWalk(t *testing.T) {
+	// Given: a request that is cancelled after the walk has visited the data directory itself
+	root := t.TempDir()
+	writeSyncedFile(t, filepath.Join(root, "file"), 100)
+	ctx := &countdownContext{Context: context.Background(), left: 2}
+
+	// When: the storage usage is requested
+	_, err := newStorageService(t, root).GetStorageUsage(ctx, &proto.GetStorageUsageRequest{})
+
+	// Then: the walk stops
+	if status.Code(err) != codes.Canceled {
+		t.Errorf("GetStorageUsage() error = %v, want code Canceled", err)
+	}
+}
+
 func TestGetStorageUsage_oneAtATime(t *testing.T) {
 	// Given: a walk that is still running
 	s := newStorageService(t, t.TempDir())

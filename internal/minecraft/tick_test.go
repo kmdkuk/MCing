@@ -84,7 +84,7 @@ mcing_ticks_per_second{name="mc",namespace="ns"} 19.5
 }
 
 // newRecordingConn returns an agent whose metric RPCs fail with the given errors.
-// It records the calls of the sync and of the storage usage in calls.
+// It records the names of the RPCs in calls, in the order of the calls.
 func newRecordingConn(calls *[]string, playerListErr, tickRateErr, storageErr error) *mockAgentConn {
 	return &mockAgentConn{ //nolint:exhaustruct_v5 // internal struct
 		getPlayerListFunc: func(
@@ -92,9 +92,17 @@ func newRecordingConn(calls *[]string, playerListErr, tickRateErr, storageErr er
 			_ *proto.GetPlayerListRequest,
 			_ ...grpc.CallOption,
 		) (*proto.GetPlayerListResponse, error) {
+			*calls = append(*calls, "GetPlayerList")
 			return &proto.GetPlayerListResponse{}, playerListErr
 		},
-		getTickRateFunc: tickRateFunc(20, tickRateErr),
+		getTickRateFunc: func(
+			_ context.Context,
+			_ *proto.GetTickRateRequest,
+			_ ...grpc.CallOption,
+		) (*proto.GetTickRateResponse, error) {
+			*calls = append(*calls, "GetTickRate")
+			return &proto.GetTickRateResponse{TicksPerSecond: 20}, tickRateErr
+		},
 		getStorageUsageFunc: func(
 			_ context.Context,
 			_ *proto.GetStorageUsageRequest,
@@ -202,11 +210,11 @@ func Test_managerProcess_do_updatesMetricsIndependently(t *testing.T) {
 			// When: the operation runs
 			err := p.do(context.Background())
 
-			// Then: only the series of the failed RPC are removed, and the sync runs before the storage usage
+			// Then: only the series of the failed RPC are removed, and the storage usage is requested last
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("do() error = %v, want %v", err, tt.wantErr)
 			}
-			wantCalls := []string{"SyncWhitelist", "SyncOps", "GetStorageUsage"}
+			wantCalls := []string{"GetPlayerList", "GetTickRate", "SyncWhitelist", "SyncOps", "GetStorageUsage"}
 			if !slices.Equal(calls, wantCalls) {
 				t.Errorf("calls = %v, want %v", calls, wantCalls)
 			}
