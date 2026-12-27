@@ -120,7 +120,7 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 	}
 	if !certReady {
 		// The StatefulSet is not touched yet, but the status should tell why the server is not ready.
-		if _, condErr := r.reconcileConditions(ctx, log, mc, props); condErr != nil {
+		if condErr := r.reconcileConditions(ctx, log, mc, props); condErr != nil {
 			return ctrl.Result{}, condErr
 		}
 		log.Info("waiting for cert-manager to issue the certificate of mcing-agent")
@@ -132,9 +132,8 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	stopping, condErr := r.reconcileConditions(ctx, log, mc, props)
-	if condErr != nil {
-		return ctrl.Result{}, condErr
+	if err := r.reconcileConditions(ctx, log, mc, props); err != nil {
+		return ctrl.Result{}, err
 	}
 
 	// A suspended server has no Pod, so the periodic sync has no agent to talk to.
@@ -144,34 +143,27 @@ func (r *MinecraftReconciler) Reconcile(ctx context.Context, req ctrl.Request) (
 		log.Error(err, "failed to update MinecraftManager")
 		return ctrl.Result{}, err
 	}
-	result := ctrl.Result{}
-	if stopping {
-		log.Info("waiting for the Pod to stop")
-		result.RequeueAfter = suspendingRequeueInterval
-	}
 	log.Info("finish reconciliation")
-	return result, nil
+	return ctrl.Result{}, nil
 }
 
 // reconcileConditions records the conditions in the status of mc.
-// It returns true while the server is suspended but its Pod still exists.
 func (r *MinecraftReconciler) reconcileConditions(
 	ctx context.Context,
 	log logr.Logger,
 	mc *mcingv1alpha1.Minecraft,
 	props *corev1.ConfigMap,
-) (bool, error) {
-	stopping, err := r.reconcileSuspendedCondition(ctx, mc)
-	if err != nil {
+) error {
+	if err := r.reconcileSuspendedCondition(ctx, mc); err != nil {
 		log.Error(err, "failed to update the Suspended condition")
-		return false, err
+		return err
 	}
 
 	if err := r.reconcileStatus(ctx, mc, props); err != nil {
 		log.Error(err, "failed to reconcile status")
-		return false, err
+		return err
 	}
-	return stopping, nil
+	return nil
 }
 
 // ensureFinalizer adds the finalizer, which deletes the certificate of mcing-agent in another namespace.

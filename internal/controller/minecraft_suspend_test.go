@@ -12,6 +12,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
 var _ = DescribeTable(
@@ -100,10 +101,15 @@ var _ = Describe("Minecraft suspend", func() {
 		Expect(k8sClient.Patch(ctx, got, client.MergeFrom(base))).To(Succeed())
 	}
 
+	// createPod creates the Pod of mc with the labels by which the Pod watch finds mc.
 	createPod := func(mc *mcingv1alpha1.Minecraft) *corev1.Pod {
 		GinkgoHelper()
 		pod := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: mc.PodName()},
+			ObjectMeta: metav1.ObjectMeta{
+				Namespace: namespace,
+				Name:      mc.PodName(),
+				Labels:    labelSet(mc, constants.AppComponentServer),
+			},
 			Spec: corev1.PodSpec{
 				Containers: []corev1.Container{{Name: "minecraft", Image: "dummy"}},
 			},
