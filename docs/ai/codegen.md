@@ -19,7 +19,7 @@ Do not edit these by hand, and do not read them in full. Read the source, or sea
 | Generated | Source | Command |
 | --------- | ------ | ------- |
 | `config/crd/bases/*.yaml` (9,000+ lines) | `api/v1alpha1/minecraft_types.go` | `make manifests` |
-| `config/rbac/role.yaml` | `+kubebuilder:rbac` markers in `internal/controller/` | `make manifests` |
+| `config/rbac/role.yaml` (a `ClusterRole` and a `Role`) | `+kubebuilder:rbac` markers in `internal/controller/` | `make manifests` |
 | `config/webhook/manifests.yaml` | `+kubebuilder:webhook` markers in `api/v1alpha1/minecraft_webhook.go` | `make manifests` |
 | `api/v1alpha1/zz_generated.deepcopy.go` | `api/v1alpha1/` | `make generate` |
 | `docs/product/crd_minecraft.md` | `api/v1alpha1/minecraft_types.go` | `make apidoc` |
@@ -42,6 +42,8 @@ make manifests generate apidoc proto helm-chart
 ## Helm chart
 
 `hack/sync-chart.sh` copies the manifests above from `config/` to `charts/mcing/files/generated/`. The templates read them with `.Files.Get` and set only the names, namespace, labels and certificate, so the rules and schemas are never written twice. Change `config/` and run `make helm-chart`; do not change the copies. Why the chart does this is in [ADR 0006](../adr/0006-helm-chart-from-config.md).
+
+`config/rbac/role.yaml` holds the `ClusterRole` `manager-role` and, from the marker with `namespace=` and `roleName=`, the `Role` `agent-cert-role`. `hack/sync-chart.sh` splits it by kind into `manager-role.yaml` and `agent-cert-role.yaml`, because `fromYaml` in a template must get a single document. controller-gen does not write bindings, so `config/rbac/agent_cert_role_binding.yaml` is written by hand. A new marker with another `roleName` needs its own binding, `select` and template.
 
 A hand-written file in `config/` that the chart needs, such as a new Role, needs a line in `hack/sync-chart.sh` and a template in `charts/mcing/templates/`. `hack/chart/` compares the rendered chart with `config/`.
 

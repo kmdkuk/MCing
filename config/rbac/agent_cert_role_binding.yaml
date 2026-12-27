@@ -1,0 +1,21 @@
+# The controller manages the Certificates of mcing-agent only in its own namespace.
+# controller-gen writes the Role to role.yaml.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels:
+    app.kubernetes.io/name: rolebinding
+    app.kubernetes.io/instance: agent-cert-rolebinding
+    app.kubernetes.io/component: rbac
+    app.kubernetes.io/created-by: mcing
+    app.kubernetes.io/part-of: mcing
+    app.kubernetes.io/managed-by: kustomize
+  name: agent-cert-rolebinding
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: agent-cert-role
+subjects:
+- kind: ServiceAccount
+  name: controller-manager
+  namespace: system
