@@ -153,7 +153,9 @@ MCing lets the controller manage cert-manager Certificates only in its own names
 If you set `--agent-cert-namespace` to another namespace, create these in that namespace yourself:
 
 - A cert-manager Issuer with the name in `--agent-issuer-name`. It must sign with the same CA as the client certificate of the controller
-- A Role and a RoleBinding for the ServiceAccount of the controller:
+- A Role and a RoleBinding for the ServiceAccount of the controller. Its name depends on how you installed MCing:
+    - Manifests: `mcing-controller-manager`
+    - Helm chart: `mcing` for the release `mcing`, or the value of `serviceAccount.name` if you set it. `kubectl -n <controller-namespace> get serviceaccounts` shows it
 
     ```yaml
     apiVersion: rbac.authorization.k8s.io/v1
@@ -177,8 +179,8 @@ If you set `--agent-cert-namespace` to another namespace, create these in that n
       name: mcing-agent-cert-role
     subjects:
       - kind: ServiceAccount
-        name: mcing-controller-manager # with the Helm chart, the name of its ServiceAccount
-        namespace: mcing-system # the namespace of the controller
+        name: <controller-service-account>
+        namespace: <controller-namespace>
     ```
 
 ## Upgrading to the version with mutual TLS
