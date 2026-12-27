@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/stretchr/testify/require"
 
@@ -152,4 +153,50 @@ func TestControllerCommonName(t *testing.T) {
 
 	// Then: the certificate of the controller has the common name that mcing-agent allows everything
 	require.Equal(t, constants.AgentControllerCommonName, client["commonName"])
+}
+
+func TestAgentCertRole(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		args           []string
+		fullname       string
+		serviceAccount string
+	}{
+		{name: "default values", fullname: "mcing", serviceAccount: "mcing"},
+		{
+			name:           "own names",
+			args:           []string{"--set", "fullnameOverride=other", "--set", "serviceAccount.name=own-sa"},
+			fullname:       "other",
+			serviceAccount: "own-sa",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Given: the values of the case
+			// When: the chart is rendered
+			objects := mustRender(t, tt.args...)
+
+			// Then: the ClusterRole does not allow Certificates in the whole cluster
+			clusterRole := decode[rbacv1.ClusterRole](t, objects, "ClusterRole/"+tt.fullname+"-manager-role")
+			for _, rule := range clusterRole.Rules {
+				require.NotContains(t, rule.APIGroups, "cert-manager.io")
+			}
+
+			// Then: a Role with the rules in config/ allows them in the namespace of the controller
+			role := decode[rbacv1.Role](t, objects, "Role/"+tt.fullname+"-agent-cert-role")
+			require.Equal(t, readConfig[rbacv1.Role](t, "config/rbac/role.yaml", "Role").Rules, role.Rules)
+			require.Equal(t, namespace, role.Namespace)
+			binding := decode[rbacv1.RoleBinding](t, objects, "RoleBinding/"+tt.fullname+"-agent-cert-rolebinding")
+			require.Equal(t, namespace, binding.Namespace)
+			require.Equal(t,
+				rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: role.Name}, binding.RoleRef)
+			require.Equal(t,
+				[]rbacv1.Subject{{Kind: "ServiceAccount", Name: tt.serviceAccount, Namespace: namespace}},
+				binding.Subjects)
+		})
+	}
 }

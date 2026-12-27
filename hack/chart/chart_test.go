@@ -99,29 +99,6 @@ func TestDefaultValues(t *testing.T) {
 	require.Equal(t, deploy.Spec.Selector.MatchLabels, svc.Spec.Selector)
 }
 
-func TestAgentCertRole(t *testing.T) {
-	t.Parallel()
-
-	// Given: the default values
-	// When: the chart is rendered
-	objects := mustRender(t)
-
-	// Then: the ClusterRole does not allow Certificates in the whole cluster
-	clusterRole := decode[rbacv1.ClusterRole](t, objects, "ClusterRole/mcing-manager-role")
-	for _, rule := range clusterRole.Rules {
-		require.NotContains(t, rule.APIGroups, "cert-manager.io")
-	}
-
-	// Then: a Role with the rules in config/ allows them in the namespace of the controller
-	role := decode[rbacv1.Role](t, objects, "Role/mcing-agent-cert-role")
-	require.Equal(t, readConfig[rbacv1.Role](t, "config/rbac/role.yaml", "Role").Rules, role.Rules)
-	require.Equal(t, namespace, role.Namespace)
-	binding := decode[rbacv1.RoleBinding](t, objects, "RoleBinding/mcing-agent-cert-rolebinding")
-	require.Equal(t, namespace, binding.Namespace)
-	require.Equal(t, rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: role.Name}, binding.RoleRef)
-	require.Equal(t, []rbacv1.Subject{{Kind: "ServiceAccount", Name: "mcing", Namespace: namespace}}, binding.Subjects)
-}
-
 func TestMCRouter(t *testing.T) {
 	t.Parallel()
 

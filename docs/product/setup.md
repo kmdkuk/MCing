@@ -178,7 +178,7 @@ If you set `--agent-cert-namespace` to another namespace, create these in that n
     subjects:
       - kind: ServiceAccount
         name: mcing-controller-manager # with the Helm chart, the name of its ServiceAccount
-        namespace: mcing-system
+        namespace: mcing-system # the namespace of the controller
     ```
 
 ## Upgrading to the version with mutual TLS
@@ -256,7 +256,7 @@ use the URL of the metrics Service, send the token of a ServiceAccount that has 
 
 From this version, the controller can manage cert-manager Certificates only in its own namespace, not in the whole cluster.
 If you set `--agent-cert-namespace` to another namespace, create the [Role and RoleBinding](#another-namespace-for-the-agent-certificates) there before you upgrade.
-Otherwise the controller can no longer create or delete the Certificates of mcing-agent. With the default namespace, you do not have to do anything.
+Otherwise the controller can no longer manage the Certificates of mcing-agent, and it fails to reconcile and delete every `Minecraft`, including existing ones. With the default namespace, you do not have to do anything.
 
 ## Replacing the CA
 
