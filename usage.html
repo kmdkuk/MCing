@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-9f268555.js";
+            window.path_to_searchindex_js = "searchindex-8a4ae55a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -219,7 +219,7 @@ spec:
     spec:
       containers:
         - name: minecraft
-          image: itzg/minecraft-server:java8
+          image: itzg/minecraft-server
           env:
             - name: TYPE
               value: "SPIGOT"
@@ -276,6 +276,7 @@ mcing-minecraft-sample   2      2m47s
 mcing-server-props       3      2m47s
 </code></pre>
 <p>When you apply Minecraft Custom Resource, several resources will be created.</p>
+<p>The example uses the image without a tag, so it runs the latest Minecraft release on the Java version that release needs. To stay on one Minecraft version, set the <code>VERSION</code> environment variable and choose the <a href="https://docker-minecraft-server.readthedocs.io/en/latest/versions/java/">image tag</a> with the Java version it needs. A server does not start when its Java version is too old.</p>
 </li>
 <li>
 <p>Access the server</p>
