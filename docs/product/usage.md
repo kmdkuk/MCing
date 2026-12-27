@@ -25,7 +25,7 @@ update_when: the resources created for a server, their names, the way to reach a
         spec:
           containers:
             - name: minecraft
-              image: itzg/minecraft-server:java8
+              image: itzg/minecraft-server
               env:
                 - name: TYPE
                   value: "SPIGOT"
@@ -83,6 +83,8 @@ update_when: the resources created for a server, their names, the way to reach a
     ```
 
     When you apply Minecraft Custom Resource, several resources will be created.
+
+    The example uses the image without a tag, so it runs the latest Minecraft release on the Java version that release needs. To stay on one Minecraft version, set the `VERSION` environment variable and choose the [image tag](https://docker-minecraft-server.readthedocs.io/en/latest/versions/java/) with the Java version it needs. A server does not start when its Java version is too old.
 
 2. Access the server
 

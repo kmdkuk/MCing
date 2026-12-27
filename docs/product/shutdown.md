@@ -40,7 +40,7 @@ spec:
       terminationGracePeriodSeconds: 300
       containers:
         - name: minecraft
-          image: itzg/minecraft-server:java21
+          image: itzg/minecraft-server
           env:
             - name: EULA
               value: "true"
