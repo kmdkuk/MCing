@@ -8,8 +8,6 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
-
-	"github.com/james4k/rcon"
 )
 
 var (
@@ -164,7 +162,7 @@ func validateMessage(message string) error {
 
 func execPlayerCommand(remoteConsole Console, command ...string) (string, error) {
 	out, err := exec(remoteConsole, command...)
-	if errors.Is(err, rcon.ErrCommandTooLong) {
+	if errors.Is(err, ErrCommandTooLong) {
 		return "", fmt.Errorf("%w: %w", ErrInvalidArgument, err)
 	}
 	return out, err

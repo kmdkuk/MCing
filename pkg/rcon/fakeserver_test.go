@@ -9,6 +9,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/stretchr/testify/require"
 )
@@ -172,18 +173,32 @@ func readPacket(r io.Reader) (int32, string, error) {
 	return id, string(body), nil
 }
 
-// writeResponse splits a response like Minecraft. No empty packet follows a full last one.
+// writeResponse splits a response every maxPacketLength UTF-16 code units like Minecraft.
+// No empty packet follows a full last one.
 func writeResponse(w io.Writer, id int32, output string) error {
 	for {
-		n := min(len(output), maxPacketLength)
-		if err := writePacket(w, id, packetResponse, output[:n]); err != nil {
+		chunk, rest := splitUTF16Prefix(output, maxPacketLength)
+		if err := writePacket(w, id, packetResponse, chunk); err != nil {
 			return err
 		}
-		output = output[n:]
+		output = rest
 		if output == "" {
 			return nil
 		}
 	}
+}
+
+// splitUTF16Prefix splits s into a prefix of at most maxUnits UTF-16 code units and the remainder.
+func splitUTF16Prefix(s string, maxUnits int) (string, string) {
+	units := 0
+	for i, r := range s {
+		runeUnits := utf16.RuneLen(r)
+		if units+runeUnits > maxUnits {
+			return s[:i], s[i:]
+		}
+		units += runeUnits
+	}
+	return s, ""
 }
 
 func writePacket(w io.Writer, id, packetType int32, body string) error {

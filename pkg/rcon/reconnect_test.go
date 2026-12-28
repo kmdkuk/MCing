@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/james4k/rcon"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
@@ -243,7 +242,7 @@ func TestReadBeforeWrite(t *testing.T) {
 
 func TestCommandTooLongKeepsConnection(t *testing.T) {
 	// Given: a connection that rejects a command because it is too long
-	conn := newFakeConn([]error{rcon.ErrCommandTooLong, nil}, []readResult{{resp: "ok", id: 1, err: nil}})
+	conn := newFakeConn([]error{ErrCommandTooLong, nil}, []readResult{{resp: "ok", id: 1, err: nil}})
 	dial, dials := sequenceDialer(conn)
 	console := NewReconnectingConsole(zap.NewNop(), dial)
 
@@ -252,7 +251,7 @@ func TestCommandTooLongKeepsConnection(t *testing.T) {
 	_, errNext := exec(console, "next")
 
 	// Then: the next command uses the same connection
-	require.ErrorIs(t, errLong, rcon.ErrCommandTooLong)
+	require.ErrorIs(t, errLong, ErrCommandTooLong)
 	require.NoError(t, errNext)
 	assert.Equal(t, 1, *dials)
 	assert.False(t, conn.closed)

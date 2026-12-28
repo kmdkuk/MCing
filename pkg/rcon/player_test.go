@@ -4,8 +4,6 @@ import (
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/james4k/rcon"
 )
 
 // respondingConsole returns a console that records the commands and responds to them with output.
@@ -249,14 +247,14 @@ func TestPlayerCommandsWriteError(t *testing.T) {
 		{
 			name:            "command too long",
 			run:             say("hello"),
-			writeErr:        rcon.ErrCommandTooLong,
+			writeErr:        ErrCommandTooLong,
 			invalidArgument: true,
 			overLimit:       false,
 		},
 		{
 			name:            "escaped tell too long",
 			run:             tell("alice", escaped),
-			writeErr:        rcon.ErrCommandTooLong,
+			writeErr:        ErrCommandTooLong,
 			invalidArgument: true,
 			overLimit:       true,
 		},
@@ -274,8 +272,8 @@ func TestPlayerCommandsWriteError(t *testing.T) {
 			// Given: a connection that fails to write
 			console := &MockConsole{
 				WriteFunc: func(cmd string) (int, error) {
-					// 1014 bytes is the limit of the RCON library.
-					if (len(cmd) > 1014) != tt.overLimit {
+					// 1014 bytes is maxCommandBytes.
+					if (len(cmd) > maxCommandBytes) != tt.overLimit {
 						t.Errorf("command has %d bytes, want over the limit %v", len(cmd), tt.overLimit)
 					}
 					return 0, tt.writeErr
