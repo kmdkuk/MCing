@@ -139,13 +139,49 @@ The MCing controller supports the following flags:
 | `--webhook-cert-name`          | `tls.crt` | File name of the webhook certificate           |
 | `--webhook-cert-key`           | `tls.key` | File name of the webhook key                   |
 | `--agent-client-cert-dir`      | `/etc/mcing/agent-client-tls` | Directory of `tls.crt`, `tls.key` and `ca.crt` of the client certificate for mcing-agent |
-| `--agent-cert-namespace`       | `$POD_NAMESPACE` | Namespace of the Issuer and the Certificates of mcing-agent |
+| `--agent-cert-namespace`       | `$POD_NAMESPACE` | Namespace of the Issuer and the Certificates of mcing-agent. Another namespace needs [its own resources](#another-namespace-for-the-agent-certificates) |
 | `--agent-issuer-name`          | `mcing-agent-ca-issuer` | cert-manager Issuer that signs the certificates of mcing-agent |
 
 If you use your own client certificate in `--agent-client-cert-dir`, its common name must be `mcing-controller`.
 mcing-agent lets other names call only the [RPCs for clients](agent-clients.md#rpcs).
 
 For the `--enable-mc-router` and `--mc-router-*` flags, see [mc-router](mc-router.md#enabling-mc-router).
+
+### Another namespace for the agent certificates
+
+MCing lets the controller manage cert-manager Certificates only in its own namespace.
+If you set `--agent-cert-namespace` to another namespace, create these in that namespace yourself:
+
+- A cert-manager Issuer with the name in `--agent-issuer-name`. It must sign with the same CA as the client certificate of the controller
+- A Role and a RoleBinding for the ServiceAccount of the controller. Its name depends on how you installed MCing:
+    - Manifests: `mcing-controller-manager`
+    - Helm chart: `mcing` for the release `mcing`, or the value of `serviceAccount.name` if you set it. `kubectl -n <controller-namespace> get serviceaccounts` shows it
+
+    ```yaml
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: mcing-agent-cert-role
+      namespace: <agent-cert-namespace>
+    rules:
+      - apiGroups: ["cert-manager.io"]
+        resources: ["certificates"]
+        verbs: ["get", "create", "update", "patch", "delete"]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: mcing-agent-cert-rolebinding
+      namespace: <agent-cert-namespace>
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: mcing-agent-cert-role
+    subjects:
+      - kind: ServiceAccount
+        name: <controller-service-account>
+        namespace: <controller-namespace>
+    ```
 
 ## Upgrading to the version with mutual TLS
 
@@ -217,6 +253,12 @@ use the URL of the metrics Service, send the token of a ServiceAccount that has 
 
 - The Helm chart now creates a Service, a Certificate and ClusterRoles for the metrics endpoint, and lets the controller create TokenReviews and SubjectAccessReviews.
   The account that runs `helm upgrade` needs the permission to create them
+
+## Upgrading to the version with a namespaced Certificate permission
+
+From this version, the controller can manage cert-manager Certificates only in its own namespace, not in the whole cluster.
+If you set `--agent-cert-namespace` to another namespace, create the [Role and RoleBinding](#another-namespace-for-the-agent-certificates) there before you upgrade.
+Otherwise the controller can no longer manage the Certificates of mcing-agent, and it fails to reconcile and delete every `Minecraft`, including existing ones. With the default namespace, you do not have to do anything.
 
 ## Replacing the CA
 

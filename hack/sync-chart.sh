@@ -20,7 +20,8 @@ copy() {
 }
 
 copy config/crd/bases/mcing.kmdkuk.com_minecrafts.yaml crd-minecrafts.yaml '.'
-copy config/rbac/role.yaml manager-role.yaml '.'
+copy config/rbac/role.yaml manager-role.yaml 'select(.kind == "ClusterRole")'
+copy config/rbac/role.yaml agent-cert-role.yaml 'select(.kind == "Role")'
 copy config/rbac/leader_election_role.yaml leader-election-role.yaml '.'
 copy config/rbac/mc_router_role.yaml mc-router-role.yaml '.'
 copy config/rbac/metrics_auth_role.yaml metrics-auth-role.yaml '.'

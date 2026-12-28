@@ -61,16 +61,6 @@ rules:
       - update
       - watch
   - apiGroups:
-      - cert-manager.io
-    resources:
-      - certificates
-    verbs:
-      - create
-      - delete
-      - get
-      - patch
-      - update
-  - apiGroups:
       - mcing.kmdkuk.com
     resources:
       - minecrafts
