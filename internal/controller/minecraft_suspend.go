@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"fmt"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -12,10 +11,6 @@ import (
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
 )
-
-// suspendingRequeueInterval is the interval to check again while a suspended server still has its Pod.
-// The controller does not watch Pods, so it checks again until the Pod is gone.
-const suspendingRequeueInterval = 5 * time.Second
 
 // suspendReason returns the reason of the Suspended condition, and whether the server must be stopped.
 // Sources are checked in order of priority, so that one source never resumes a server that another one suspended.
@@ -72,23 +67,15 @@ func (r *MinecraftReconciler) suspendedPodExists(ctx context.Context, mc *mcingv
 }
 
 // reconcileSuspendedCondition records the Suspended condition in the status of mc.
-// The condition becomes True only after the Pod has gone.
-// It returns true while the server is suspended but its Pod still exists.
-func (r *MinecraftReconciler) reconcileSuspendedCondition(
-	ctx context.Context,
-	mc *mcingv1alpha1.Minecraft,
-) (bool, error) {
-	stopping, err := r.suspendedPodExists(ctx, mc)
+// The condition becomes True only after the Pod has gone. The deletion of the Pod triggers that reconcile.
+func (r *MinecraftReconciler) reconcileSuspendedCondition(ctx context.Context, mc *mcingv1alpha1.Minecraft) error {
+	podExists, err := r.suspendedPodExists(ctx, mc)
 	if err != nil {
-		return false, err
+		return err
 	}
 	base := mc.DeepCopy()
-	if !meta.SetStatusCondition(&mc.Status.Conditions, suspendedCondition(mc, stopping)) {
-		return stopping, nil
+	if !meta.SetStatusCondition(&mc.Status.Conditions, suspendedCondition(mc, podExists)) {
+		return nil
 	}
-	if err := r.Status().
-		Patch(ctx, mc, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-		return false, err
-	}
-	return stopping, nil
+	return r.Status().Patch(ctx, mc, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
 }

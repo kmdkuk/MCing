@@ -56,7 +56,7 @@ With `volumeClaimTemplates`, the StatefulSet creates the claim `minecraft-data-m
 
 `suspendReason` in `minecraft_suspend.go` decides whether the server must be stopped and the reason of the `Suspended` condition. Only `spec.suspend` (reason `Manual`) exists now. Automatic suspension and the lock of restore will add their own sources there, without writing the spec. [Why split by actor?](../adr/0003-split-suspend-by-actor.md)
 
-The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`, and `Reconcile` requeues every 5 seconds (`suspendingRequeueInterval`). The deletion of the Pod also triggers a reconcile through the Pod watch, but the requeue does not depend on it.
+The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`. The deletion of the Pod triggers the reconcile that sets it to `True`, through the Pod watch.
 
 The condition is written with a merge patch of the status subresource, only when it changes. `status.conditions` is a list of `metav1.Condition` keyed by `type`; add other conditions to it.
 
@@ -115,7 +115,6 @@ The address is not set for a `ClusterIP` Service without mc-router, or while the
 - With mc-router enabled, changes of the Service `mc-router`, mapped to every `Minecraft` resource. An update passes only if the port that players connect to changes
 - Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
-- A requeue every 5 seconds while the `Suspended` condition has the reason `Suspending`
 
 ## Clients of mcing-agent
 
