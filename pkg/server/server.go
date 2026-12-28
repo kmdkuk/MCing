@@ -1,6 +1,8 @@
 package server
 
 import (
+	"sync"
+
 	"go.uber.org/zap"
 
 	"github.com/kmdkuk/mcing/pkg/constants"
@@ -16,6 +18,8 @@ func NewAgentService(logger *zap.Logger, conn rcon.Console, stopper *Stopper) pr
 		conn:     conn,
 		dataPath: constants.DataPath,
 		stopper:  stopper,
+
+		storageMu: &sync.Mutex{},
 	}
 }
 
@@ -26,4 +30,7 @@ type agentService struct {
 	conn     rcon.Console
 	dataPath string
 	stopper  *Stopper
+
+	// storageMu allows one walk of the data directory at a time.
+	storageMu *sync.Mutex
 }

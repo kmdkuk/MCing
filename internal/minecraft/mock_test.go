@@ -23,6 +23,11 @@ type mockAgentConn struct {
 		in *proto.GetTickRateRequest,
 		opts ...grpc.CallOption,
 	) (*proto.GetTickRateResponse, error)
+	getStorageUsageFunc func(
+		ctx context.Context,
+		in *proto.GetStorageUsageRequest,
+		opts ...grpc.CallOption,
+	) (*proto.GetStorageUsageResponse, error)
 	closeErr   error
 	closeCount int
 }
@@ -47,6 +52,17 @@ func (m *mockAgentConn) GetTickRate(
 		return m.getTickRateFunc(ctx, in, opts...)
 	}
 	return &proto.GetTickRateResponse{}, nil
+}
+
+func (m *mockAgentConn) GetStorageUsage(
+	ctx context.Context,
+	in *proto.GetStorageUsageRequest,
+	opts ...grpc.CallOption,
+) (*proto.GetStorageUsageResponse, error) {
+	if m.getStorageUsageFunc != nil {
+		return m.getStorageUsageFunc(ctx, in, opts...)
+	}
+	return &proto.GetStorageUsageResponse{}, nil
 }
 
 func (m *mockAgentConn) Reload(

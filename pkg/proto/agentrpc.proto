@@ -16,6 +16,7 @@ service Agent {
     rpc Stop(StopRequest) returns (StopResponse);
     rpc GetPlayerList(GetPlayerListRequest) returns (GetPlayerListResponse);
     rpc GetTickRate(GetTickRateRequest) returns (GetTickRateResponse);
+    rpc GetStorageUsage(GetStorageUsageRequest) returns (GetStorageUsageResponse);
     rpc Kick(KickRequest) returns (KickResponse);
     rpc Say(SayRequest) returns (SayResponse);
     rpc Tell(TellRequest) returns (TellResponse);
@@ -111,6 +112,23 @@ message GetTickRateResponse {
     // It is the 1-minute value that the server measures with `/tps`,
     // or a value converted from the average time per tick of `/tick query`.
     double ticks_per_second = 1;
+}
+
+/**
+ * GetStorageUsageRequest is the request message to get the storage used by the files in the data directory.
+ * It does not use rcon, so it works while the server sleeps.
+ * A request fails if a directory cannot be read, rather than returning a value that is too small.
+ * It fails with Unavailable while another request is still being processed.
+*/
+message GetStorageUsageRequest {}
+
+/**
+ * GetStorageUsageResponse is the response message of GetStorageUsage.
+*/
+message GetStorageUsageResponse {
+    // used_bytes is the sum of the blocks allocated to the files and directories, like `du`.
+    // A file with several hard links is counted once.
+    int64 used_bytes = 1;
 }
 
 /**

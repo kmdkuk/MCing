@@ -19,18 +19,19 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Agent_Reload_FullMethodName        = "/mcing.Agent/Reload"
-	Agent_SyncWhitelist_FullMethodName = "/mcing.Agent/SyncWhitelist"
-	Agent_SyncOps_FullMethodName       = "/mcing.Agent/SyncOps"
-	Agent_SaveOff_FullMethodName       = "/mcing.Agent/SaveOff"
-	Agent_SaveAllFlush_FullMethodName  = "/mcing.Agent/SaveAllFlush"
-	Agent_SaveOn_FullMethodName        = "/mcing.Agent/SaveOn"
-	Agent_Stop_FullMethodName          = "/mcing.Agent/Stop"
-	Agent_GetPlayerList_FullMethodName = "/mcing.Agent/GetPlayerList"
-	Agent_GetTickRate_FullMethodName   = "/mcing.Agent/GetTickRate"
-	Agent_Kick_FullMethodName          = "/mcing.Agent/Kick"
-	Agent_Say_FullMethodName           = "/mcing.Agent/Say"
-	Agent_Tell_FullMethodName          = "/mcing.Agent/Tell"
+	Agent_Reload_FullMethodName          = "/mcing.Agent/Reload"
+	Agent_SyncWhitelist_FullMethodName   = "/mcing.Agent/SyncWhitelist"
+	Agent_SyncOps_FullMethodName         = "/mcing.Agent/SyncOps"
+	Agent_SaveOff_FullMethodName         = "/mcing.Agent/SaveOff"
+	Agent_SaveAllFlush_FullMethodName    = "/mcing.Agent/SaveAllFlush"
+	Agent_SaveOn_FullMethodName          = "/mcing.Agent/SaveOn"
+	Agent_Stop_FullMethodName            = "/mcing.Agent/Stop"
+	Agent_GetPlayerList_FullMethodName   = "/mcing.Agent/GetPlayerList"
+	Agent_GetTickRate_FullMethodName     = "/mcing.Agent/GetTickRate"
+	Agent_GetStorageUsage_FullMethodName = "/mcing.Agent/GetStorageUsage"
+	Agent_Kick_FullMethodName            = "/mcing.Agent/Kick"
+	Agent_Say_FullMethodName             = "/mcing.Agent/Say"
+	Agent_Tell_FullMethodName            = "/mcing.Agent/Tell"
 )
 
 // AgentClient is the client API for Agent service.
@@ -49,6 +50,7 @@ type AgentClient interface {
 	Stop(ctx context.Context, in *StopRequest, opts ...grpc.CallOption) (*StopResponse, error)
 	GetPlayerList(ctx context.Context, in *GetPlayerListRequest, opts ...grpc.CallOption) (*GetPlayerListResponse, error)
 	GetTickRate(ctx context.Context, in *GetTickRateRequest, opts ...grpc.CallOption) (*GetTickRateResponse, error)
+	GetStorageUsage(ctx context.Context, in *GetStorageUsageRequest, opts ...grpc.CallOption) (*GetStorageUsageResponse, error)
 	Kick(ctx context.Context, in *KickRequest, opts ...grpc.CallOption) (*KickResponse, error)
 	Say(ctx context.Context, in *SayRequest, opts ...grpc.CallOption) (*SayResponse, error)
 	Tell(ctx context.Context, in *TellRequest, opts ...grpc.CallOption) (*TellResponse, error)
@@ -152,6 +154,16 @@ func (c *agentClient) GetTickRate(ctx context.Context, in *GetTickRateRequest, o
 	return out, nil
 }
 
+func (c *agentClient) GetStorageUsage(ctx context.Context, in *GetStorageUsageRequest, opts ...grpc.CallOption) (*GetStorageUsageResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStorageUsageResponse)
+	err := c.cc.Invoke(ctx, Agent_GetStorageUsage_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *agentClient) Kick(ctx context.Context, in *KickRequest, opts ...grpc.CallOption) (*KickResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(KickResponse)
@@ -198,6 +210,7 @@ type AgentServer interface {
 	Stop(context.Context, *StopRequest) (*StopResponse, error)
 	GetPlayerList(context.Context, *GetPlayerListRequest) (*GetPlayerListResponse, error)
 	GetTickRate(context.Context, *GetTickRateRequest) (*GetTickRateResponse, error)
+	GetStorageUsage(context.Context, *GetStorageUsageRequest) (*GetStorageUsageResponse, error)
 	Kick(context.Context, *KickRequest) (*KickResponse, error)
 	Say(context.Context, *SayRequest) (*SayResponse, error)
 	Tell(context.Context, *TellRequest) (*TellResponse, error)
@@ -237,6 +250,9 @@ func (UnimplementedAgentServer) GetPlayerList(context.Context, *GetPlayerListReq
 }
 func (UnimplementedAgentServer) GetTickRate(context.Context, *GetTickRateRequest) (*GetTickRateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetTickRate not implemented")
+}
+func (UnimplementedAgentServer) GetStorageUsage(context.Context, *GetStorageUsageRequest) (*GetStorageUsageResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStorageUsage not implemented")
 }
 func (UnimplementedAgentServer) Kick(context.Context, *KickRequest) (*KickResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Kick not implemented")
@@ -430,6 +446,24 @@ func _Agent_GetTickRate_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_GetStorageUsage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStorageUsageRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).GetStorageUsage(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_GetStorageUsage_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).GetStorageUsage(ctx, req.(*GetStorageUsageRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Agent_Kick_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(KickRequest)
 	if err := dec(in); err != nil {
@@ -526,6 +560,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetTickRate",
 			Handler:    _Agent_GetTickRate_Handler,
+		},
+		{
+			MethodName: "GetStorageUsage",
+			Handler:    _Agent_GetStorageUsage_Handler,
 		},
 		{
 			MethodName: "Kick",

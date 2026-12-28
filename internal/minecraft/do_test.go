@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/go-logr/logr"
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -85,8 +86,9 @@ func Test_managerProcess_do_removesMetricsOnFailure(t *testing.T) {
 			m, reg := newTestServerMetrics(t)
 			m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
 			m.setTickRate(name, 20)
+			m.setStorageUsage(name, 1024)
 			c := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(tt.objects...).Build()
-			p := newManagerProcess(tt.factory, c, name, logr.Discard(), m, func() {})
+			p := newManagerProcess(tt.factory, c, name, logr.Discard(), m, time.Minute, func() {})
 
 			// When: the operation fails before calling the agent
 			err := p.do(context.Background())
@@ -139,24 +141,27 @@ func Test_managerProcess_do_syncsWhenPlayerListFails(t *testing.T) {
 		WithScheme(newTestScheme(t)).
 		WithObjects(mc, newTestPod(mc, "10.0.0.1")).
 		Build()
-	p := newManagerProcess(&mockAgentFactory{conn: conn, err: nil}, c, name, logr.Discard(), m, func() {})
+	p := newManagerProcess(&mockAgentFactory{conn: conn, err: nil}, c, name, logr.Discard(), m, time.Minute, func() {})
 
 	// When: the operation runs
 	err := p.do(context.Background())
 
 	// Then: the error is returned, the whitelist and operators are still synced,
-	// the player series are removed, and the tick rate series stays
+	// the player series are removed, and the tick rate and storage series stay
 	if err == nil {
 		t.Fatal("do() error = nil, want error")
 	}
 	if !whitelistSynced || !opsSynced {
 		t.Errorf("synced whitelist = %v, ops = %v, want both true", whitelistSynced, opsSynced)
 	}
-	if n, err := testutil.GatherAndCount(reg); err != nil || n != 1 {
-		t.Errorf("GatherAndCount() = %d, %v, want 1", n, err)
+	if n, err := testutil.GatherAndCount(reg); err != nil || n != 2 {
+		t.Errorf("GatherAndCount() = %d, %v, want 2", n, err)
 	}
 	if n, err := testutil.GatherAndCount(reg, "mcing_ticks_per_second"); err != nil || n != 1 {
 		t.Errorf("GatherAndCount(mcing_ticks_per_second) = %d, %v, want 1", n, err)
+	}
+	if n, err := testutil.GatherAndCount(reg, "mcing_storage_used_bytes"); err != nil || n != 1 {
+		t.Errorf("GatherAndCount(mcing_storage_used_bytes) = %d, %v, want 1", n, err)
 	}
 }
 
@@ -165,10 +170,12 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 	errWhitelist := errors.New("whitelist error")
 	errOps := errors.New("ops error")
 	errTickRate := errors.New("tick rate error")
+	errStorage := errors.New("storage error")
 	tests := []struct {
 		name          string
 		playerListErr error
 		tickRateErr   error
+		storageErr    error
 		whitelistErr  error
 		opsErr        error
 		closeErr      error
@@ -177,6 +184,7 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 		{name: "success"},
 		{name: "GetPlayerList fails", playerListErr: errPlayerList, wantErr: errPlayerList},
 		{name: "GetTickRate fails", tickRateErr: errTickRate, wantErr: errTickRate},
+		{name: "GetStorageUsage fails", storageErr: errStorage, wantErr: errStorage},
 		{name: "SyncWhitelist fails", whitelistErr: errWhitelist, wantErr: errWhitelist},
 		{name: "SyncOps fails", opsErr: errOps, wantErr: errOps},
 		{name: "Close fails after a successful sync", closeErr: errors.New("close error")},
@@ -208,6 +216,7 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 				) (*proto.GetTickRateResponse, error) {
 					return &proto.GetTickRateResponse{}, tt.tickRateErr
 				},
+				getStorageUsageFunc: storageUsageFunc(0, tt.storageErr),
 				syncWhitelistFunc: func(
 					_ context.Context,
 					_ *proto.SyncWhitelistRequest,
@@ -228,7 +237,15 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 				WithScheme(newTestScheme(t)).
 				WithObjects(mc, newTestPod(mc, "10.0.0.1")).
 				Build()
-			p := newManagerProcess(&mockAgentFactory{conn: conn, err: nil}, c, name, logr.Discard(), m, func() {})
+			p := newManagerProcess(
+				&mockAgentFactory{conn: conn, err: nil},
+				c,
+				name,
+				logr.Discard(),
+				m,
+				time.Minute,
+				func() {},
+			)
 
 			// When: the operation runs
 			err := p.do(context.Background())

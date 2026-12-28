@@ -32,7 +32,8 @@ func Test_newServerMetrics_reusesRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newServerMetrics() error = %v", err)
 	}
-	if m1.online != m2.online || m1.max != m2.max || m1.ticksPerSecond != m2.ticksPerSecond {
+	if m1.online != m2.online || m1.max != m2.max || m1.ticksPerSecond != m2.ticksPerSecond ||
+		m1.storageUsed != m2.storageUsed {
 		t.Error("newServerMetrics() did not reuse the registered collectors")
 	}
 }
@@ -92,9 +93,10 @@ func Test_managerProcess_StartRemovesMetricsOnStop(t *testing.T) {
 	name := types.NamespacedName{Namespace: "ns", Name: "mc"}
 	m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
 	m.setTickRate(name, 20)
+	m.setStorageUsage(name, 1024)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	p := newManagerProcess(nil, nil, name, logr.Discard(), m, cancel)
+	p := newManagerProcess(nil, nil, name, logr.Discard(), m, time.Minute, cancel)
 	done := make(chan struct{})
 	go func() {
 		p.Start(ctx, time.Hour)
