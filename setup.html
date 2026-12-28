@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-8a4ae55a.js";
+            window.path_to_searchindex_js = "searchindex-d37f5eea.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -317,7 +317,7 @@ $ kubectl apply --server-side -f install.yaml
 <tr><td><code>--webhook-cert-name</code></td><td><code>tls.crt</code></td><td>File name of the webhook certificate</td></tr>
 <tr><td><code>--webhook-cert-key</code></td><td><code>tls.key</code></td><td>File name of the webhook key</td></tr>
 <tr><td><code>--agent-client-cert-dir</code></td><td><code>/etc/mcing/agent-client-tls</code></td><td>Directory of <code>tls.crt</code>, <code>tls.key</code> and <code>ca.crt</code> of the client certificate for mcing-agent</td></tr>
-<tr><td><code>--agent-cert-namespace</code></td><td><code>$POD_NAMESPACE</code></td><td>Namespace of the Issuer and the Certificates of mcing-agent</td></tr>
+<tr><td><code>--agent-cert-namespace</code></td><td><code>$POD_NAMESPACE</code></td><td>Namespace of the Issuer and the Certificates of mcing-agent. Another namespace needs <a href="#another-namespace-for-the-agent-certificates">its own resources</a></td></tr>
 <tr><td><code>--agent-issuer-name</code></td><td><code>mcing-agent-ca-issuer</code></td><td>cert-manager Issuer that signs the certificates of mcing-agent</td></tr>
 </tbody>
 </table>
@@ -325,6 +325,45 @@ $ kubectl apply --server-side -f install.yaml
 <p>If you use your own client certificate in <code>--agent-client-cert-dir</code>, its common name must be <code>mcing-controller</code>.
 mcing-agent lets other names call only the <a href="agent-clients.html#rpcs">RPCs for clients</a>.</p>
 <p>For the <code>--enable-mc-router</code> and <code>--mc-router-*</code> flags, see <a href="mc-router.html#enabling-mc-router">mc-router</a>.</p>
+<h3 id="another-namespace-for-the-agent-certificates"><a class="header" href="#another-namespace-for-the-agent-certificates">Another namespace for the agent certificates</a></h3>
+<p>MCing lets the controller manage cert-manager Certificates only in its own namespace.
+If you set <code>--agent-cert-namespace</code> to another namespace, create these in that namespace yourself:</p>
+<ul>
+<li>
+<p>A cert-manager Issuer with the name in <code>--agent-issuer-name</code>. It must sign with the same CA as the client certificate of the controller</p>
+</li>
+<li>
+<p>A Role and a RoleBinding for the ServiceAccount of the controller. Its name depends on how you installed MCing:</p>
+<ul>
+<li>Manifests: <code>mcing-controller-manager</code></li>
+<li>Helm chart: <code>mcing</code> for the release <code>mcing</code>, or the value of <code>serviceAccount.name</code> if you set it. <code>kubectl -n &lt;controller-namespace&gt; get serviceaccounts</code> shows it</li>
+</ul>
+<pre><code class="language-yaml">apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: mcing-agent-cert-role
+  namespace: &lt;agent-cert-namespace&gt;
+rules:
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: mcing-agent-cert-rolebinding
+  namespace: &lt;agent-cert-namespace&gt;
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: mcing-agent-cert-role
+subjects:
+  - kind: ServiceAccount
+    name: &lt;controller-service-account&gt;
+    namespace: &lt;controller-namespace&gt;
+</code></pre>
+</li>
+</ul>
 <h2 id="upgrading-to-the-version-with-mutual-tls"><a class="header" href="#upgrading-to-the-version-with-mutual-tls">Upgrading to the version with mutual TLS</a></h2>
 <p>From this version, the controller connects to mcing-agent over mutual TLS. Upgrading works as follows:</p>
 <ol>
@@ -390,6 +429,10 @@ $ kubectl delete clusterrole mcing-proxy-role
 The account that runs <code>helm upgrade</code> needs the permission to create them</p>
 </li>
 </ul>
+<h2 id="upgrading-to-the-version-with-a-namespaced-certificate-permission"><a class="header" href="#upgrading-to-the-version-with-a-namespaced-certificate-permission">Upgrading to the version with a namespaced Certificate permission</a></h2>
+<p>From this version, the controller can manage cert-manager Certificates only in its own namespace, not in the whole cluster.
+If you set <code>--agent-cert-namespace</code> to another namespace, create the <a href="#another-namespace-for-the-agent-certificates">Role and RoleBinding</a> there before you upgrade.
+Otherwise the controller can no longer manage the Certificates of mcing-agent, and it fails to reconcile and delete every <code>Minecraft</code>, including existing ones. With the default namespace, you do not have to do anything.</p>
 <h2 id="replacing-the-ca"><a class="header" href="#replacing-the-ca">Replacing the CA</a></h2>
 <p>cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
 To use a new CA at once, delete the issued Secrets in <code>mcing-system</code> after the CA Secret <code>mcing-agent-ca</code> is renewed:</p>
