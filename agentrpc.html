@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d37f5eea.js";
+            window.path_to_searchindex_js = "searchindex-1b7e0c33.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -209,6 +209,12 @@
 <p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-GetStorageUsageRequest">GetStorageUsageRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetStorageUsageResponse">GetStorageUsageResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-GetTickRateRequest">GetTickRateRequest</a></p>
 </li>
 <li>
@@ -302,6 +308,25 @@
 <tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
 <tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
 <tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-GetStorageUsageRequest"></a></p>
+<h3 id="getstorageusagerequest"><a class="header" href="#getstorageusagerequest">GetStorageUsageRequest</a></h3>
+<p>GetStorageUsageRequest is the request message to get the storage used by the files in the data directory.
+It does not use rcon, so it works while the server sleeps.
+A request fails if a directory cannot be read, rather than returning a value that is too small.
+It fails with Unavailable while another request is still being processed.</p>
+<p><a name="mcing-GetStorageUsageResponse"></a></p>
+<h3 id="getstorageusageresponse"><a class="header" href="#getstorageusageresponse">GetStorageUsageResponse</a></h3>
+<p>GetStorageUsageResponse is the response message of GetStorageUsage.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>used_bytes</td><td><a href="#int64">int64</a></td><td></td><td>used_bytes is the sum of the blocks allocated to the files and directories, like <code>du</code>. A file with several hard links is counted once.</td></tr>
 </tbody>
 </table>
 </div>
@@ -495,6 +520,7 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 <tr><td>Stop</td><td><a href="#mcing-StopRequest">StopRequest</a></td><td><a href="#mcing-StopResponse">StopResponse</a></td><td></td></tr>
 <tr><td>GetPlayerList</td><td><a href="#mcing-GetPlayerListRequest">GetPlayerListRequest</a></td><td><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></td><td></td></tr>
 <tr><td>GetTickRate</td><td><a href="#mcing-GetTickRateRequest">GetTickRateRequest</a></td><td><a href="#mcing-GetTickRateResponse">GetTickRateResponse</a></td><td></td></tr>
+<tr><td>GetStorageUsage</td><td><a href="#mcing-GetStorageUsageRequest">GetStorageUsageRequest</a></td><td><a href="#mcing-GetStorageUsageResponse">GetStorageUsageResponse</a></td><td></td></tr>
 <tr><td>Kick</td><td><a href="#mcing-KickRequest">KickRequest</a></td><td><a href="#mcing-KickResponse">KickResponse</a></td><td></td></tr>
 <tr><td>Say</td><td><a href="#mcing-SayRequest">SayRequest</a></td><td><a href="#mcing-SayResponse">SayResponse</a></td><td></td></tr>
 <tr><td>Tell</td><td><a href="#mcing-TellRequest">TellRequest</a></td><td><a href="#mcing-TellResponse">TellResponse</a></td><td></td></tr>

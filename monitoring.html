@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d37f5eea.js";
+            window.path_to_searchindex_js = "searchindex-1b7e0c33.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -209,6 +209,7 @@ related:
   - internal/minecraft/process.go
   - pkg/rcon/rcon.go
   - pkg/rcon/tick.go
+  - pkg/server/storage.go
 update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
 -->
 <h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
@@ -276,7 +277,7 @@ $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 The condition follows the readiness of the Pod, so a probe that you set yourself decides it.</p>
 <h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
 <p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>), see <a href="#reading-the-metrics">Reading the metrics</a>.
-They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the players and the tick rate over RCON.</p>
+They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the players and the tick rate over RCON, and for the storage usage, which it reads from the data volume.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -286,6 +287,7 @@ They are updated at every <code>--check-interval</code> by the periodic sync, wh
 <tr><td><code>mcing_players_online</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Number of players online</td></tr>
 <tr><td><code>mcing_players_max</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Maximum number of players</td></tr>
 <tr><td><code>mcing_ticks_per_second</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Number of ticks per second, <a href="#tick-rate">measured or converted</a></td></tr>
+<tr><td><code>mcing_storage_used_bytes</code></td><td>Gauge</td><td><code>name</code>, <code>namespace</code></td><td>Storage <a href="#storage-usage">used by the files</a> in the data volume, in bytes</td></tr>
 </tbody>
 </table>
 </div>
@@ -312,6 +314,17 @@ All series of a server are removed when the <code>Minecraft</code> resource is d
 <li>While the game is frozen (<code>/tick freeze</code>), the converted value is normally the target, 20 by default. It is the rate of the server loop, not of the frozen world</li>
 </ul>
 <p>A server without a value has no series. It is never 0 or 20 as a filler.</p>
+<h3 id="storage-usage"><a class="header" href="#storage-usage">Storage usage</a></h3>
+<p><code>mcing_storage_used_bytes</code> is the sum of the blocks allocated to the files and directories in <code>/data</code>, like <code>du</code>.
+The holes of sparse files are not counted, a file with several hard links is counted once, and symbolic links are not followed.
+It does not tell the capacity of the volume.</p>
+<p>It does not use RCON, so it is exported while the server sleeps with <a href="auto-pause.html">auto-pause</a>.
+There is no series:</p>
+<ul>
+<li>While the server is <a href="suspend.html">suspended</a></li>
+<li>When a directory in <code>/data</code> cannot be read, for example one that a plugin creates for another user with mode 0700. The log of the controller has the path. <code>lost+found</code> directly in <code>/data</code> is an exception: if it cannot be read, its contents are not counted</li>
+<li>When reading the files takes longer than half of <code>--check-interval</code>, which is 30 seconds by default. Raise the interval on a slow volume with many files</li>
+</ul>
 <h2 id="reading-the-metrics"><a class="header" href="#reading-the-metrics">Reading the metrics</a></h2>
 <p><code>/metrics</code> is served over HTTPS. Every request is authenticated and authorized by the Kubernetes API server.</p>
 <div class="table-wrapper">
