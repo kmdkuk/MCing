@@ -12,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
@@ -63,6 +64,21 @@ var _ = Describe("Gateway controller", func() {
 
 		// Note: We don't delete the namespace because it takes too long
 		// due to namespace finalizers. The gateway tests will reuse the namespace.
+	}
+
+	// createMinecraft creates a Minecraft and deletes it after the spec.
+	createMinecraft := func(name string) {
+		GinkgoHelper()
+
+		mc := makeMinecraft(name, "default")
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		DeferCleanup(func() {
+			// Patch instead of updating, because mc may be older than the object in the API server.
+			base := mc.DeepCopy()
+			mc.Finalizers = nil
+			Expect(k8sClient.Patch(ctx, mc, client.MergeFrom(base))).To(Succeed())
+			Expect(k8sClient.Delete(ctx, mc)).To(Succeed())
+		})
 	}
 
 	setupGatewayController := func(enabled bool, serviceType corev1.ServiceType) {
@@ -125,13 +141,7 @@ var _ = Describe("Gateway controller", func() {
 
 		It("should create mcing-gateway namespace", func() {
 			// Create a Minecraft resource to trigger reconciliation
-			mc := makeMinecraft("gateway-test", "default")
-			Expect(k8sClient.Create(ctx, mc)).To(Succeed())
-			defer func() {
-				mc.Finalizers = nil
-				_ = k8sClient.Update(ctx, mc)
-				_ = k8sClient.Delete(ctx, mc)
-			}()
+			createMinecraft("gateway-test")
 
 			Eventually(func(g Gomega) {
 				ns := &corev1.Namespace{}
@@ -143,13 +153,7 @@ var _ = Describe("Gateway controller", func() {
 		})
 
 		It("should create mc-router service account", func() {
-			mc := makeMinecraft("gateway-test-sa", "default")
-			Expect(k8sClient.Create(ctx, mc)).To(Succeed())
-			defer func() {
-				mc.Finalizers = nil
-				_ = k8sClient.Update(ctx, mc)
-				_ = k8sClient.Delete(ctx, mc)
-			}()
+			createMinecraft("gateway-test-sa")
 
 			Eventually(func(g Gomega) {
 				sa := &corev1.ServiceAccount{}
@@ -163,13 +167,7 @@ var _ = Describe("Gateway controller", func() {
 		})
 
 		It("should create mc-router deployment", func() {
-			mc := makeMinecraft("gateway-test-deploy", "default")
-			Expect(k8sClient.Create(ctx, mc)).To(Succeed())
-			defer func() {
-				mc.Finalizers = nil
-				_ = k8sClient.Update(ctx, mc)
-				_ = k8sClient.Delete(ctx, mc)
-			}()
+			createMinecraft("gateway-test-deploy")
 
 			Eventually(func(g Gomega) {
 				deploy := &appsv1.Deployment{}
@@ -209,13 +207,7 @@ var _ = Describe("Gateway controller", func() {
 		})
 
 		It("should create mc-router service with LoadBalancer type", func() {
-			mc := makeMinecraft("gateway-test-svc", "default")
-			Expect(k8sClient.Create(ctx, mc)).To(Succeed())
-			defer func() {
-				mc.Finalizers = nil
-				_ = k8sClient.Update(ctx, mc)
-				_ = k8sClient.Delete(ctx, mc)
-			}()
+			createMinecraft("gateway-test-svc")
 
 			Eventually(func(g Gomega) {
 				svc := &corev1.Service{}
@@ -252,13 +244,7 @@ var _ = Describe("Gateway controller", func() {
 		})
 
 		It("should create mc-router service with NodePort type", func() {
-			mc := makeMinecraft("gateway-test-nodeport", "default")
-			Expect(k8sClient.Create(ctx, mc)).To(Succeed())
-			defer func() {
-				mc.Finalizers = nil
-				_ = k8sClient.Update(ctx, mc)
-				_ = k8sClient.Delete(ctx, mc)
-			}()
+			createMinecraft("gateway-test-nodeport")
 
 			Eventually(func(g Gomega) {
 				svc := &corev1.Service{}
