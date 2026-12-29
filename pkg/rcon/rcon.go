@@ -7,12 +7,10 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/james4k/rcon"
 )
 
 const (
-	// maxPacketLength is the length at which Minecraft splits a response into packets.
+	// maxPacketLength is the number of UTF-16 code units at which Minecraft splits a response into packets.
 	maxPacketLength = 4096
 	// endMarkerCommand is a command that does not exist, so it changes nothing and its response is short.
 	endMarkerCommand = "mcing-end-of-response"
@@ -22,15 +20,6 @@ const (
 type Console interface {
 	Write(cmd string) (int, error)
 	Read() (string, int, error)
-}
-
-// NewConn creates a new RCON connection.
-func NewConn(hostPort, password string) (*rcon.RemoteConsole, error) {
-	remoteConsole, err := rcon.Dial(hostPort, password)
-	if err != nil {
-		return nil, fmt.Errorf("failed to connect to rcon server: %w", err)
-	}
-	return remoteConsole, nil
 }
 
 // edit from https://github.com/itzg/rcon-cli/blob/43ccb0311317dba9a99dd4836e4a274fbf993492/cli/entry.go#L98-L123
@@ -73,6 +62,8 @@ func readResponse(remoteConsole Console, reqID int) (string, error) {
 		if marked {
 			continue
 		}
+		// Compare byte length intentionally: every full packet of 4096 UTF-16 code units is at least
+		// 4096 bytes in UTF-8, and comparing bytes also stays safe if a server splits at 4096 bytes.
 		if len(packet) < maxPacketLength {
 			return resp.String(), nil
 		}

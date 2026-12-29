@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/james4k/rcon"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -16,6 +15,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/kmdkuk/mcing/pkg/proto"
+	"github.com/kmdkuk/mcing/pkg/rcon"
 )
 
 const secretText = "secret text"

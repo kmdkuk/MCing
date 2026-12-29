@@ -4,14 +4,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/james4k/rcon"
 	"go.uber.org/zap"
 )
 
 // ErrNotConnected means that there is no connection to the RCON server.
 var ErrNotConnected = errors.New("not connected to the rcon server")
 
-// Conn is an RCON connection, such as [github.com/james4k/rcon.RemoteConsole].
+// Conn is an RCON connection, such as [RemoteConsole].
 type Conn interface {
 	Console
 	Close() error
@@ -60,7 +59,7 @@ func (c *ReconnectingConsole) Write(cmd string) (int, error) {
 	id, err := c.conn.Write(cmd)
 	if err != nil {
 		// A command that is too long is rejected before anything is sent, so the connection is still good.
-		c.broken = !errors.Is(err, rcon.ErrCommandTooLong)
+		c.broken = !errors.Is(err, ErrCommandTooLong)
 		return id, err
 	}
 	return id, nil

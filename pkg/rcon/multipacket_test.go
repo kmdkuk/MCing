@@ -71,6 +71,78 @@ func TestListManyPlayers(t *testing.T) {
 	assert.Equal(t, players, whitelist)
 }
 
+func TestResponseWithNonASCII(t *testing.T) {
+	tests := []struct {
+		name   string
+		output string
+	}{
+		{
+			name:   "under 4096 characters but over 4096 bytes",
+			output: strings.Repeat("あ", 2000),
+		},
+		{
+			name:   "full packet with formatting codes (2-byte UTF-8)",
+			output: strings.Repeat("§a", maxPacketLength/2),
+		},
+		{
+			name:   "full packet with 3-byte UTF-8 characters (12288 bytes)",
+			output: strings.Repeat("あ", maxPacketLength),
+		},
+		{
+			name:   "multiple packets with formatting codes",
+			output: strings.Repeat("§a", maxPacketLength/2) + "§bextra",
+		},
+		{
+			name:   "multiple packets with 3-byte UTF-8 characters",
+			output: strings.Repeat("あ", maxPacketLength+50),
+		},
+		{
+			name:   "multiple packets with 4-byte UTF-8 characters (surrogate pairs)",
+			output: strings.Repeat("😀", maxPacketLength/2+10),
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: a server returning a non-ASCII response whose UTF-8 packet exceeds 4096 bytes
+			server := startFakeServer(t, alwaysReply)
+			server.setOutput("long", tt.output)
+			console := NewReconnectingConsole(zap.NewNop(), dialer(server.address()))
+
+			// When: that command and another one run
+			resp, err := exec(console, "long")
+			respNext, errNext := exec(console, "next")
+
+			// Then: the full response is read and the next command reuses the same connection
+			require.NoError(t, err)
+			assert.Equal(t, tt.output, resp)
+			require.NoError(t, errNext)
+			assert.Equal(t, "next", respNext)
+			assert.Equal(t, 1, server.connections())
+		})
+	}
+}
+
+func TestListManyPlayersWithNonASCII(t *testing.T) {
+	// Given: a server with formatted non-ASCII team prefixes pushing the first packet past 4096 bytes
+	players := make([]string, 250)
+	formatted := make([]string, 250)
+	for i := range players {
+		name := fmt.Sprintf("§a[チーム]%03dplayer", i)
+		formatted[i] = name
+		players[i] = fmt.Sprintf("[チーム]%03dplayer", i)
+	}
+	server := startFakeServer(t, alwaysReply)
+	server.setOutput("list", "There are 250 of a max of 500 players online: "+strings.Join(formatted, ", "))
+	console := NewReconnectingConsole(zap.NewNop(), dialer(server.address()))
+
+	// When: the players are listed
+	list, err := ListPlayers(console)
+
+	// Then: all players are returned without failing on the oversized UTF-8 packet
+	require.NoError(t, err)
+	assert.Equal(t, PlayerList{Online: 250, Max: 500, Players: players}, list)
+}
+
 func TestReconnectAfterIncompleteResponse(t *testing.T) {
 	broken := errors.New("broken pipe")
 	first := readResult{resp: strings.Repeat("x", maxPacketLength), id: 1, err: nil}

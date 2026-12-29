@@ -69,14 +69,14 @@ The agent wraps one `rcon.ReconnectingConsole` in `rcon.SyncConsole`, shared by 
 
 `ReconnectingConsole` connects when a command is written, and reads the RCON port from `/data/server.properties` each time. It connects again after a write or read error, including a timeout, and after a response to another request, but keeps the connection when a command is rejected for being too long, because nothing was sent. No command is sent twice, so the first command after a broken connection fails and the next one reconnects. There is no backoff between failed attempts, so that the shutdown sequence always tries to reach a server that has just woken up.
 
-Minecraft splits a response into packets of 4096 characters, and nothing marks the last one. When the first packet is full, `readResponse` in `pkg/rcon/rcon.go` sends `mcing-end-of-response`, a command that does not exist, and reads until the response to that. It cannot send the marker together with the command, because Minecraft closes the connection when it receives two requests in one read. The RCON library rejects a packet of more than 4096 bytes, so a full packet with non-ASCII characters fails the command, and the next one reconnects.
+Minecraft splits a response into packets of 4096 UTF-16 code units, and nothing marks the last one. When the first packet is full, `readResponse` in `pkg/rcon/rcon.go` sends `mcing-end-of-response`, a command that does not exist, and reads until the response to that. It cannot send the marker together with the command, because Minecraft closes the connection when it receives two requests in one read. The RCON client in `pkg/rcon/client.go` accepts response packets larger than 4096 bytes so that full packets containing non-ASCII UTF-8 characters are read completely, and `readResponse` compares byte length so both 4096-character and 4096-byte splits trigger the end marker.
 
 `pkg/rcon/player.go` validates the arguments before it writes the command:
 
 - A player name is 1 to 36 characters of an unquoted Minecraft argument, so it cannot be a selector
 - A message or reason has no control characters and is at most 256 UTF-16 code units. 26.4.1 rejects a longer one with a normal output, so the RPC would look successful
 - A message of `Say` or a reason of `Kick` has no `@` followed by a selector letter (`a`, `e`, `n`, `p`, `r`, `s`), even within a word. Minecraft replaces selectors there, and repeated ones can make the message very long
-- The command is at most 1014 bytes, a limit of the RCON library
+- The command is at most 1014 bytes, the limit enforced by `pkg/rcon/client.go`
 
 `Tell` sends `tellraw`, which does not replace selectors, instead of `tell`. The server writes the output of `tell` asynchronously, so it can be added to the response of the next command on the shared connection. Do not add an RCON command with asynchronous output.
 
