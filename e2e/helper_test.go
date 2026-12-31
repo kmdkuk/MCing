@@ -8,12 +8,16 @@ import (
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net"
 	"os/exec"
 	"path/filepath"
+	"sync"
 
-	. "github.com/onsi/gomega" //nolint:revive // dot imports for tests
+	. "github.com/onsi/ginkgo/v2" //nolint:revive // dot imports for tests
+	. "github.com/onsi/gomega"    //nolint:revive // dot imports for tests
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 )
 
 //go:embed testdata/minecraft-container.yaml.tmpl
@@ -81,6 +85,53 @@ func execAtLocal(cmd string, input []byte, args ...string) ([]byte, []byte, erro
 	return stdout.Bytes(), stderr.Bytes(), err
 }
 
+// syncBuffer collects the output of a background command while a spec reads it.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// startKubectl runs kubectl in the background until the spec ends, and waits for its first output,
+// so that what happens after the call is in the returned buffer.
+func startKubectl(args ...string) (*syncBuffer, *exec.Cmd) {
+	ctx, cancel := context.WithCancel(context.Background())
+	out := &syncBuffer{} //nolint:exhaustruct_v5 // zero values are ready to use
+	cmd := exec.CommandContext(ctx, "kubectl", args...)
+	// The logs of a deleted Pod are not in "make logs", so keep them in the output of the spec.
+	cmd.Stdout = io.MultiWriter(out, GinkgoWriter)
+	cmd.Stderr = GinkgoWriter
+	err := cmd.Start()
+	if err != nil {
+		cancel()
+	}
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	DeferCleanup(func() {
+		cancel()
+		_ = cmd.Wait() // The command is killed, or has ended with its container.
+	})
+	EventuallyWithOffset(1, out.String).ShouldNot(BeEmpty(), "kubectl %v has no output", args)
+	return out, cmd
+}
+
+// followLogs collects the logs of a container in the background, from its start.
+// Call it before the Pod is deleted: a StatefulSet creates the new Pod with the same name,
+// so the logs of the old one cannot be read later, not even with --previous.
+func followLogs(namespace, podName, container string) (*syncBuffer, *exec.Cmd) {
+	return startKubectl("logs", "-f", podName, "-n", namespace, "-c", container)
+}
+
 func createNamespace(ns string) {
 	stdout, stderr, err := kubectl("create", "namespace", ns)
 	ExpectWithOffset(1, err).ShouldNot(HaveOccurred(), "stdout: %s, stderr: %s, err: %v", stdout, stderr, err)
@@ -134,6 +185,23 @@ func waitStatefullSet(namespace, name string, replicas int) { //nolint:unparam /
 
 		return nil
 	}).ShouldNot(HaveOccurred())
+}
+
+// waitPodReplaced waits until the only Pod of the StatefulSet is not the one with oldUID, and is ready.
+// waitStatefullSet alone returns at once after a restart, because the old Pod is still available.
+func waitPodReplaced(namespace, stsName, oldUID string) {
+	EventuallyWithOffset(1, func(g Gomega) {
+		stdout, stderr, err := kubectl("get", "pod", stsName+"-0", "-n", namespace, "-o", "json")
+		g.Expect(err).NotTo(HaveOccurred(), "stderr: %s", stderr)
+		pod := new(corev1.Pod)
+		g.Expect(json.Unmarshal(stdout, pod)).To(Succeed())
+		g.Expect(string(pod.UID)).NotTo(Equal(oldUID))
+		g.Expect(pod.Status.Conditions).To(ContainElement(And(
+			HaveField("Type", corev1.PodReady),
+			HaveField("Status", corev1.ConditionTrue),
+		)))
+	}).Should(Succeed())
+	waitStatefullSet(namespace, stsName, 1)
 }
 
 //nolint:nonamedreturns // required to set err in defer
