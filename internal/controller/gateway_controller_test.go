@@ -10,6 +10,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -32,34 +33,15 @@ var _ = Describe("Gateway controller", func() {
 	var mgrCancel context.CancelFunc
 
 	cleanupGatewayResources := func() {
-		// Delete deployment if exists
-		deploy := &appsv1.Deployment{}
-		err := k8sClient.Get(ctx, types.NamespacedName{
-			Namespace: gatewayNamespace,
-			Name:      constants.MCRouterAppName,
-		}, deploy)
-		if err == nil {
-			_ = k8sClient.Delete(ctx, deploy)
-		}
+		GinkgoHelper()
 
-		// Delete service if exists
-		svc := &corev1.Service{}
-		err = k8sClient.Get(ctx, types.NamespacedName{
-			Namespace: gatewayNamespace,
-			Name:      constants.MCRouterAppName,
-		}, svc)
-		if err == nil {
-			_ = k8sClient.Delete(ctx, svc)
-		}
-
-		// Delete service account if exists
-		sa := &corev1.ServiceAccount{}
-		err = k8sClient.Get(ctx, types.NamespacedName{
-			Namespace: gatewayNamespace,
-			Name:      gatewayServiceAccount,
-		}, sa)
-		if err == nil {
-			_ = k8sClient.Delete(ctx, sa)
+		// A resource that is left over would let the next spec pass without the controller creating it.
+		for _, obj := range []client.Object{
+			&appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: gatewayNamespace, Name: constants.MCRouterAppName}},
+			&corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: gatewayNamespace, Name: constants.MCRouterAppName}},
+			&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Namespace: gatewayNamespace, Name: gatewayServiceAccount}},
+		} {
+			Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, obj))).To(Succeed(), "failed to delete %T", obj)
 		}
 
 		// Note: We don't delete the namespace because it takes too long
