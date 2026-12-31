@@ -106,6 +106,7 @@ func (b *syncBuffer) String() string {
 // startKubectl runs kubectl in the background until the spec ends, and waits for its first output,
 // so that what happens after the call is in the returned buffer.
 func startKubectl(args ...string) (*syncBuffer, *exec.Cmd) {
+	GinkgoHelper()
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &syncBuffer{} //nolint:exhaustruct_v5 // zero values are ready to use
 	cmd := exec.CommandContext(ctx, "kubectl", args...)
@@ -116,12 +117,12 @@ func startKubectl(args ...string) (*syncBuffer, *exec.Cmd) {
 	if err != nil {
 		cancel()
 	}
-	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	Expect(err).NotTo(HaveOccurred())
 	DeferCleanup(func() {
 		cancel()
 		_ = cmd.Wait() // The command is killed, or has ended with its container.
 	})
-	EventuallyWithOffset(1, out.String).ShouldNot(BeEmpty(), "kubectl %v has no output", args)
+	Eventually(out.String).ShouldNot(BeEmpty(), "kubectl %v has no output", args)
 	return out, cmd
 }
 
@@ -129,6 +130,7 @@ func startKubectl(args ...string) (*syncBuffer, *exec.Cmd) {
 // Call it before the Pod is deleted: a StatefulSet creates the new Pod with the same name,
 // so the logs of the old one cannot be read later, not even with --previous.
 func followLogs(namespace, podName, container string) (*syncBuffer, *exec.Cmd) {
+	GinkgoHelper()
 	return startKubectl("logs", "-f", podName, "-n", namespace, "-c", container)
 }
 
@@ -190,7 +192,8 @@ func waitStatefullSet(namespace, name string, replicas int) { //nolint:unparam /
 // waitPodReplaced waits until the only Pod of the StatefulSet is not the one with oldUID, and is ready.
 // waitStatefullSet alone returns at once after a restart, because the old Pod is still available.
 func waitPodReplaced(namespace, stsName, oldUID string) {
-	EventuallyWithOffset(1, func(g Gomega) {
+	GinkgoHelper()
+	Eventually(func(g Gomega) {
 		stdout, stderr, err := kubectl("get", "pod", stsName+"-0", "-n", namespace, "-o", "json")
 		g.Expect(err).NotTo(HaveOccurred(), "stderr: %s", stderr)
 		pod := new(corev1.Pod)
