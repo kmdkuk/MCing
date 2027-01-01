@@ -1,0 +1,28 @@
+apiVersion: mcing.kmdkuk.com/v1alpha1
+kind: Minecraft
+metadata:
+  name: {{ .Name }}
+spec:
+  autoPause:
+    enabled: false
+  whitelist:
+    mode: Strict
+    enabled: {{ .WhitelistEnabled }}
+  ops:
+    mode: Strict
+  podTemplate:
+    spec:
+      containers:
+{{ template "minecraft-container" . }}
+  serviceTemplate:
+    spec:
+      type: NodePort
+  volumeClaimTemplates:
+    - metadata:
+        name: minecraft-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 1Gi

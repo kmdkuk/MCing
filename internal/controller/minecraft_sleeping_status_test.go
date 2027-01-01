@@ -68,7 +68,7 @@ var _ = Describe("Sleeping condition in the status", func() {
 		// When: the controller reconciles a new generation
 		Eventually(func(g Gomega) {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), mc)).To(Succeed())
-			mc.Spec.Ops.Users = []string{"kmdkuk"}
+			mc.Spec.Ops = &mcingv1alpha1.Ops{Users: []string{"kmdkuk"}}
 			g.Expect(k8sClient.Update(ctx, mc)).To(Succeed())
 		}).Should(Succeed())
 		Expect(mc.Generation).To(BeNumerically(">", written.ObservedGeneration))

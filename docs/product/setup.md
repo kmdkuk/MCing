@@ -260,6 +260,33 @@ From this version, the controller can manage cert-manager Certificates only in i
 If you set `--agent-cert-namespace` to another namespace, create the [Role and RoleBinding](#another-namespace-for-the-agent-certificates) there before you upgrade.
 Otherwise the controller can no longer manage the Certificates of mcing-agent, and it fails to reconcile and delete every `Minecraft`, including existing ones. With the default namespace, you do not have to do anything.
 
+## Upgrading to the version with modes for operators and the whitelist
+
+From this version, `spec.ops` and `spec.whitelist` have a [mode](players.md#modes), and the default `Merge` does not remove anyone.
+Previous versions removed the players who were not in the list. To keep that, set the mode:
+
+```yaml
+spec:
+  ops:
+    mode: Strict
+    users:
+      - player1
+  whitelist:
+    mode: Strict
+    enabled: true
+    users:
+      - player1
+```
+
+A field that is not set is not managed any more. However, previous versions stored `whitelist.enabled: false` in every `Minecraft` resource that did not set `spec.whitelist`, so MCing keeps turning the whitelist of these servers off.
+To manage the whitelist yourself, remove the field once from each of them:
+
+```console
+$ kubectl patch minecraft <name> --type=merge -p '{"spec":{"whitelist":null}}'
+```
+
+The controller restarts the Pods with the new mcing-agent. Until the Pod of a server has restarted, its previous agent still removes players who are not in the list.
+
 ## Replacing the CA
 
 cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.

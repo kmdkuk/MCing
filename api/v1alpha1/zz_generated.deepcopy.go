@@ -130,8 +130,16 @@ func (in *MinecraftSpec) DeepCopyInto(out *MinecraftSpec) {
 		*out = new(ServiceTemplate)
 		(*in).DeepCopyInto(*out)
 	}
-	in.Ops.DeepCopyInto(&out.Ops)
-	in.Whitelist.DeepCopyInto(&out.Whitelist)
+	if in.Ops != nil {
+		in, out := &in.Ops, &out.Ops
+		*out = new(Ops)
+		(*in).DeepCopyInto(*out)
+	}
+	if in.Whitelist != nil {
+		in, out := &in.Whitelist, &out.Whitelist
+		*out = new(Whitelist)
+		(*in).DeepCopyInto(*out)
+	}
 	if in.ServerPropertiesConfigMapName != nil {
 		in, out := &in.ServerPropertiesConfigMapName, &out.ServerPropertiesConfigMapName
 		*out = new(string)

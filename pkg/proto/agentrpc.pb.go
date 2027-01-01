@@ -22,6 +22,57 @@ const (
 )
 
 // *
+// SyncMode tells how a list of users is applied to the server.
+type SyncMode int32
+
+const (
+	// Only add the users of the list.
+	// It is 0 on purpose: a controller that does not know the field must not remove users.
+	SyncMode_SYNC_MODE_MERGE SyncMode = 0
+	// Also remove the users who are not in the list.
+	SyncMode_SYNC_MODE_STRICT SyncMode = 1
+)
+
+// Enum value maps for SyncMode.
+var (
+	SyncMode_name = map[int32]string{
+		0: "SYNC_MODE_MERGE",
+		1: "SYNC_MODE_STRICT",
+	}
+	SyncMode_value = map[string]int32{
+		"SYNC_MODE_MERGE":  0,
+		"SYNC_MODE_STRICT": 1,
+	}
+)
+
+func (x SyncMode) Enum() *SyncMode {
+	p := new(SyncMode)
+	*p = x
+	return p
+}
+
+func (x SyncMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SyncMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_pkg_proto_agentrpc_proto_enumTypes[0].Descriptor()
+}
+
+func (SyncMode) Type() protoreflect.EnumType {
+	return &file_pkg_proto_agentrpc_proto_enumTypes[0]
+}
+
+func (x SyncMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SyncMode.Descriptor instead.
+func (SyncMode) EnumDescriptor() ([]byte, []int) {
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{0}
+}
+
+// *
 // ServerState is the state of the Minecraft server process.
 type ServerState int32
 
@@ -58,11 +109,11 @@ func (x ServerState) String() string {
 }
 
 func (ServerState) Descriptor() protoreflect.EnumDescriptor {
-	return file_pkg_proto_agentrpc_proto_enumTypes[0].Descriptor()
+	return file_pkg_proto_agentrpc_proto_enumTypes[1].Descriptor()
 }
 
 func (ServerState) Type() protoreflect.EnumType {
-	return &file_pkg_proto_agentrpc_proto_enumTypes[0]
+	return &file_pkg_proto_agentrpc_proto_enumTypes[1]
 }
 
 func (x ServerState) Number() protoreflect.EnumNumber {
@@ -71,7 +122,7 @@ func (x ServerState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ServerState.Descriptor instead.
 func (ServerState) EnumDescriptor() ([]byte, []int) {
-	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{0}
+	return file_pkg_proto_agentrpc_proto_rawDescGZIP(), []int{1}
 }
 
 // *
@@ -156,6 +207,7 @@ type SyncWhitelistRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	Users         []string               `protobuf:"bytes,2,rep,name=users,proto3" json:"users,omitempty"`
+	Mode          SyncMode               `protobuf:"varint,3,opt,name=mode,proto3,enum=mcing.SyncMode" json:"mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -204,6 +256,13 @@ func (x *SyncWhitelistRequest) GetUsers() []string {
 	return nil
 }
 
+func (x *SyncWhitelistRequest) GetMode() SyncMode {
+	if x != nil {
+		return x.Mode
+	}
+	return SyncMode_SYNC_MODE_MERGE
+}
+
 // *
 // SyncWhitelistResponse is the response message of SyncWhitelist
 type SyncWhitelistResponse struct {
@@ -247,6 +306,7 @@ func (*SyncWhitelistResponse) Descriptor() ([]byte, []int) {
 type SyncOpsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Users         []string               `protobuf:"bytes,1,rep,name=users,proto3" json:"users,omitempty"`
+	Mode          SyncMode               `protobuf:"varint,2,opt,name=mode,proto3,enum=mcing.SyncMode" json:"mode,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -286,6 +346,13 @@ func (x *SyncOpsRequest) GetUsers() []string {
 		return x.Users
 	}
 	return nil
+}
+
+func (x *SyncOpsRequest) GetMode() SyncMode {
+	if x != nil {
+		return x.Mode
+	}
+	return SyncMode_SYNC_MODE_MERGE
 }
 
 // *
@@ -1309,13 +1376,15 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\n" +
 	"\x18pkg/proto/agentrpc.proto\x12\x05mcing\"\x0f\n" +
 	"\rReloadRequest\"\x10\n" +
-	"\x0eReloadResponse\"F\n" +
+	"\x0eReloadResponse\"k\n" +
 	"\x14SyncWhitelistRequest\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x14\n" +
-	"\x05users\x18\x02 \x03(\tR\x05users\"\x17\n" +
-	"\x15SyncWhitelistResponse\"&\n" +
+	"\x05users\x18\x02 \x03(\tR\x05users\x12#\n" +
+	"\x04mode\x18\x03 \x01(\x0e2\x0f.mcing.SyncModeR\x04mode\"\x17\n" +
+	"\x15SyncWhitelistResponse\"K\n" +
 	"\x0eSyncOpsRequest\x12\x14\n" +
-	"\x05users\x18\x01 \x03(\tR\x05users\"\x11\n" +
+	"\x05users\x18\x01 \x03(\tR\x05users\x12#\n" +
+	"\x04mode\x18\x02 \x01(\x0e2\x0f.mcing.SyncModeR\x04mode\"\x11\n" +
 	"\x0fSyncOpsResponse\"\x10\n" +
 	"\x0eSaveOffRequest\"\x11\n" +
 	"\x0fSaveOffResponse\"\x15\n" +
@@ -1354,7 +1423,10 @@ const file_pkg_proto_agentrpc_proto_rawDesc = "" +
 	"\x06output\x18\x01 \x01(\tR\x06output\"\x17\n" +
 	"\x15GetServerStateRequest\"B\n" +
 	"\x16GetServerStateResponse\x12(\n" +
-	"\x05state\x18\x01 \x01(\x0e2\x12.mcing.ServerStateR\x05state*`\n" +
+	"\x05state\x18\x01 \x01(\x0e2\x12.mcing.ServerStateR\x05state*5\n" +
+	"\bSyncMode\x12\x13\n" +
+	"\x0fSYNC_MODE_MERGE\x10\x00\x12\x14\n" +
+	"\x10SYNC_MODE_STRICT\x10\x01*`\n" +
 	"\vServerState\x12\x1c\n" +
 	"\x18SERVER_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14SERVER_STATE_RUNNING\x10\x01\x12\x19\n" +
@@ -1387,74 +1459,77 @@ func file_pkg_proto_agentrpc_proto_rawDescGZIP() []byte {
 	return file_pkg_proto_agentrpc_proto_rawDescData
 }
 
-var file_pkg_proto_agentrpc_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_pkg_proto_agentrpc_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
 var file_pkg_proto_agentrpc_proto_msgTypes = make([]protoimpl.MessageInfo, 28)
 var file_pkg_proto_agentrpc_proto_goTypes = []any{
-	(ServerState)(0),                // 0: mcing.ServerState
-	(*ReloadRequest)(nil),           // 1: mcing.ReloadRequest
-	(*ReloadResponse)(nil),          // 2: mcing.ReloadResponse
-	(*SyncWhitelistRequest)(nil),    // 3: mcing.SyncWhitelistRequest
-	(*SyncWhitelistResponse)(nil),   // 4: mcing.SyncWhitelistResponse
-	(*SyncOpsRequest)(nil),          // 5: mcing.SyncOpsRequest
-	(*SyncOpsResponse)(nil),         // 6: mcing.SyncOpsResponse
-	(*SaveOffRequest)(nil),          // 7: mcing.SaveOffRequest
-	(*SaveOffResponse)(nil),         // 8: mcing.SaveOffResponse
-	(*SaveAllFlushRequest)(nil),     // 9: mcing.SaveAllFlushRequest
-	(*SaveAllFlushResponse)(nil),    // 10: mcing.SaveAllFlushResponse
-	(*SaveOnRequest)(nil),           // 11: mcing.SaveOnRequest
-	(*SaveOnResponse)(nil),          // 12: mcing.SaveOnResponse
-	(*StopRequest)(nil),             // 13: mcing.StopRequest
-	(*StopResponse)(nil),            // 14: mcing.StopResponse
-	(*GetPlayerListRequest)(nil),    // 15: mcing.GetPlayerListRequest
-	(*GetPlayerListResponse)(nil),   // 16: mcing.GetPlayerListResponse
-	(*GetTickRateRequest)(nil),      // 17: mcing.GetTickRateRequest
-	(*GetTickRateResponse)(nil),     // 18: mcing.GetTickRateResponse
-	(*GetStorageUsageRequest)(nil),  // 19: mcing.GetStorageUsageRequest
-	(*GetStorageUsageResponse)(nil), // 20: mcing.GetStorageUsageResponse
-	(*KickRequest)(nil),             // 21: mcing.KickRequest
-	(*KickResponse)(nil),            // 22: mcing.KickResponse
-	(*SayRequest)(nil),              // 23: mcing.SayRequest
-	(*SayResponse)(nil),             // 24: mcing.SayResponse
-	(*TellRequest)(nil),             // 25: mcing.TellRequest
-	(*TellResponse)(nil),            // 26: mcing.TellResponse
-	(*GetServerStateRequest)(nil),   // 27: mcing.GetServerStateRequest
-	(*GetServerStateResponse)(nil),  // 28: mcing.GetServerStateResponse
+	(SyncMode)(0),                   // 0: mcing.SyncMode
+	(ServerState)(0),                // 1: mcing.ServerState
+	(*ReloadRequest)(nil),           // 2: mcing.ReloadRequest
+	(*ReloadResponse)(nil),          // 3: mcing.ReloadResponse
+	(*SyncWhitelistRequest)(nil),    // 4: mcing.SyncWhitelistRequest
+	(*SyncWhitelistResponse)(nil),   // 5: mcing.SyncWhitelistResponse
+	(*SyncOpsRequest)(nil),          // 6: mcing.SyncOpsRequest
+	(*SyncOpsResponse)(nil),         // 7: mcing.SyncOpsResponse
+	(*SaveOffRequest)(nil),          // 8: mcing.SaveOffRequest
+	(*SaveOffResponse)(nil),         // 9: mcing.SaveOffResponse
+	(*SaveAllFlushRequest)(nil),     // 10: mcing.SaveAllFlushRequest
+	(*SaveAllFlushResponse)(nil),    // 11: mcing.SaveAllFlushResponse
+	(*SaveOnRequest)(nil),           // 12: mcing.SaveOnRequest
+	(*SaveOnResponse)(nil),          // 13: mcing.SaveOnResponse
+	(*StopRequest)(nil),             // 14: mcing.StopRequest
+	(*StopResponse)(nil),            // 15: mcing.StopResponse
+	(*GetPlayerListRequest)(nil),    // 16: mcing.GetPlayerListRequest
+	(*GetPlayerListResponse)(nil),   // 17: mcing.GetPlayerListResponse
+	(*GetTickRateRequest)(nil),      // 18: mcing.GetTickRateRequest
+	(*GetTickRateResponse)(nil),     // 19: mcing.GetTickRateResponse
+	(*GetStorageUsageRequest)(nil),  // 20: mcing.GetStorageUsageRequest
+	(*GetStorageUsageResponse)(nil), // 21: mcing.GetStorageUsageResponse
+	(*KickRequest)(nil),             // 22: mcing.KickRequest
+	(*KickResponse)(nil),            // 23: mcing.KickResponse
+	(*SayRequest)(nil),              // 24: mcing.SayRequest
+	(*SayResponse)(nil),             // 25: mcing.SayResponse
+	(*TellRequest)(nil),             // 26: mcing.TellRequest
+	(*TellResponse)(nil),            // 27: mcing.TellResponse
+	(*GetServerStateRequest)(nil),   // 28: mcing.GetServerStateRequest
+	(*GetServerStateResponse)(nil),  // 29: mcing.GetServerStateResponse
 }
 var file_pkg_proto_agentrpc_proto_depIdxs = []int32{
-	0,  // 0: mcing.GetServerStateResponse.state:type_name -> mcing.ServerState
-	1,  // 1: mcing.Agent.Reload:input_type -> mcing.ReloadRequest
-	3,  // 2: mcing.Agent.SyncWhitelist:input_type -> mcing.SyncWhitelistRequest
-	5,  // 3: mcing.Agent.SyncOps:input_type -> mcing.SyncOpsRequest
-	7,  // 4: mcing.Agent.SaveOff:input_type -> mcing.SaveOffRequest
-	9,  // 5: mcing.Agent.SaveAllFlush:input_type -> mcing.SaveAllFlushRequest
-	11, // 6: mcing.Agent.SaveOn:input_type -> mcing.SaveOnRequest
-	13, // 7: mcing.Agent.Stop:input_type -> mcing.StopRequest
-	15, // 8: mcing.Agent.GetPlayerList:input_type -> mcing.GetPlayerListRequest
-	17, // 9: mcing.Agent.GetTickRate:input_type -> mcing.GetTickRateRequest
-	19, // 10: mcing.Agent.GetStorageUsage:input_type -> mcing.GetStorageUsageRequest
-	21, // 11: mcing.Agent.Kick:input_type -> mcing.KickRequest
-	23, // 12: mcing.Agent.Say:input_type -> mcing.SayRequest
-	25, // 13: mcing.Agent.Tell:input_type -> mcing.TellRequest
-	27, // 14: mcing.Agent.GetServerState:input_type -> mcing.GetServerStateRequest
-	2,  // 15: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
-	4,  // 16: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
-	6,  // 17: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
-	8,  // 18: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
-	10, // 19: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
-	12, // 20: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
-	14, // 21: mcing.Agent.Stop:output_type -> mcing.StopResponse
-	16, // 22: mcing.Agent.GetPlayerList:output_type -> mcing.GetPlayerListResponse
-	18, // 23: mcing.Agent.GetTickRate:output_type -> mcing.GetTickRateResponse
-	20, // 24: mcing.Agent.GetStorageUsage:output_type -> mcing.GetStorageUsageResponse
-	22, // 25: mcing.Agent.Kick:output_type -> mcing.KickResponse
-	24, // 26: mcing.Agent.Say:output_type -> mcing.SayResponse
-	26, // 27: mcing.Agent.Tell:output_type -> mcing.TellResponse
-	28, // 28: mcing.Agent.GetServerState:output_type -> mcing.GetServerStateResponse
-	15, // [15:29] is the sub-list for method output_type
-	1,  // [1:15] is the sub-list for method input_type
-	1,  // [1:1] is the sub-list for extension type_name
-	1,  // [1:1] is the sub-list for extension extendee
-	0,  // [0:1] is the sub-list for field type_name
+	0,  // 0: mcing.SyncWhitelistRequest.mode:type_name -> mcing.SyncMode
+	0,  // 1: mcing.SyncOpsRequest.mode:type_name -> mcing.SyncMode
+	1,  // 2: mcing.GetServerStateResponse.state:type_name -> mcing.ServerState
+	2,  // 3: mcing.Agent.Reload:input_type -> mcing.ReloadRequest
+	4,  // 4: mcing.Agent.SyncWhitelist:input_type -> mcing.SyncWhitelistRequest
+	6,  // 5: mcing.Agent.SyncOps:input_type -> mcing.SyncOpsRequest
+	8,  // 6: mcing.Agent.SaveOff:input_type -> mcing.SaveOffRequest
+	10, // 7: mcing.Agent.SaveAllFlush:input_type -> mcing.SaveAllFlushRequest
+	12, // 8: mcing.Agent.SaveOn:input_type -> mcing.SaveOnRequest
+	14, // 9: mcing.Agent.Stop:input_type -> mcing.StopRequest
+	16, // 10: mcing.Agent.GetPlayerList:input_type -> mcing.GetPlayerListRequest
+	18, // 11: mcing.Agent.GetTickRate:input_type -> mcing.GetTickRateRequest
+	20, // 12: mcing.Agent.GetStorageUsage:input_type -> mcing.GetStorageUsageRequest
+	22, // 13: mcing.Agent.Kick:input_type -> mcing.KickRequest
+	24, // 14: mcing.Agent.Say:input_type -> mcing.SayRequest
+	26, // 15: mcing.Agent.Tell:input_type -> mcing.TellRequest
+	28, // 16: mcing.Agent.GetServerState:input_type -> mcing.GetServerStateRequest
+	3,  // 17: mcing.Agent.Reload:output_type -> mcing.ReloadResponse
+	5,  // 18: mcing.Agent.SyncWhitelist:output_type -> mcing.SyncWhitelistResponse
+	7,  // 19: mcing.Agent.SyncOps:output_type -> mcing.SyncOpsResponse
+	9,  // 20: mcing.Agent.SaveOff:output_type -> mcing.SaveOffResponse
+	11, // 21: mcing.Agent.SaveAllFlush:output_type -> mcing.SaveAllFlushResponse
+	13, // 22: mcing.Agent.SaveOn:output_type -> mcing.SaveOnResponse
+	15, // 23: mcing.Agent.Stop:output_type -> mcing.StopResponse
+	17, // 24: mcing.Agent.GetPlayerList:output_type -> mcing.GetPlayerListResponse
+	19, // 25: mcing.Agent.GetTickRate:output_type -> mcing.GetTickRateResponse
+	21, // 26: mcing.Agent.GetStorageUsage:output_type -> mcing.GetStorageUsageResponse
+	23, // 27: mcing.Agent.Kick:output_type -> mcing.KickResponse
+	25, // 28: mcing.Agent.Say:output_type -> mcing.SayResponse
+	27, // 29: mcing.Agent.Tell:output_type -> mcing.TellResponse
+	29, // 30: mcing.Agent.GetServerState:output_type -> mcing.GetServerStateResponse
+	17, // [17:31] is the sub-list for method output_type
+	3,  // [3:17] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_pkg_proto_agentrpc_proto_init() }
@@ -1467,7 +1542,7 @@ func file_pkg_proto_agentrpc_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_proto_agentrpc_proto_rawDesc), len(file_pkg_proto_agentrpc_proto_rawDesc)),
-			NumEnums:      1,
+			NumEnums:      2,
 			NumMessages:   28,
 			NumExtensions: 0,
 			NumServices:   1,

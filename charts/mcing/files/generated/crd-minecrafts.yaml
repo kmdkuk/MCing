@@ -91,8 +91,21 @@ spec:
                     Only used when mc-router is enabled on the controller.
                   type: string
                 ops:
-                  description: operators on server. exec /op or /deop
+                  description: |-
+                    Ops is the operators of the server. MCing runs `/op` and `/deop`.
+                    If not set, MCing does not manage the operators.
+                  nullable: true
                   properties:
+                    mode:
+                      default: Merge
+                      description: |-
+                        Mode tells how the list is applied. `Merge` only adds the users of the list.
+                        `Strict` also removes the users who are not in the list.
+                        With `Strict`, an empty list removes every operator.
+                      enum:
+                        - Merge
+                        - Strict
+                      type: string
                     users:
                       description: user name exec /op or /deop
                       items:
@@ -9145,11 +9158,24 @@ spec:
                   maxItems: 1
                   type: array
                 whitelist:
-                  description: whitelist
+                  description: |-
+                    Whitelist is the whitelist of the server. MCing runs `/whitelist`.
+                    If not set, MCing does not manage the whitelist.
+                  nullable: true
                   properties:
                     enabled:
                       description: exec /whitelist on
                       type: boolean
+                    mode:
+                      default: Merge
+                      description: |-
+                        Mode tells how the list is applied. `Merge` only adds the users of the list.
+                        `Strict` also removes the users who are not in the list.
+                        `enabled` is applied in both modes.
+                      enum:
+                        - Merge
+                        - Strict
+                      type: string
                     users:
                       description: user name exec /whitelist add or /whitelist remove
                       items:

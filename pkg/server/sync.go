@@ -51,15 +51,19 @@ func (s agentService) SyncWhitelist(
 			return &proto.SyncWhitelistResponse{}, err
 		}
 	}
-	// remove: Not present in req.Users, but present in users.
-	removeUsers := differenceSet(req.GetUsers(), users)
+	// remove: Not present in req.Users, but present in users. Only in the strict mode.
+	var removeUsers []string
+	if req.GetMode() == proto.SyncMode_SYNC_MODE_STRICT {
+		removeUsers = differenceSet(req.GetUsers(), users)
+	}
 	if len(removeUsers) > 0 {
 		err := rcon.Whitelist(s.conn, "remove", removeUsers)
 		if err != nil {
 			return &proto.SyncWhitelistResponse{}, err
 		}
 	}
-	log.Info("finish sync whitelist", zap.Strings("addUsers", addUsers), zap.Strings("removeUsers", removeUsers))
+	log.Info("finish sync whitelist", zap.Stringer("mode", req.GetMode()),
+		zap.Strings("addUsers", addUsers), zap.Strings("removeUsers", removeUsers))
 	return &proto.SyncWhitelistResponse{}, nil
 }
 
@@ -93,15 +97,19 @@ func (s agentService) SyncOps(_ context.Context, req *proto.SyncOpsRequest) (*pr
 			return &proto.SyncOpsResponse{}, err
 		}
 	}
-	// remove: Not present in req.Users, but present in users.
-	removeUsers := differenceSet(req.GetUsers(), users)
+	// remove: Not present in req.Users, but present in users. Only in the strict mode.
+	var removeUsers []string
+	if req.GetMode() == proto.SyncMode_SYNC_MODE_STRICT {
+		removeUsers = differenceSet(req.GetUsers(), users)
+	}
 	if len(removeUsers) > 0 {
 		err := rcon.Deop(s.conn, removeUsers)
 		if err != nil {
 			return &proto.SyncOpsResponse{}, err
 		}
 	}
-	log.Info("finish sync Ops", zap.Strings("addUsers", addUsers), zap.Strings("removeUsers", removeUsers))
+	log.Info("finish sync Ops", zap.Stringer("mode", req.GetMode()),
+		zap.Strings("addUsers", addUsers), zap.Strings("removeUsers", removeUsers))
 	return &proto.SyncOpsResponse{}, nil
 }
 

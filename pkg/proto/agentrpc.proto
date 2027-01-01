@@ -34,11 +34,23 @@ message ReloadRequest {}
 message ReloadResponse {}
 
 /**
+ * SyncMode tells how a list of users is applied to the server.
+*/
+enum SyncMode {
+    // Only add the users of the list.
+    // It is 0 on purpose: a controller that does not know the field must not remove users.
+    SYNC_MODE_MERGE = 0;
+    // Also remove the users who are not in the list.
+    SYNC_MODE_STRICT = 1;
+}
+
+/**
  * SyncWhitelistRequest is the request message to exec /whitelist via rcon
 */
 message SyncWhitelistRequest {
     bool enabled = 1;
     repeated string users = 2;
+    SyncMode mode = 3;
 }
 
 /**
@@ -52,6 +64,7 @@ message SyncWhitelistResponse {
 */
 message SyncOpsRequest {
     repeated string users = 1;
+    SyncMode mode = 2;
 }
 
 /**

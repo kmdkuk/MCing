@@ -72,8 +72,8 @@ MinecraftSpec defines the desired state of Minecraft.
 | volumeClaimTemplates | PersistentVolumeClaimSpec is a specification of `PersistentVolumeClaim` for persisting data in minecraft. A claim named \"minecraft-data\" must be included in the list unless `existingDataClaimName` is set. It must be empty when `existingDataClaimName` is set. It cannot be changed after creation. | [][PersistentVolumeClaim](#persistentvolumeclaim) | false |
 | existingDataClaimName | ExistingDataClaimName is the name of an existing `PersistentVolumeClaim` in the same namespace. It is mounted at /data instead of a claim created from `volumeClaimTemplates`. Use it to bring existing world data into MCing. MCing does not own or delete this claim. It cannot be set, changed or removed after creation. | *string | false |
 | serviceTemplate | ServiceTemplate is a `Service` template. | *[ServiceTemplate](#servicetemplate) | false |
-| ops | operators on server. exec /op or /deop | [Ops](#ops) | false |
-| whitelist | whitelist | [Whitelist](#whitelist) | false |
+| ops | Ops is the operators of the server. MCing runs `/op` and `/deop`. If not set, MCing does not manage the operators. | *[Ops](#ops) | false |
+| whitelist | Whitelist is the whitelist of the server. MCing runs `/whitelist`. If not set, MCing does not manage the whitelist. | *[Whitelist](#whitelist) | false |
 | serverPropertiesConfigMapName | ServerPropertiesConfigMapName is a `ConfigMap` name of `server.properties`. | *string | false |
 | otherConfigMapName | OtherConfigMapName is a `ConfigMap` name of other configurations file(eg. banned-ips.json, ops.json etc) | *string | false |
 | rconPasswordSecretName | RconPasswordSecretName is a `Secret` name for RCON password. | *string | false |
@@ -114,6 +114,7 @@ Ops represents the ops.json file.
 
 | Field | Description | Scheme | Required |
 | ----- | ----------- | ------ | -------- |
+| mode | Mode tells how the list is applied. `Merge` only adds the users of the list. `Strict` also removes the users who are not in the list. With `Strict`, an empty list removes every operator. | SyncMode | false |
 | users | user name exec /op or /deop | []string | false |
 
 [Back to Custom Resources](#custom-resources)
@@ -169,6 +170,7 @@ Whitelist represents the whitelist.json file.
 
 | Field | Description | Scheme | Required |
 | ----- | ----------- | ------ | -------- |
+| mode | Mode tells how the list is applied. `Merge` only adds the users of the list. `Strict` also removes the users who are not in the list. `enabled` is applied in both modes. | SyncMode | false |
 | enabled | exec /whitelist on | bool | true |
 | users | user name exec /whitelist add or /whitelist remove | []string | false |
 

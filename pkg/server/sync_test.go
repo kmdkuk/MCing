@@ -52,6 +52,7 @@ func TestSyncWhitelist(t *testing.T) {
 			req: &proto.SyncWhitelistRequest{
 				Enabled: true,
 				Users:   []string{"user1"},
+				Mode:    proto.SyncMode_SYNC_MODE_MERGE,
 			},
 			mock: &MockConsole{
 				WriteFunc: func(_ string) (int, error) {
@@ -105,6 +106,7 @@ func TestSyncOps(t *testing.T) {
 			name: "add op",
 			req: &proto.SyncOpsRequest{
 				Users: []string{"user1"},
+				Mode:  proto.SyncMode_SYNC_MODE_MERGE,
 			},
 			mock: &MockConsole{
 				WriteFunc: func(cmd string) (int, error) {
