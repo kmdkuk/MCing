@@ -228,7 +228,7 @@ func stopServerOnSignal(
 // serverStopper is implemented by *server.Stopper.
 type serverStopper interface {
 	Stop(ctx context.Context) error
-	Requested() <-chan struct{}
+	Requests() <-chan time.Time
 }
 
 // stopServerOnDone stops the Minecraft server when sig is closed, and then calls cancel.
@@ -250,19 +250,40 @@ func stopServerOnDone(
 		return
 	case <-sig:
 	}
+	received := time.Now()
 	logger.Info("received a termination signal, stopping the Minecraft server before exiting")
 	if err := stopper.Stop(ctx); err != nil {
 		logger.Error("failed to stop the Minecraft server", zap.Error(err))
 	}
-	if requestTimeout > 0 {
-		select {
-		case <-stopper.Requested():
-		case <-time.After(requestTimeout):
-			logger.Info("the preStop hook has not called Stop, exiting")
-		case <-ctx.Done():
-		}
+	if requestTimeout > 0 && !waitForRequest(ctx, stopper.Requests(), received, requestTimeout) {
+		logger.Info("the preStop hook has not called Stop, exiting")
 	}
 	cancel()
+}
+
+// waitForRequest waits up to timeout for the request of the preStop hook that belongs to a signal
+// received at the given time, and reports whether it came. The hook may call shortly before the signal.
+// An earlier request is from a restart of only the minecraft container, and is ignored.
+func waitForRequest(
+	ctx context.Context,
+	requests <-chan time.Time,
+	received time.Time,
+	timeout time.Duration,
+) bool {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case t := <-requests:
+			if received.Sub(t) < timeout {
+				return true
+			}
+		case <-timer.C:
+			return false
+		case <-ctx.Done():
+			return false
+		}
+	}
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.

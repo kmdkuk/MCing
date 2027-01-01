@@ -66,9 +66,9 @@ func TestStopRPCAutoPause(t *testing.T) {
 			_, err := s.Stop(context.Background(), &proto.StopRequest{})
 
 			select {
-			case <-s.stopper.Requested():
+			case <-s.stopper.Requests():
 			default:
-				t.Error("Requested() is not closed after the Stop RPC")
+				t.Error("Requests() has no time after the Stop RPC")
 			}
 
 			// Then: only a refused connection is taken for a paused server

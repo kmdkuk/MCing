@@ -25,7 +25,7 @@ func (s *blockingStopper) Stop(_ context.Context) error {
 	return nil
 }
 
-func (s *blockingStopper) Requested() <-chan struct{} {
+func (s *blockingStopper) Requests() <-chan time.Time {
 	return nil
 }
 
@@ -63,8 +63,8 @@ func TestStopServerOnDoneWaitsForStop(t *testing.T) {
 }
 
 type countingStopper struct {
-	calls     atomic.Int32
-	requested chan struct{}
+	calls    atomic.Int32
+	requests chan time.Time
 }
 
 func (s *countingStopper) Stop(_ context.Context) error {
@@ -72,13 +72,14 @@ func (s *countingStopper) Stop(_ context.Context) error {
 	return nil
 }
 
-func (s *countingStopper) Requested() <-chan struct{} {
-	return s.requested
+func (s *countingStopper) Requests() <-chan time.Time {
+	return s.requests
 }
 
 func TestStopServerOnDoneWaitsForRequest(t *testing.T) {
-	// Given: a paused server, so that Stop returns at once
-	stopper := &countingStopper{calls: atomic.Int32{}, requested: make(chan struct{})}
+	// Given: a paused server, so that Stop returns at once, and a request of an earlier container restart
+	stopper := &countingStopper{calls: atomic.Int32{}, requests: make(chan time.Time, 1)}
+	stopper.requests <- time.Now().Add(-time.Hour)
 	sig := make(chan struct{})
 	close(sig)
 	canceled := make(chan struct{})
@@ -94,7 +95,7 @@ func TestStopServerOnDoneWaitsForRequest(t *testing.T) {
 		t.Fatal("cancel was called before the Stop RPC")
 	case <-time.After(50 * time.Millisecond):
 	}
-	close(stopper.requested)
+	stopper.requests <- time.Now()
 	select {
 	case <-canceled:
 	case <-time.After(5 * time.Second):
@@ -102,9 +103,21 @@ func TestStopServerOnDoneWaitsForRequest(t *testing.T) {
 	}
 }
 
+func TestWaitForRequestBeforeSignal(t *testing.T) {
+	// Given: the preStop hook called Stop just before the signal
+	requests := make(chan time.Time, 1)
+	received := time.Now()
+	requests <- received.Add(-100 * time.Millisecond)
+
+	// When / Then: the agent does not wait for another call
+	if !waitForRequest(context.Background(), requests, received, time.Second) {
+		t.Error("waitForRequest() = false, want true")
+	}
+}
+
 func TestStopServerOnDoneRequestTimeout(t *testing.T) {
 	// Given: no preStop hook calls the Stop RPC
-	stopper := &countingStopper{calls: atomic.Int32{}, requested: make(chan struct{})}
+	stopper := &countingStopper{calls: atomic.Int32{}, requests: make(chan time.Time, 1)}
 	sig := make(chan struct{})
 	close(sig)
 	canceled := false
@@ -122,7 +135,7 @@ func TestStopServerOnDoneRequestTimeout(t *testing.T) {
 
 func TestStopServerOnDoneContextCanceled(t *testing.T) {
 	// Given: no signal arrives
-	stopper := &countingStopper{calls: atomic.Int32{}, requested: nil}
+	stopper := &countingStopper{calls: atomic.Int32{}, requests: nil}
 	ctx, cancel := context.WithCancel(context.Background())
 	var canceled atomic.Int32
 	done := make(chan struct{})

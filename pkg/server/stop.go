@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"syscall"
+	"time"
 
 	"go.uber.org/zap"
 
@@ -27,9 +28,8 @@ type Stopper struct {
 	// autoPause means that lazymc runs the server, so that it may be stopped at any time.
 	autoPause bool
 	mu        sync.Mutex
-	// requested is closed by the first Stop RPC.
-	requested   chan struct{}
-	requestOnce sync.Once
+	// requests holds the time of the last Stop RPC until it is read.
+	requests chan time.Time
 	// latest is the run in progress, or the last one. It is nil before the first run.
 	latest *stopRun
 }
@@ -55,19 +55,30 @@ func (r *stopRun) finished() bool {
 // NewStopper creates a new Stopper. With autoPause, a server that refuses connections is taken for paused.
 func NewStopper(logger *zap.Logger, conn rcon.Console, autoPause bool) *Stopper {
 	return &Stopper{
-		logger:      logger.With(zap.String("func", "stop")),
-		conn:        conn,
-		autoPause:   autoPause,
-		mu:          sync.Mutex{},
-		requested:   make(chan struct{}),
-		requestOnce: sync.Once{},
-		latest:      nil,
+		logger:    logger.With(zap.String("func", "stop")),
+		conn:      conn,
+		autoPause: autoPause,
+		mu:        sync.Mutex{},
+		requests:  make(chan time.Time, 1),
+		latest:    nil,
 	}
 }
 
-// Requested returns a channel that is closed when the Stop RPC has been called at least once.
-func (s *Stopper) Requested() <-chan struct{} {
-	return s.requested
+// Requests returns a channel with the time of the last Stop RPC that has not been read.
+func (s *Stopper) Requests() <-chan time.Time {
+	return s.requests
+}
+
+// recordRequest replaces the time in requests. It does not block.
+func (s *Stopper) recordRequest() {
+	select {
+	case <-s.requests:
+	default:
+	}
+	select {
+	case s.requests <- time.Now():
+	default: // A concurrent call has just recorded its time.
+	}
 }
 
 // Stop runs `save-all flush` and then `stop`, and waits until the server has stopped
@@ -140,7 +151,7 @@ func (s *Stopper) run(prev *stopRun) (bool, error) {
 }
 
 func (s agentService) Stop(ctx context.Context, _ *proto.StopRequest) (*proto.StopResponse, error) {
-	s.stopper.requestOnce.Do(func() { close(s.stopper.requested) })
+	s.stopper.recordRequest()
 	if err := s.stopper.Stop(ctx); err != nil {
 		return nil, err
 	}

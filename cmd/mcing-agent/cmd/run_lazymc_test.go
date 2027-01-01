@@ -20,8 +20,9 @@ const (
 	fakeLazymcEnv = "MCING_TEST_FAKE_LAZYMC"
 	serverStopped = "stopped"
 	serverRunning = "running"
-	// fakeLazymcLog is in the working directory.
+	// fakeLazymcLog and fakeLazymcPID are in the working directory.
 	fakeLazymcLog    = "events.log"
+	fakeLazymcPID    = "pid"
 	testStopInterval = 20 * time.Millisecond
 )
 
@@ -66,6 +67,9 @@ func TestFakeLazymc(t *testing.T) {
 			_ = server.Wait()
 		}
 	}
+	if err := os.WriteFile(fakeLazymcPID, []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+		panic(err)
+	}
 	log("ready")
 	for first := true; ; first = false {
 		<-sig
@@ -97,64 +101,100 @@ func waitForEvent(t *testing.T, event string) {
 	}
 }
 
+// startFakeLazymc runs TestFakeLazymc with runLazymc in a new working directory, and waits until it is ready.
+func startFakeLazymc(t *testing.T, server string) (chan<- os.Signal, <-chan error) {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv(fakeLazymcEnv, server)
+	sig := make(chan os.Signal, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- runLazymc(sig, testStopInterval, self, "-test.run=^TestFakeLazymc$")
+	}()
+	waitForEvent(t, "ready")
+	return sig, done
+}
+
+func waitForExit(t *testing.T, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("runLazymc() error = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("runLazymc() did not return")
+	}
+}
+
 func TestRunLazymcStopsOnSignal(t *testing.T) {
 	tests := []struct {
 		name   string
 		server string
-		signal os.Signal
 		want   []string
 	}{
 		{
 			name:   "server is stopped",
 			server: serverStopped,
-			signal: syscall.SIGTERM,
 			want:   []string{"ready", "SIGINT"},
 		},
 		{
 			name:   "server is running",
 			server: serverRunning,
-			signal: syscall.SIGTERM,
 			want:   []string{"ready", "SIGINT", "server stopped", "SIGINT"},
-		},
-		{
-			name:   "SIGINT",
-			server: serverStopped,
-			signal: os.Interrupt,
-			want:   []string{"ready", "SIGINT"},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given: lazymc is running
-			self, err := os.Executable()
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Chdir(t.TempDir())
-			t.Setenv(fakeLazymcEnv, tt.server)
-			sig := make(chan os.Signal, 1)
-			done := make(chan error, 1)
-			go func() {
-				done <- runLazymc(sig, testStopInterval, self, "-test.run=^TestFakeLazymc$")
-			}()
-			waitForEvent(t, "ready")
+			sig, done := startFakeLazymc(t, tt.server)
 
 			// When: a termination signal is received
-			sig <- tt.signal
+			sig <- syscall.SIGTERM
 
 			// Then: lazymc exits, and gets no second SIGINT while the server is stopping
-			select {
-			case err := <-done:
-				if err != nil {
-					t.Errorf("runLazymc() error = %v", err)
-				}
-			case <-time.After(10 * time.Second):
-				t.Fatal("runLazymc() did not return")
-			}
+			waitForExit(t, done)
 			if got := readEvents(); !slices.Equal(got, tt.want) {
 				t.Errorf("events = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunLazymcInterruptFromTerminal(t *testing.T) {
+	// Given: lazymc with a running server
+	sig, done := startFakeLazymc(t, serverRunning)
+
+	// When: runLazymc receives SIGINT
+	sig <- os.Interrupt
+
+	// Then: it does not pass the signal on, because a terminal sends it to lazymc too
+	time.Sleep(10 * testStopInterval)
+	if got, want := readEvents(), []string{"ready"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
+	}
+
+	// When: lazymc receives the signal of the terminal
+	content, err := os.ReadFile(fakeLazymcPID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(string(content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(pid, syscall.SIGINT); err != nil {
+		t.Fatal(err)
+	}
+
+	// Then: lazymc exits after the server has stopped
+	waitForExit(t, done)
+	if got, want := readEvents(), []string{"ready", "SIGINT", "server stopped", "SIGINT"}; !slices.Equal(got, want) {
+		t.Errorf("events = %v, want %v", got, want)
 	}
 }
 
