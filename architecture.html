@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1b7e0c33.js";
+            window.path_to_searchindex_js = "searchindex-23343827.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -277,7 +277,7 @@ update_when: containers, images, ports, or the resources created by the controll
 </thead>
 <tbody>
 <tr><td><code>mcing-init</code></td><td><code>ghcr.io/kmdkuk/mcing-init</code></td><td>Init container that prepares config files</td></tr>
-<tr><td><code>mcing-install-tools</code></td><td><code>ghcr.io/kmdkuk/mcing-agent</code></td><td>Init container that copies <code>mcing-agent</code> for the <code>preStop</code> hook. See <a href="shutdown.html">Graceful shutdown</a></td></tr>
+<tr><td><code>mcing-install-tools</code></td><td><code>ghcr.io/kmdkuk/mcing-agent</code></td><td>Init container that copies <code>mcing-agent</code> for the <code>preStop</code> hook and for running lazymc. See <a href="shutdown.html">Graceful shutdown</a></td></tr>
 <tr><td><code>minecraft</code></td><td>User-specified (e.g., <code>itzg/minecraft-server</code>)</td><td>The actual Minecraft server</td></tr>
 <tr><td><code>mcing-agent</code></td><td><code>ghcr.io/kmdkuk/mcing-agent</code></td><td>Sidecar for RCON operations and server management</td></tr>
 </tbody>
