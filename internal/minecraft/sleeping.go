@@ -85,7 +85,8 @@ func (p *managerProcess) checkServerState(
 }
 
 // setSleeping writes the Sleeping condition of mc if it changes. pod is nil if it could not be read.
-// It writes nothing when Reconcile is responsible for the condition.
+// It writes nothing when Reconcile is responsible for the condition, so this must follow sleepingCondition
+// in internal/controller.
 func (p *managerProcess) setSleeping(
 	ctx context.Context,
 	mc *mcingv1alpha1.Minecraft,

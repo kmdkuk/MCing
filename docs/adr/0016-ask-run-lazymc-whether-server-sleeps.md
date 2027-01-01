@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2027-01-01
-- Related rules or tests: `pkg/serverstate`, `cmd/mcing-agent/cmd/run_lazymc_test.go`, `pkg/server/state_test.go`, `internal/minecraft/sleeping_test.go`, `internal/controller/minecraft_sleeping_test.go`, `e2e/autopause_test.go`
+- Related rules or tests: `pkg/serverstate`, `cmd/mcing-agent/cmd/run_lazymc_state_test.go`, `pkg/server/state_test.go`, `internal/minecraft/sleeping_test.go`, `internal/minecraft/sleeping_skip_test.go`, `internal/controller/minecraft_sleeping_test.go`, `e2e/autopause_test.go`
 
 ## Context
 

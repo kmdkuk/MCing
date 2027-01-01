@@ -30,7 +30,7 @@ kubectl mcing download <minecraft-name> [flags]
 | `-c`, `--container` | `minecraft` | Container that runs `tar`. It must mount `/data` |
 | `-e`, `--exclude` | None | Pattern to exclude. Can be repeated, for example `-e logs -e "*.jar"` |
 
-The command first asks mcing-agent whether [auto-pause](auto-pause.md) has stopped the server. It does not rely on the status of the `Minecraft` resource, which can be out of date. If the agent cannot tell, the command fails. For a running server, it:
+The command first asks mcing-agent whether [auto-pause](auto-pause.md) has stopped the server. It does not rely on the status of the `Minecraft` resource, which can be out of date. If the agent cannot tell, the command fails. An agent that is too old to be asked is taken for one with a running server, so the command fails at `save-off` if that server is paused. For a running server, it:
 
 1. Executes `save-off` to disable auto-save
 2. Executes `save-all flush` to ensure all data is written
