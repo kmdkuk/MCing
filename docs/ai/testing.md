@@ -75,4 +75,6 @@ make stop
 
 They start real Minecraft servers and take minutes. The number of parallel processes is derived from the CPU count and available memory; limit it with `E2E_MAX_PROCS`. `make logs` exports the cluster logs.
 
+To check what a server does while its Pod terminates, call `followLogs` (`e2e/helper_test.go`) before the restart and assert on the collected output, as `e2e/graceful_shutdown_test.go` does. The new Pod has the same name, so `kubectl logs` can no longer read the old one. Then wait with `waitPodReplaced`. Choose log lines that the server does not also write at startup: Paper logs `Saving chunks` there too.
+
 CI runs them against three Kubernetes versions.
