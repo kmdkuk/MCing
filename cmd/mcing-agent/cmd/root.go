@@ -50,12 +50,15 @@ const (
 	grpcDefaultAddr  = ":9080"
 	localDefaultAddr = "127.0.0.1:9081"
 	watcherInterval  = 10 * time.Second
+	// stopRequestTimeout is how long the agent waits for the preStop hook on SIGTERM with auto-pause.
+	stopRequestTimeout = 5 * time.Second
 )
 
 type flags struct {
 	address      string
 	localAddress string
 	tlsCertDir   string
+	autoPause    bool
 }
 
 // InterceptorLogger adapts zap logger to interceptor logger.
@@ -99,7 +102,7 @@ func InterceptorLogger(l *zap.Logger) logging.Logger {
 
 // NewRootCmd represents the base command when called without any subcommands.
 func NewRootCmd() *cobra.Command {
-	f := flags{address: "", localAddress: "", tlsCertDir: ""}
+	f := flags{address: "", localAddress: "", tlsCertDir: "", autoPause: false}
 	rootCmd := &cobra.Command{
 		Use:   "mcing-agent",
 		Short: "A brief description of your application",
@@ -125,10 +128,15 @@ to quickly create a Cobra application.`,
 	fs.StringVar(&f.tlsCertDir, "tls-cert-dir", "",
 		"Directory that contains tls.crt, tls.key and ca.crt. "+
 			"If set, the gRPC API on --address requires a client certificate signed by ca.crt.")
+	fs.BoolVar(&f.autoPause, "auto-pause", false,
+		"lazymc runs the Minecraft server, so the server may be stopped. "+
+			"If RCON refuses connections, the Stop RPC then succeeds because there is nothing to stop. "+
+			"On SIGTERM, the agent waits a few seconds for the Stop RPC of the preStop hook.")
 
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newClientCmd())
 	rootCmd.AddCommand(newInstallToolsCmd())
+	rootCmd.AddCommand(newRunLazymcCmd())
 	return rootCmd
 }
 
@@ -149,7 +157,7 @@ func runAgent(f flags) error {
 	// The connection is made by the first command, so that the agent serves without RCON.
 	// It is not closed at exit, because the stop sequence may still use it.
 	console := rcon.NewSyncConsole(rcon.NewReconnectingConsole(zapLogger, dialRcon))
-	stopper := server.NewStopper(zapLogger, console)
+	stopper := server.NewStopper(zapLogger, console, f.autoPause)
 	agentService := server.NewAgentService(zapLogger, console, stopper)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -157,7 +165,11 @@ func runAgent(f flags) error {
 	var wg sync.WaitGroup
 
 	wg.Go(func() {
-		stopServerOnSignal(ctx, cancel, stopper, zapLogger)
+		var wait time.Duration
+		if f.autoPause {
+			wait = stopRequestTimeout
+		}
+		stopServerOnSignal(ctx, cancel, stopper, wait, zapLogger)
 	})
 	for i, grpcServer := range servers {
 		lis := listeners[i]
@@ -205,27 +217,32 @@ func stopServerOnSignal(
 	ctx context.Context,
 	cancel context.CancelFunc,
 	stopper serverStopper,
+	requestTimeout time.Duration,
 	logger *zap.Logger,
 ) {
 	sigCtx, stopNotify := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stopNotify()
-	stopServerOnDone(ctx, sigCtx.Done(), cancel, stopper, logger)
+	stopServerOnDone(ctx, sigCtx.Done(), cancel, stopper, requestTimeout, logger)
 }
 
 // serverStopper is implemented by *server.Stopper.
 type serverStopper interface {
 	Stop(ctx context.Context) error
+	Requests() <-chan time.Time
 }
 
 // stopServerOnDone stops the Minecraft server when sig is closed, and then calls cancel.
 // Kubernetes sends SIGTERM to this sidecar while the preStop hook of the minecraft container
 // is still calling the Stop RPC, so cancel, which stops the gRPC server, waits until the server has stopped.
+// It then waits up to requestTimeout for the Stop RPC. A paused server has nothing to stop, so the agent
+// would otherwise exit before the hook connects, and the hook would fail.
 // It returns without stopping the server if ctx is done first.
 func stopServerOnDone(
 	ctx context.Context,
 	sig <-chan struct{},
 	cancel context.CancelFunc,
 	stopper serverStopper,
+	requestTimeout time.Duration,
 	logger *zap.Logger,
 ) {
 	select {
@@ -233,17 +250,46 @@ func stopServerOnDone(
 		return
 	case <-sig:
 	}
+	received := time.Now()
 	logger.Info("received a termination signal, stopping the Minecraft server before exiting")
 	if err := stopper.Stop(ctx); err != nil {
 		logger.Error("failed to stop the Minecraft server", zap.Error(err))
 	}
+	if requestTimeout > 0 && !waitForRequest(ctx, stopper.Requests(), received, requestTimeout) {
+		logger.Info("the preStop hook has not called Stop, exiting")
+	}
 	cancel()
+}
+
+// waitForRequest waits up to timeout for the request of the preStop hook that belongs to a signal
+// received at the given time, and reports whether it came. The hook may call shortly before the signal.
+// An earlier request is from a restart of only the minecraft container, and is ignored.
+func waitForRequest(
+	ctx context.Context,
+	requests <-chan time.Time,
+	received time.Time,
+	timeout time.Duration,
+) bool {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	for {
+		select {
+		case t := <-requests:
+			if received.Sub(t) < timeout {
+				return true
+			}
+		case <-timer.C:
+			return false
+		case <-ctx.Done():
+			return false
+		}
+	}
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
 	if err := NewRootCmd().Execute(); err != nil {
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 }

@@ -27,6 +27,37 @@ const (
 	lazymcServerSleepingLog = "Server is now sleeping"
 )
 
+// forwardServerPort forwards a local port to the Minecraft port of the Pod until the spec ends,
+// and waits until it accepts connections.
+func forwardServerPort(podName string) int {
+	GinkgoHelper()
+	portForwardCmd, localPort, err := PortForwardCmd(
+		context.Background(),
+		"default",
+		podName,
+		int(constants.ServerPort),
+	)
+	Expect(err).ShouldNot(HaveOccurred())
+	portForwardCmd.Stdout = GinkgoWriter
+	portForwardCmd.Stderr = GinkgoWriter
+	Expect(portForwardCmd.Start()).To(Succeed())
+	DeferCleanup(func() {
+		_ = portForwardCmd.Process.Kill()
+		_ = portForwardCmd.Wait()
+	})
+
+	Eventually(func(g Gomega) {
+		//nolint:exhaustruct_v5 // only need timeout for test
+		dialer := &net.Dialer{
+			Timeout: 1 * time.Second,
+		}
+		conn, dialErr := dialer.DialContext(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", localPort))
+		g.Expect(dialErr).ShouldNot(HaveOccurred())
+		g.Expect(conn.Close()).To(Succeed())
+	}).Should(Succeed())
+	return localPort
+}
+
 func waitForAutoPauseServerOnline(podName string, minOnlineCount int, requireAfterSleep bool) {
 	EventuallyWithOffset(1, func(g Gomega) {
 		stdout, _, execErr := kubectl("exec", podName, "-c", "minecraft", "--", "pgrep", "java")
@@ -88,7 +119,7 @@ func addOperatorToAutoPauseServer() {
 func expectOperatorSyncedAfterReconnect(podName string, localPort int) {
 	EventuallyWithOffset(1, func(g Gomega) {
 		// Keep the server awake until the periodic sync runs.
-		g.Expect(mcTriggerServerStart("127.0.0.1", localPort)).To(Succeed())
+		g.Expect(mcTriggerServerStart(localPort)).To(Succeed())
 		stdout, _, err := kubectl("exec", podName, "-c", "minecraft", "--", "cat", "/data/ops.json")
 		g.Expect(err).ShouldNot(HaveOccurred())
 		g.Expect(string(stdout)).To(ContainSubstring("kmdkuk"))
@@ -112,45 +143,13 @@ func testAutoPause() {
 		kubectlSafeWithInput(manifest, "apply", "-f", "-")
 		waitStatefullSet("default", stsName, 1)
 
-		// Use port-forward to connect to the pod
 		By("Connecting to trigger server start via port-forward")
-
-		// Start port-forward in the background
-		portForwardCmd, localPort, err := PortForwardCmd(
-			context.Background(),
-			"default",
-			podName,
-			int(constants.ServerPort),
-		)
-		Expect(err).ShouldNot(HaveOccurred())
-		portForwardCmd.Stdout = GinkgoWriter
-		portForwardCmd.Stderr = GinkgoWriter
-		err = portForwardCmd.Start()
-		Expect(err).ShouldNot(HaveOccurred())
-		defer func() {
-			if portForwardCmd.Process != nil {
-				_ = portForwardCmd.Process.Kill()
-			}
-		}()
-
-		// Wait for port-forward to be ready
-		By("Waiting for port-forward connection")
-		Eventually(func(g Gomega) {
-			//nolint:exhaustruct_v5 // only need timeout for test
-			dialer := &net.Dialer{
-				Timeout: 1 * time.Second,
-			}
-			conn, dialErr := dialer.DialContext(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", localPort))
-			g.Expect(dialErr).ShouldNot(HaveOccurred())
-			err = conn.Close()
-			g.Expect(err).ShouldNot(HaveOccurred())
-		}).Should(Succeed())
+		localPort := forwardServerPort(podName)
 
 		By("Verifying server starts on connection")
 		Eventually(func(g Gomega) {
 			// This sends a Minecraft login request which triggers lazymc to start the server
-			err = mcTriggerServerStart("127.0.0.1", localPort)
-			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Expect(mcTriggerServerStart(localPort)).To(Succeed())
 		}).Should(Succeed())
 
 		waitForAutoPauseServerOnline(podName, 1, false)
@@ -165,8 +164,7 @@ func testAutoPause() {
 		// Connect again to trigger resume
 		Eventually(func(g Gomega) {
 			// This sends a Minecraft login request which triggers lazymc to start the server
-			err = mcTriggerServerStart("127.0.0.1", localPort)
-			g.Expect(err).ShouldNot(HaveOccurred())
+			g.Expect(mcTriggerServerStart(localPort)).To(Succeed())
 		}).Should(Succeed())
 
 		By("Verifying server is running")

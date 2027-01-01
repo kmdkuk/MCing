@@ -87,7 +87,16 @@ Minecraft splits a response into packets of 4096 UTF-16 code units, and nothing 
 - the `Stop` RPC, called by `mcing-agent client stop` in the `preStop` hook
 - `SIGTERM` to the agent. The agent stops serving gRPC only after the sequence ends, so the RPC is not cut off
 
-The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. The `minecraft` container can restart while the agent keeps running, for example after a failed liveness probe, so a call after the end of a run starts the sequence again. If the previous run stopped the server and the RCON port now refuses connections, there is nothing to send, and the call returns the result of that run. So the hook succeeds even if it calls `Stop` after the sequence of `SIGTERM` has ended. A server that is still starting again, or paused by auto-pause, cannot be told apart from a stopped one, and gets only the `SIGTERM` of Kubernetes.
+The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir, which the init container `mcing-install-tools` fills with `mcing-agent install-tools`. The `minecraft` container can restart while the agent keeps running, for example after a failed liveness probe, so a call after the end of a run starts the sequence again. If the previous run stopped the server and the RCON port now refuses connections, there is nothing to send, and the call returns the result of that run. So the hook succeeds even if it calls `Stop` after the sequence of `SIGTERM` has ended. A server that is still starting again cannot be told apart from a stopped one, and gets only the `SIGTERM` of Kubernetes.
+
+### With auto-pause
+
+lazymc ignores `SIGTERM`, so the main process of `minecraft` is `mcing-agent run-lazymc` (`cmd/mcing-agent/cmd/run_lazymc.go`) with lazymc as its child. On `SIGTERM` it sends `SIGINT` to lazymc, and sends it again only when lazymc has no child process, that is, when the server has ended. [Why?](../adr/0015-run-lazymc-under-mcing-agent.md)
+
+While the server is paused, RCON refuses connections. The flag `--auto-pause` of the agent keeps this normal shutdown from being reported as a failure:
+
+- `Stop` succeeds if RCON refuses connections. Other errors still fail
+- On `SIGTERM`, the agent keeps serving until the `Stop` RPC is called, up to 5 seconds. With nothing to stop, it would otherwise exit before the hook connects
 
 ## Adding an RPC
 

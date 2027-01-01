@@ -126,12 +126,12 @@ func startKubectl(args ...string) (*syncBuffer, *exec.Cmd) {
 	return out, cmd
 }
 
-// followLogs collects the logs of a container in the background, from its start.
+// followLogs collects the logs of a container in the default namespace in the background, from its start.
 // Call it before the Pod is deleted: a StatefulSet creates the new Pod with the same name,
 // so the logs of the old one cannot be read later, not even with --previous.
-func followLogs(namespace, podName, container string) (*syncBuffer, *exec.Cmd) {
+func followLogs(podName, container string) (*syncBuffer, *exec.Cmd) {
 	GinkgoHelper()
-	return startKubectl("logs", "-f", podName, "-n", namespace, "-c", container)
+	return startKubectl("logs", "-f", podName, "-c", container)
 }
 
 func createNamespace(ns string) {

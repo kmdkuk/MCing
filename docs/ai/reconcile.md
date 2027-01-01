@@ -66,7 +66,7 @@ The controller writes `spec.restartRequestedAt` (UTC, RFC 3339) to the annotatio
 
 ## Pod template
 
-The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` and then `mcing-install-tools` run before the init containers of the user. The `lifecycle` of `minecraft` is replaced by a `preStop` hook for [graceful shutdown](../product/shutdown.md). `terminationGracePeriodSeconds` defaults to 30 when the template does not set it.
+The StatefulSet is built from `spec.podTemplate`. Only the container named `minecraft` is taken from its `containers`; any other container is dropped, and `mcing-agent` is added. `mcing-init` and then `mcing-install-tools` run before the init containers of the user. The `lifecycle` of `minecraft` is replaced by a `preStop` hook for [graceful shutdown](../product/shutdown.md). With `autoPause`, its command is `mcing-agent run-lazymc`, see [Shutdown](agent-sync.md#with-auto-pause). `terminationGracePeriodSeconds` defaults to 30 when the template does not set it.
 
 `setDefaultProbes` in `minecraft_containers.go` sets the startup, readiness and liveness probes of the `minecraft` container, keeping any probe that the user set. They run `mc-health` of the itzg image. With `autoPause`, they open a TCP connection to port 25565 instead, because `mc-health` checks `SERVER_PORT`, which is the server behind lazymc and is stopped while lazymc sleeps. See [Health checks](../product/monitoring.md#health-checks).
 

@@ -127,7 +127,7 @@ var _ = Describe("Minecraft controller", func() {
 					"ReadOnly":  BeTrue(),
 				}),
 			}),
-			"Args": Equal([]string{"--tls-cert-dir=" + constants.AgentTLSPath}),
+			"Args": Equal([]string{"--tls-cert-dir=" + constants.AgentTLSPath, "--auto-pause"}),
 		}))
 		Expect(s.Spec.Template.Spec.InitContainers).To(MatchAllElementsWithIndex(IndexIdentity, Elements{
 			"0": MatchFields(IgnoreExtras, Fields{

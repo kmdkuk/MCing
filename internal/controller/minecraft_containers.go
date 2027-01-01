@@ -97,7 +97,11 @@ func makeMinecraftContainer(
 	}
 
 	if *mc.Spec.AutoPause.Enabled {
-		c.Command = []string{filepath.Join(constants.LazymcPath, constants.LazymcBinName)}
+		// lazymc ignores SIGTERM, so mcing-agent runs it and translates the signal.
+		c.Command = []string{
+			filepath.Join(constants.ToolsPath, constants.AgentBinName), "run-lazymc", "--",
+			filepath.Join(constants.LazymcPath, constants.LazymcBinName),
+		}
 		c.Args = []string{"--config", filepath.Join(constants.LazymcPath, constants.LazymcConfigName)}
 		c.Env = setEnvVar(c.Env, corev1.EnvVar{
 			Name:  constants.ServerPortEnvName,
@@ -185,6 +189,9 @@ func (r *MinecraftReconciler) makeAgentContainer(mc *mcingv1alpha1.Minecraft) co
 	c.Name = constants.AgentContainerName
 	c.Image = r.agentImageName
 	c.Args = []string{"--tls-cert-dir=" + constants.AgentTLSPath}
+	if *mc.Spec.AutoPause.Enabled {
+		c.Args = append(c.Args, "--auto-pause")
+	}
 	c.Ports = []corev1.ContainerPort{
 		{
 			ContainerPort: constants.AgentPort,

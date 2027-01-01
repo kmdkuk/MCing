@@ -25,6 +25,10 @@ func (s *blockingStopper) Stop(_ context.Context) error {
 	return nil
 }
 
+func (s *blockingStopper) Requests() <-chan time.Time {
+	return nil
+}
+
 func TestStopServerOnDoneWaitsForStop(t *testing.T) {
 	// Given: a stopper that takes time to stop the server
 	stopper := &blockingStopper{called: make(chan struct{}), release: make(chan struct{})}
@@ -38,7 +42,7 @@ func TestStopServerOnDoneWaitsForStop(t *testing.T) {
 	}
 	done := make(chan struct{})
 	go func() {
-		stopServerOnDone(ctx, sig, cancel, stopper, zap.NewNop())
+		stopServerOnDone(ctx, sig, cancel, stopper, 0, zap.NewNop())
 		close(done)
 	}()
 
@@ -59,7 +63,8 @@ func TestStopServerOnDoneWaitsForStop(t *testing.T) {
 }
 
 type countingStopper struct {
-	calls atomic.Int32
+	calls    atomic.Int32
+	requests chan time.Time
 }
 
 func (s *countingStopper) Stop(_ context.Context) error {
@@ -67,14 +72,75 @@ func (s *countingStopper) Stop(_ context.Context) error {
 	return nil
 }
 
+func (s *countingStopper) Requests() <-chan time.Time {
+	return s.requests
+}
+
+func TestStopServerOnDoneWaitsForRequest(t *testing.T) {
+	// Given: a paused server, so that Stop returns at once, and a request of an earlier container restart
+	stopper := &countingStopper{calls: atomic.Int32{}, requests: make(chan time.Time, 1)}
+	stopper.requests <- time.Now().Add(-time.Hour)
+	sig := make(chan struct{})
+	close(sig)
+	canceled := make(chan struct{})
+
+	// When: the signal arrives before the Stop RPC
+	go stopServerOnDone(
+		context.Background(), sig, func() { close(canceled) }, stopper, time.Minute, zap.NewNop(),
+	)
+
+	// Then: cancel, which stops the gRPC server, is not called until the RPC
+	select {
+	case <-canceled:
+		t.Fatal("cancel was called before the Stop RPC")
+	case <-time.After(50 * time.Millisecond):
+	}
+	stopper.requests <- time.Now()
+	select {
+	case <-canceled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("cancel was not called after the Stop RPC")
+	}
+}
+
+func TestWaitForRequestBeforeSignal(t *testing.T) {
+	// Given: the preStop hook called Stop just before the signal
+	requests := make(chan time.Time, 1)
+	received := time.Now()
+	requests <- received.Add(-100 * time.Millisecond)
+
+	// When / Then: the agent does not wait for another call
+	if !waitForRequest(context.Background(), requests, received, time.Second) {
+		t.Error("waitForRequest() = false, want true")
+	}
+}
+
+func TestStopServerOnDoneRequestTimeout(t *testing.T) {
+	// Given: no preStop hook calls the Stop RPC
+	stopper := &countingStopper{calls: atomic.Int32{}, requests: make(chan time.Time, 1)}
+	sig := make(chan struct{})
+	close(sig)
+	canceled := false
+
+	// When: the signal arrives
+	stopServerOnDone(
+		context.Background(), sig, func() { canceled = true }, stopper, 10*time.Millisecond, zap.NewNop(),
+	)
+
+	// Then: the agent does not wait forever
+	if !canceled {
+		t.Error("cancel was not called")
+	}
+}
+
 func TestStopServerOnDoneContextCanceled(t *testing.T) {
 	// Given: no signal arrives
-	stopper := &countingStopper{calls: atomic.Int32{}}
+	stopper := &countingStopper{calls: atomic.Int32{}, requests: nil}
 	ctx, cancel := context.WithCancel(context.Background())
 	var canceled atomic.Int32
 	done := make(chan struct{})
 	go func() {
-		stopServerOnDone(ctx, make(chan struct{}), func() { canceled.Add(1) }, stopper, zap.NewNop())
+		stopServerOnDone(ctx, make(chan struct{}), func() { canceled.Add(1) }, stopper, 0, zap.NewNop())
 		close(done)
 	}()
 
@@ -116,18 +182,28 @@ func TestListen(t *testing.T) {
 		wantErr       bool
 	}{
 		{
-			name:          "TLS and loopback listeners",
-			f:             flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: certDir},
+			name: "TLS and loopback listeners",
+			f: flags{
+				address:      "127.0.0.1:0",
+				localAddress: "127.0.0.1:0",
+				tlsCertDir:   certDir,
+				autoPause:    false,
+			},
 			wantListeners: 2,
 		},
 		{
 			name:          "loopback listener disabled",
-			f:             flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: certDir},
+			f:             flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: certDir, autoPause: false},
 			wantListeners: 1,
 		},
 		{
-			name:    "missing certificate",
-			f:       flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: t.TempDir()},
+			name: "missing certificate",
+			f: flags{
+				address:      "127.0.0.1:0",
+				localAddress: "127.0.0.1:0",
+				tlsCertDir:   t.TempDir(),
+				autoPause:    false,
+			},
 			wantErr: true,
 		},
 	}

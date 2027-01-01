@@ -4,7 +4,7 @@ related:
   - internal/controller/minecraft_containers.go
   - internal/controller/minecraft_configmap.go
   - Dockerfile
-update_when: the autoPause fields, the lazymc configuration, or the ports and probes of a paused server change
+update_when: the autoPause fields, the lazymc configuration, the command of the minecraft container, or the ports and probes of a paused server change
 -->
 
 # Auto-pause
@@ -29,7 +29,7 @@ spec:
 ## How it works
 
 1. The `mcing-init` container copies the lazymc binary bundled in its image, and the generated `lazymc.toml`, into a volume shared with the `minecraft` container.
-2. lazymc runs as the main process of the `minecraft` container, listens on port 25565 and proxies connections to the Minecraft server.
+2. lazymc runs in the `minecraft` container, listens on port 25565 and proxies connections to the Minecraft server.
 3. The Minecraft server starts when a player connects.
 4. After `timeoutSeconds` without players, lazymc stops the Minecraft server. It starts again when the next player connects.
 
@@ -38,5 +38,5 @@ The [`Ready` condition](monitoring.md#checking-whether-a-server-is-ready) stays 
 ## What changes in the Pod
 
 - The Minecraft server listens on port 25566 instead of 25565. MCing sets `SERVER_PORT=25566` on the `minecraft` container and overwrites any `SERVER_PORT` you specify.
-- `command` and `args` of the `minecraft` container are replaced to run lazymc. Your own `command` and `args`, or `/start` if `command` is not set, are used by lazymc to start the server.
+- `command` and `args` of the `minecraft` container are replaced to run lazymc under `mcing-agent run-lazymc`, which stops it when the Pod is deleted. See [Graceful shutdown](shutdown.md#with-auto-pause). Your own `command` and `args`, or `/start` if `command` is not set, are used by lazymc to start the server.
 - The startup, readiness and liveness probes check that port 25565 accepts TCP connections, because `mc-health` fails while the server is paused. Probes that you set yourself are kept. See [Health checks](monitoring.md#health-checks).

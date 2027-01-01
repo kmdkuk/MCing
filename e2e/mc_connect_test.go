@@ -64,6 +64,6 @@ func mcConnect(host string, port int, playerName string) error {
 
 // mcTriggerServerStart attempts to trigger lazymc to start the Minecraft server
 // by sending a Minecraft protocol handshake and login request.
-func mcTriggerServerStart(host string, port int) error {
-	return mcConnect(host, port, "E2ETestPlayer")
+func mcTriggerServerStart(port int) error {
+	return mcConnect("127.0.0.1", port, "E2ETestPlayer")
 }

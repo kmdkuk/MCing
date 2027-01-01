@@ -67,7 +67,9 @@ var _ = Describe("Minecraft controller", func() {
 		Expect(val).To(ContainSubstring("sleep_after = 600"))
 
 		// Verify Main Container Command
-		Expect(s.Spec.Template.Spec.Containers[0].Command).To(Equal([]string{"/opt/lazymc/lazymc"}))
+		Expect(s.Spec.Template.Spec.Containers[0].Command).To(
+			Equal([]string{"/mcing-tools/mcing-agent", "run-lazymc", "--", "/opt/lazymc/lazymc"}),
+		)
 		Expect(s.Spec.Template.Spec.Containers[0].Args).To(
 			Equal([]string{"--config", "/opt/lazymc/lazymc.toml"}),
 		)
@@ -75,6 +77,8 @@ var _ = Describe("Minecraft controller", func() {
 			Name:  constants.ServerPortEnvName,
 			Value: strconv.Itoa(int(constants.InternalServerPort)),
 		}))
+
+		Expect(s.Spec.Template.Spec.Containers[1].Args).To(ContainElement("--auto-pause"))
 
 		// Verify Probes use tcpSocket
 		Expect(s.Spec.Template.Spec.Containers[0].LivenessProbe.TCPSocket).NotTo(BeNil())
@@ -136,6 +140,7 @@ var _ = Describe("Minecraft controller", func() {
 		// Verify Main Container Command what don't use lazymc
 		Expect(s.Spec.Template.Spec.Containers[0].Command).To(BeEmpty())
 		Expect(s.Spec.Template.Spec.Containers[0].Args).To(BeEmpty())
+		Expect(s.Spec.Template.Spec.Containers[1].Args).NotTo(ContainElement("--auto-pause"))
 		Expect(s.Spec.Template.Spec.Containers[0].Env).NotTo(ContainElement(MatchFields(IgnoreExtras, Fields{
 			"Name": Equal(constants.ServerPortEnvName),
 		})))
