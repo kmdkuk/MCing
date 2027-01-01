@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -252,8 +252,8 @@ $ kubectl apply -f minecraft-sample.yaml
 
 # check resources
 $ kubectl get minecrafts.mcing.kmdkuk.com minecraft-sample
-NAME               READY   RESTART REQUIRED   AGE
-minecraft-sample   True    False              2m41s
+NAME               READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample   True    False      False              2m41s
 
 $ kubectl get statefulsets.apps mcing-minecraft-sample
 NAME               READY   AGE

@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -207,10 +207,11 @@ related:
   - internal/controller/minecraft_status.go
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
+  - internal/minecraft/sleeping.go
   - pkg/rcon/rcon.go
   - pkg/rcon/tick.go
   - pkg/server/storage.go
-update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
+update_when: the probes of the minecraft container, the Ready or Sleeping condition, the metrics exported by the controller, or the way to read them, change
 -->
 <h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
 <h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
@@ -250,8 +251,8 @@ lazymc starts the server only when a player joins, so the probes do not wake it.
 <h2 id="checking-whether-a-server-is-ready"><a class="header" href="#checking-whether-a-server-is-ready">Checking whether a server is ready</a></h2>
 <p>The <code>Ready</code> condition of the <code>Minecraft</code> resource is <code>True</code> when players can join the server. You do not need to read the Pod or the Services.</p>
 <pre><code class="language-console">$ kubectl get minecraft
-NAME               READY   RESTART REQUIRED   AGE
-minecraft-sample   True    False              3d
+NAME               READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample   True    False      False              3d
 $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 </code></pre>
 <p>The reason of the condition tells why the server is not ready. When several apply, the first in this table is reported.</p>
@@ -275,6 +276,24 @@ $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 <p>While a container crash loops, the reason alternates between <code>PodFailed</code> and <code>PodStarting</code>.</p>
 <p>With <a href="auto-pause.html">auto-pause</a>, the server stays <code>Ready</code> while it sleeps, because a player who joins wakes it.
 The condition follows the readiness of the Pod, so a probe that you set yourself decides it.</p>
+<h2 id="checking-whether-a-server-is-sleeping"><a class="header" href="#checking-whether-a-server-is-sleeping">Checking whether a server is sleeping</a></h2>
+<p>The <code>Sleeping</code> condition is <code>True</code> while <a href="auto-pause.html">auto-pause</a> has stopped the server process. A player who joins starts it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Reason</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>True</code></td><td><code>AutoPaused</code></td><td>The server process is stopped</td></tr>
+<tr><td><code>False</code></td><td><code>ServerRunning</code></td><td>The server process exists, including while it starts or stops</td></tr>
+<tr><td><code>False</code></td><td><code>AutoPauseDisabled</code></td><td>Auto-pause is disabled</td></tr>
+<tr><td><code>False</code></td><td><code>Suspended</code></td><td>The server is <a href="suspend.html">suspended</a></td></tr>
+<tr><td><code>Unknown</code></td><td><code>AgentUnavailable</code></td><td>mcing-agent has not told the state, for example because the Pod does not exist or is stopping, or the agent cannot be reached or is older than the controller</td></tr>
+</tbody>
+</table>
+</div>
+<p>The controller asks mcing-agent at every <code>--check-interval</code>, so the condition can be that old.
+While the server sleeps, the controller does not use RCON, and applies changes of the whitelist and the operators after the server has started.</p>
 <h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
 <p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>), see <a href="#reading-the-metrics">Reading the metrics</a>.
 They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the players and the tick rate over RCON, and for the storage usage, which it reads from the data volume.</p>
@@ -292,7 +311,8 @@ They are updated at every <code>--check-interval</code> by the periodic sync, wh
 </table>
 </div>
 <p>The labels are the name and namespace of the <code>Minecraft</code> resource.
-The players come from <code>/list</code>. Each metric is removed on its own when the controller cannot get its value, for example while the server starts or is paused by auto-pause.
+The players come from <code>/list</code>. Each metric is removed on its own when the controller cannot get its value, for example while the server starts.
+While the server sleeps with auto-pause, there are no series of the players and the tick rate.
 All series of a server are removed when the <code>Minecraft</code> resource is deleted.</p>
 <h3 id="tick-rate"><a class="header" href="#tick-rate">Tick rate</a></h3>
 <p><code>mcing_ticks_per_second</code> holds one of two kinds of values, depending on what the server answers.</p>

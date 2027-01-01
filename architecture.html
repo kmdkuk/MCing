@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -308,6 +308,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tr><td>25575</td><td><code>rcon-port</code></td><td>TCP</td><td>RCON management port</td></tr>
 <tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port with mutual TLS. See <a href="agentrpc.html">Agent RPC</a></td></tr>
 <tr><td>9081</td><td>-</td><td>TCP</td><td>mcing-agent gRPC port without TLS on <code>127.0.0.1</code> only, for <code>kubectl mcing download</code> and the <code>preStop</code> hook of <a href="shutdown.html">graceful shutdown</a></td></tr>
+<tr><td>9082</td><td>-</td><td>TCP</td><td>With <a href="auto-pause.html">auto-pause</a>, tells mcing-agent whether the server process exists, on <code>127.0.0.1</code> only</td></tr>
 </tbody>
 </table>
 </div>

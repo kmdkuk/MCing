@@ -51,7 +51,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -516,8 +516,8 @@ $ kubectl apply -f minecraft-sample.yaml
 
 # check resources
 $ kubectl get minecrafts.mcing.kmdkuk.com minecraft-sample
-NAME               READY   RESTART REQUIRED   AGE
-minecraft-sample   True    False              2m41s
+NAME               READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample   True    False      False              2m41s
 
 $ kubectl get statefulsets.apps mcing-minecraft-sample
 NAME               READY   AGE
@@ -650,8 +650,8 @@ This behavior is a known issue.</p>
 <h2 id="knowing-when-a-restart-is-required"><a class="header" href="#knowing-when-a-restart-is-required">Knowing when a restart is required</a></h2>
 <p>MCing does not restart the server when the configuration changes. Instead, the <code>RestartRequired</code> condition of the <code>Minecraft</code> resource tells whether the configuration has changed since the Pod started.</p>
 <pre><code class="language-console">$ kubectl get minecraft
-NAME              READY   RESTART REQUIRED   AGE
-minecraft-sample  True    True               3d
+NAME              READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample  True    False      True               3d
 $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="RestartRequired")].message}'
 </code></pre>
 <div class="table-wrapper">
@@ -713,6 +713,8 @@ related:
   - internal/controller/lazymc.toml.tmpl
   - internal/controller/minecraft_containers.go
   - internal/controller/minecraft_configmap.go
+  - cmd/mcing-agent/cmd/run_lazymc.go
+  - pkg/serverstate/
   - Dockerfile
 update_when: the autoPause fields, the lazymc configuration, the command of the minecraft container, or the ports and probes of a paused server change
 -->
@@ -739,11 +741,16 @@ spec:
 <li>The Minecraft server starts when a player connects.</li>
 <li>After <code>timeoutSeconds</code> without players, lazymc stops the Minecraft server. It starts again when the next player connects.</li>
 </ol>
-<p>The <a href="#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> stays <code>True</code> while the server sleeps, because a player who joins wakes it.</p>
+<p>The <a href="#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> stays <code>True</code> while the server sleeps, because a player who joins wakes it.
+The <a href="#checking-whether-a-server-is-sleeping"><code>Sleeping</code> condition</a> tells whether the server is sleeping:</p>
+<pre><code class="language-console">$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="Sleeping")].status}'
+True
+</code></pre>
 <h2 id="what-changes-in-the-pod"><a class="header" href="#what-changes-in-the-pod">What changes in the Pod</a></h2>
 <ul>
 <li>The Minecraft server listens on port 25566 instead of 25565. MCing sets <code>SERVER_PORT=25566</code> on the <code>minecraft</code> container and overwrites any <code>SERVER_PORT</code> you specify.</li>
 <li><code>command</code> and <code>args</code> of the <code>minecraft</code> container are replaced to run lazymc under <code>mcing-agent run-lazymc</code>, which stops it when the Pod is deleted. See <a href="#with-auto-pause">Graceful shutdown</a>. Your own <code>command</code> and <code>args</code>, or <code>/start</code> if <code>command</code> is not set, are used by lazymc to start the server.</li>
+<li><code>mcing-agent run-lazymc</code> listens on <code>127.0.0.1:9082</code> and tells mcing-agent whether the server process exists. A plugin or mod of the server cannot use that port</li>
 <li>The startup, readiness and liveness probes check that port 25565 accepts TCP connections, because <code>mc-health</code> fails while the server is paused. Probes that you set yourself are kept. See <a href="#health-checks">Health checks</a>.</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div><!--
@@ -901,7 +908,7 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 </tbody>
 </table>
 </div>
-<p>This command:</p>
+<p>The command first asks mcing-agent whether <a href="#auto-pause">auto-pause</a> has stopped the server. It does not rely on the status of the <code>Minecraft</code> resource, which can be out of date. If the agent cannot tell, the command fails. An agent that is too old to be asked is taken for one with a running server, so the command fails at <code>save-off</code> if that server is paused. For a running server, it:</p>
 <ol>
 <li>Executes <code>save-off</code> to disable auto-save</li>
 <li>Executes <code>save-all flush</code> to ensure all data is written</li>
@@ -910,7 +917,7 @@ update_when: the kubectl plugin commands, flags, or backup steps change
 </ol>
 <p>The command sends the commands to mcing-agent through a port-forward to the port 9081 on the loopback address of the Pod, which needs no client certificate, so the user needs permission to create <code>pods/portforward</code> and <code>pods/exec</code>, and to get <code>minecrafts</code> and <code>statefulsets</code>.</p>
 <p>Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or <code>SIGTERM</code>. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run <code>save-on</code> by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.</p>
-<p>If the server is paused by <a href="#auto-pause">auto-pause</a>, only step 3 is executed. If the server is <a href="#suspend-and-resume">suspended</a>, that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.</p>
+<p>If the server is paused by auto-pause, only step 3 is executed. If the server is <a href="#suspend-and-resume">suspended</a>, that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.</p>
 <p>The plugin also has the <code>suspend</code> and <code>resume</code> commands. See <a href="#suspend-and-resume">Suspend and resume</a>.</p>
 <p>Use the same version of <code>kubectl-mcing</code> as the controller.</p>
 <h2 id="excluding-files"><a class="header" href="#excluding-files">Excluding files</a></h2>
@@ -1001,10 +1008,11 @@ related:
   - internal/controller/minecraft_status.go
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
+  - internal/minecraft/sleeping.go
   - pkg/rcon/rcon.go
   - pkg/rcon/tick.go
   - pkg/server/storage.go
-update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
+update_when: the probes of the minecraft container, the Ready or Sleeping condition, the metrics exported by the controller, or the way to read them, change
 -->
 <h1 id="health-checks-and-metrics"><a class="header" href="#health-checks-and-metrics">Health checks and metrics</a></h1>
 <h2 id="health-checks"><a class="header" href="#health-checks">Health checks</a></h2>
@@ -1044,8 +1052,8 @@ lazymc starts the server only when a player joins, so the probes do not wake it.
 <h2 id="checking-whether-a-server-is-ready"><a class="header" href="#checking-whether-a-server-is-ready">Checking whether a server is ready</a></h2>
 <p>The <code>Ready</code> condition of the <code>Minecraft</code> resource is <code>True</code> when players can join the server. You do not need to read the Pod or the Services.</p>
 <pre><code class="language-console">$ kubectl get minecraft
-NAME               READY   RESTART REQUIRED   AGE
-minecraft-sample   True    False              3d
+NAME               READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample   True    False      False              3d
 $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 </code></pre>
 <p>The reason of the condition tells why the server is not ready. When several apply, the first in this table is reported.</p>
@@ -1069,6 +1077,24 @@ $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 <p>While a container crash loops, the reason alternates between <code>PodFailed</code> and <code>PodStarting</code>.</p>
 <p>With <a href="#auto-pause">auto-pause</a>, the server stays <code>Ready</code> while it sleeps, because a player who joins wakes it.
 The condition follows the readiness of the Pod, so a probe that you set yourself decides it.</p>
+<h2 id="checking-whether-a-server-is-sleeping"><a class="header" href="#checking-whether-a-server-is-sleeping">Checking whether a server is sleeping</a></h2>
+<p>The <code>Sleeping</code> condition is <code>True</code> while <a href="#auto-pause">auto-pause</a> has stopped the server process. A player who joins starts it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Reason</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>True</code></td><td><code>AutoPaused</code></td><td>The server process is stopped</td></tr>
+<tr><td><code>False</code></td><td><code>ServerRunning</code></td><td>The server process exists, including while it starts or stops</td></tr>
+<tr><td><code>False</code></td><td><code>AutoPauseDisabled</code></td><td>Auto-pause is disabled</td></tr>
+<tr><td><code>False</code></td><td><code>Suspended</code></td><td>The server is <a href="#suspend-and-resume">suspended</a></td></tr>
+<tr><td><code>Unknown</code></td><td><code>AgentUnavailable</code></td><td>mcing-agent has not told the state, for example because the Pod does not exist or is stopping, or the agent cannot be reached or is older than the controller</td></tr>
+</tbody>
+</table>
+</div>
+<p>The controller asks mcing-agent at every <code>--check-interval</code>, so the condition can be that old.
+While the server sleeps, the controller does not use RCON, and applies changes of the whitelist and the operators after the server has started.</p>
 <h2 id="metrics"><a class="header" href="#metrics">Metrics</a></h2>
 <p>The controller exports the following metrics on its metrics endpoint (<code>--metrics-bind-address</code>, <code>/metrics</code>), see <a href="#reading-the-metrics">Reading the metrics</a>.
 They are updated at every <code>--check-interval</code> by the periodic sync, which asks the agent for the players and the tick rate over RCON, and for the storage usage, which it reads from the data volume.</p>
@@ -1086,7 +1112,8 @@ They are updated at every <code>--check-interval</code> by the periodic sync, wh
 </table>
 </div>
 <p>The labels are the name and namespace of the <code>Minecraft</code> resource.
-The players come from <code>/list</code>. Each metric is removed on its own when the controller cannot get its value, for example while the server starts or is paused by auto-pause.
+The players come from <code>/list</code>. Each metric is removed on its own when the controller cannot get its value, for example while the server starts.
+While the server sleeps with auto-pause, there are no series of the players and the tick rate.
 All series of a server are removed when the <code>Minecraft</code> resource is deleted.</p>
 <h3 id="tick-rate"><a class="header" href="#tick-rate">Tick rate</a></h3>
 <p><code>mcing_ticks_per_second</code> holds one of two kinds of values, depending on what the server answers.</p>
@@ -1555,6 +1582,7 @@ update_when: containers, images, ports, or the resources created by the controll
 <tr><td>25575</td><td><code>rcon-port</code></td><td>TCP</td><td>RCON management port</td></tr>
 <tr><td>9080</td><td><code>agent-port</code></td><td>TCP</td><td>mcing-agent gRPC port with mutual TLS. See <a href="#protocol-documentation">Agent RPC</a></td></tr>
 <tr><td>9081</td><td>-</td><td>TCP</td><td>mcing-agent gRPC port without TLS on <code>127.0.0.1</code> only, for <code>kubectl mcing download</code> and the <code>preStop</code> hook of <a href="#graceful-shutdown">graceful shutdown</a></td></tr>
+<tr><td>9082</td><td>-</td><td>TCP</td><td>With <a href="#auto-pause">auto-pause</a>, tells mcing-agent whether the server process exists, on <code>127.0.0.1</code> only</td></tr>
 </tbody>
 </table>
 </div>
@@ -1707,7 +1735,7 @@ update_when: a custom resource is added or removed
 <tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
 </thead>
 <tbody>
-<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server.</td><td>[]metav1.Condition</td><td>false</td></tr>
+<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server. The Sleeping condition is True while auto-pause has stopped the server process.</td><td>[]metav1.Condition</td><td>false</td></tr>
 <tr><td>address</td><td>Address is where players connect to the server. It is not set while the server cannot be reached from outside the cluster, for example because its <code>Service</code> is of type <code>ClusterIP</code>, or no address has been assigned yet. It stays set while the server is stopped. The Ready condition tells whether players can join.</td><td>*<a href="#serveraddress">ServerAddress</a></td><td>false</td></tr>
 </tbody>
 </table>
@@ -1827,6 +1855,12 @@ update_when: a custom resource is added or removed
 <p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-GetServerStateRequest">GetServerStateRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetServerStateResponse">GetServerStateResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-GetStorageUsageRequest">GetStorageUsageRequest</a></p>
 </li>
 <li>
@@ -1899,6 +1933,9 @@ update_when: a custom resource is added or removed
 <p><a href="#mcing-TellResponse">TellResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-ServerState">ServerState</a></p>
+</li>
+<li>
 <p><a href="#mcing-Agent">Agent</a></p>
 </li>
 </ul>
@@ -1926,6 +1963,24 @@ update_when: a custom resource is added or removed
 <tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
 <tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
 <tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-GetServerStateRequest"></a></p>
+<h3 id="getserverstaterequest"><a class="header" href="#getserverstaterequest">GetServerStateRequest</a></h3>
+<p>GetServerStateRequest is the request message to get the state of the server.
+It does not use rcon, so it is answered while the server sleeps.
+A request fails with Unavailable when the state cannot be determined.</p>
+<p><a name="mcing-GetServerStateResponse"></a></p>
+<h3 id="getserverstateresponse"><a class="header" href="#getserverstateresponse">GetServerStateResponse</a></h3>
+<p>GetServerStateResponse is the response message of GetServerState.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>state</td><td><a href="#mcing-ServerState">ServerState</a></td><td></td><td>state is the state of the server process.</td></tr>
 </tbody>
 </table>
 </div>
@@ -2120,6 +2175,21 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 </tbody>
 </table>
 </div>
+<p><a name="mcing-ServerState"></a></p>
+<h3 id="serverstate"><a class="header" href="#serverstate">ServerState</a></h3>
+<p>ServerState is the state of the Minecraft server process.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Name</th><th>Number</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>SERVER_STATE_UNSPECIFIED</td><td>0</td><td></td></tr>
+<tr><td>SERVER_STATE_RUNNING</td><td>1</td><td>The process exists. This includes a server that is starting or stopping.</td></tr>
+<tr><td>SERVER_STATE_SLEEPING</td><td>2</td><td>lazymc has stopped the process. It starts when a player joins.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-Agent"></a></p>
 <h3 id="agent"><a class="header" href="#agent">Agent</a></h3>
 <p>Agent provides services for MCing.</p>
@@ -2142,6 +2212,7 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 <tr><td>Kick</td><td><a href="#mcing-KickRequest">KickRequest</a></td><td><a href="#mcing-KickResponse">KickResponse</a></td><td></td></tr>
 <tr><td>Say</td><td><a href="#mcing-SayRequest">SayRequest</a></td><td><a href="#mcing-SayResponse">SayResponse</a></td><td></td></tr>
 <tr><td>Tell</td><td><a href="#mcing-TellRequest">TellRequest</a></td><td><a href="#mcing-TellResponse">TellResponse</a></td><td></td></tr>
+<tr><td>GetServerState</td><td><a href="#mcing-GetServerStateRequest">GetServerStateRequest</a></td><td><a href="#mcing-GetServerStateResponse">GetServerStateResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>

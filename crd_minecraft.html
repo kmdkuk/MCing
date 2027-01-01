@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -304,7 +304,7 @@
 <tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
 </thead>
 <tbody>
-<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server.</td><td>[]metav1.Condition</td><td>false</td></tr>
+<tr><td>conditions</td><td>Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server. The Sleeping condition is True while auto-pause has stopped the server process.</td><td>[]metav1.Condition</td><td>false</td></tr>
 <tr><td>address</td><td>Address is where players connect to the server. It is not set while the server cannot be reached from outside the cluster, for example because its <code>Service</code> is of type <code>ClusterIP</code>, or no address has been assigned yet. It stays set while the server is stopped. The Ready condition tells whether players can join.</td><td>*<a href="#serveraddress">ServerAddress</a></td><td>false</td></tr>
 </tbody>
 </table>

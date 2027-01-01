@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -200,6 +200,8 @@ related:
   - internal/controller/lazymc.toml.tmpl
   - internal/controller/minecraft_containers.go
   - internal/controller/minecraft_configmap.go
+  - cmd/mcing-agent/cmd/run_lazymc.go
+  - pkg/serverstate/
   - Dockerfile
 update_when: the autoPause fields, the lazymc configuration, the command of the minecraft container, or the ports and probes of a paused server change
 -->
@@ -226,11 +228,16 @@ spec:
 <li>The Minecraft server starts when a player connects.</li>
 <li>After <code>timeoutSeconds</code> without players, lazymc stops the Minecraft server. It starts again when the next player connects.</li>
 </ol>
-<p>The <a href="monitoring.html#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> stays <code>True</code> while the server sleeps, because a player who joins wakes it.</p>
+<p>The <a href="monitoring.html#checking-whether-a-server-is-ready"><code>Ready</code> condition</a> stays <code>True</code> while the server sleeps, because a player who joins wakes it.
+The <a href="monitoring.html#checking-whether-a-server-is-sleeping"><code>Sleeping</code> condition</a> tells whether the server is sleeping:</p>
+<pre><code class="language-console">$ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="Sleeping")].status}'
+True
+</code></pre>
 <h2 id="what-changes-in-the-pod"><a class="header" href="#what-changes-in-the-pod">What changes in the Pod</a></h2>
 <ul>
 <li>The Minecraft server listens on port 25566 instead of 25565. MCing sets <code>SERVER_PORT=25566</code> on the <code>minecraft</code> container and overwrites any <code>SERVER_PORT</code> you specify.</li>
 <li><code>command</code> and <code>args</code> of the <code>minecraft</code> container are replaced to run lazymc under <code>mcing-agent run-lazymc</code>, which stops it when the Pod is deleted. See <a href="shutdown.html#with-auto-pause">Graceful shutdown</a>. Your own <code>command</code> and <code>args</code>, or <code>/start</code> if <code>command</code> is not set, are used by lazymc to start the server.</li>
+<li><code>mcing-agent run-lazymc</code> listens on <code>127.0.0.1:9082</code> and tells mcing-agent whether the server process exists. A plugin or mod of the server cannot use that port</li>
 <li>The startup, readiness and liveness probes check that port 25565 accepts TCP connections, because <code>mc-health</code> fails while the server is paused. Probes that you set yourself are kept. See <a href="monitoring.html#health-checks">Health checks</a>.</li>
 </ul>
 

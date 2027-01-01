@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-23343827.js";
+            window.path_to_searchindex_js = "searchindex-27c30052.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -209,6 +209,12 @@
 <p><a href="#mcing-GetPlayerListResponse">GetPlayerListResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-GetServerStateRequest">GetServerStateRequest</a></p>
+</li>
+<li>
+<p><a href="#mcing-GetServerStateResponse">GetServerStateResponse</a></p>
+</li>
+<li>
 <p><a href="#mcing-GetStorageUsageRequest">GetStorageUsageRequest</a></p>
 </li>
 <li>
@@ -281,6 +287,9 @@
 <p><a href="#mcing-TellResponse">TellResponse</a></p>
 </li>
 <li>
+<p><a href="#mcing-ServerState">ServerState</a></p>
+</li>
+<li>
 <p><a href="#mcing-Agent">Agent</a></p>
 </li>
 </ul>
@@ -308,6 +317,24 @@
 <tr><td>online</td><td><a href="#int32">int32</a></td><td></td><td>online is the number of players online.</td></tr>
 <tr><td>max</td><td><a href="#int32">int32</a></td><td></td><td>max is the maximum number of players.</td></tr>
 <tr><td>players</td><td><a href="#string">string</a></td><td>repeated</td><td>players is the names of the players online.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-GetServerStateRequest"></a></p>
+<h3 id="getserverstaterequest"><a class="header" href="#getserverstaterequest">GetServerStateRequest</a></h3>
+<p>GetServerStateRequest is the request message to get the state of the server.
+It does not use rcon, so it is answered while the server sleeps.
+A request fails with Unavailable when the state cannot be determined.</p>
+<p><a name="mcing-GetServerStateResponse"></a></p>
+<h3 id="getserverstateresponse"><a class="header" href="#getserverstateresponse">GetServerStateResponse</a></h3>
+<p>GetServerStateResponse is the response message of GetServerState.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Label</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>state</td><td><a href="#mcing-ServerState">ServerState</a></td><td></td><td>state is the state of the server process.</td></tr>
 </tbody>
 </table>
 </div>
@@ -502,6 +529,21 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 </tbody>
 </table>
 </div>
+<p><a name="mcing-ServerState"></a></p>
+<h3 id="serverstate"><a class="header" href="#serverstate">ServerState</a></h3>
+<p>ServerState is the state of the Minecraft server process.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Name</th><th>Number</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>SERVER_STATE_UNSPECIFIED</td><td>0</td><td></td></tr>
+<tr><td>SERVER_STATE_RUNNING</td><td>1</td><td>The process exists. This includes a server that is starting or stopping.</td></tr>
+<tr><td>SERVER_STATE_SLEEPING</td><td>2</td><td>lazymc has stopped the process. It starts when a player joins.</td></tr>
+</tbody>
+</table>
+</div>
 <p><a name="mcing-Agent"></a></p>
 <h3 id="agent"><a class="header" href="#agent">Agent</a></h3>
 <p>Agent provides services for MCing.</p>
@@ -524,6 +566,7 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 <tr><td>Kick</td><td><a href="#mcing-KickRequest">KickRequest</a></td><td><a href="#mcing-KickResponse">KickResponse</a></td><td></td></tr>
 <tr><td>Say</td><td><a href="#mcing-SayRequest">SayRequest</a></td><td><a href="#mcing-SayResponse">SayResponse</a></td><td></td></tr>
 <tr><td>Tell</td><td><a href="#mcing-TellRequest">TellRequest</a></td><td><a href="#mcing-TellResponse">TellResponse</a></td><td></td></tr>
+<tr><td>GetServerState</td><td><a href="#mcing-GetServerStateRequest">GetServerStateRequest</a></td><td><a href="#mcing-GetServerStateResponse">GetServerStateResponse</a></td><td></td></tr>
 </tbody>
 </table>
 </div>
