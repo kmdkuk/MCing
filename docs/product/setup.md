@@ -285,6 +285,8 @@ To manage the whitelist yourself, remove the field once from each of them:
 $ kubectl patch minecraft <name> --type=merge -p '{"spec":{"whitelist":null}}'
 ```
 
+They also stored an empty `ops`. With `Merge` it changes nothing, so you can leave it.
+
 The controller restarts the Pods with the new mcing-agent. Until the Pod of a server has restarted, its previous agent still removes players who are not in the list.
 
 ## Replacing the CA

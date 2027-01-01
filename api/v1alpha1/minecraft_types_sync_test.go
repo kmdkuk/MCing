@@ -6,6 +6,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/kmdkuk/mcing/pkg/constants"
@@ -78,6 +79,23 @@ var _ = Describe("Minecraft ops and whitelist", func() {
 		Expect(got.Spec.Ops.Mode).To(Equal(SyncModeMerge))
 		Expect(got.Spec.Whitelist).NotTo(BeNil())
 		Expect(got.Spec.Whitelist.Mode).To(Equal(SyncModeMerge))
+	})
+
+	It("should unset ops and whitelist with a null patch", func() {
+		// Given: stored ops and whitelist, as previous versions wrote them
+		minecraft.Spec.Ops = &Ops{}
+		minecraft.Spec.Whitelist = &Whitelist{}
+		got := create()
+
+		// When: patching them to null
+		patch := []byte(`{"spec":{"ops":null,"whitelist":null}}`)
+		Expect(k8sClient.Patch(ctx, got, client.RawPatch(types.MergePatchType, patch))).To(Succeed())
+
+		// Then: they are unset
+		stored := &Minecraft{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(minecraft), stored)).To(Succeed())
+		Expect(stored.Spec.Ops).To(BeNil())
+		Expect(stored.Spec.Whitelist).To(BeNil())
 	})
 
 	It("should reject an invalid mode of ops", func() {

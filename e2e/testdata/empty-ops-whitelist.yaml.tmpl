@@ -6,10 +6,10 @@ spec:
   autoPause:
     enabled: false
   whitelist:
-    mode: Strict
+    mode: {{ .Mode }}
     enabled: {{ .WhitelistEnabled }}
   ops:
-    mode: Strict
+    mode: {{ .Mode }}
   podTemplate:
     spec:
       containers:

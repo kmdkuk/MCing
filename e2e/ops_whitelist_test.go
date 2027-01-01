@@ -21,8 +21,8 @@ var addOpsWhitelistYAML string
 //go:embed testdata/no-ops-whitelist.yaml.tmpl
 var noOpsWhitelistYAML string
 
-//go:embed testdata/strict-ops-whitelist.yaml.tmpl
-var strictOpsWhitelistYAML string
+//go:embed testdata/empty-ops-whitelist.yaml.tmpl
+var emptyOpsWhitelistYAML string
 
 //go:embed testdata/seed-ops-whitelist.yaml.tmpl
 var seedOpsWhitelistYAML string
@@ -92,16 +92,19 @@ func testOpsWhitelist() {
 	It("should handle ops and whitelist lifecycle", func() {
 		name := "ops-whitelist-lifecycle"
 		data := map[string]any{
-			"Name":             name,
-			"WhitelistEnabled": true,
+			"Name": name,
 		}
 		stsName := "mcing-" + name
 		podName := stsName + "-0"
 		noOpsManifest := renderTemplate(noOpsWhitelistYAML, data)
 		addOpsManifest := renderTemplate(addOpsWhitelistYAML, data)
-		strictManifest := renderTemplate(strictOpsWhitelistYAML, data)
-		data["WhitelistEnabled"] = false
-		strictDisabledManifest := renderTemplate(strictOpsWhitelistYAML, data)
+		emptyManifest := func(mode string, whitelistEnabled bool) []byte {
+			return renderTemplate(emptyOpsWhitelistYAML, map[string]any{
+				"Name":             name,
+				"Mode":             mode,
+				"WhitelistEnabled": whitelistEnabled,
+			})
+		}
 
 		By("apply no ops and whitelist")
 		kubectlSafeWithInput(noOpsManifest, "apply", "-f", "-")
@@ -119,17 +122,24 @@ func testOpsWhitelist() {
 		waitStatefullSet("default", stsName, 1)
 		Consistently(func(g Gomega) {
 			expectFiles(g, podName, []string{"kmdkuk"}, "true")
-		}).WithTimeout(30 * time.Second).Should(Succeed())
+		}).WithTimeout(30 * time.Second).WithPolling(2 * time.Second).Should(Succeed())
+
+		By("apply the merge mode without users, which removes nobody")
+		kubectlSafeWithInput(emptyManifest("Merge", true), "apply", "-f", "-")
+		waitStatefullSet("default", stsName, 1)
+		Consistently(func(g Gomega) {
+			expectFiles(g, podName, []string{"kmdkuk"}, "true")
+		}).WithTimeout(30 * time.Second).WithPolling(2 * time.Second).Should(Succeed())
 
 		By("apply the strict mode without users")
-		kubectlSafeWithInput(strictManifest, "apply", "-f", "-")
+		kubectlSafeWithInput(emptyManifest("Strict", true), "apply", "-f", "-")
 		waitStatefullSet("default", stsName, 1)
 		Eventually(func(g Gomega) {
 			expectFiles(g, podName, []string{}, "true")
 		}).Should(Succeed())
 
 		By("disable the whitelist")
-		kubectlSafeWithInput(strictDisabledManifest, "apply", "-f", "-")
+		kubectlSafeWithInput(emptyManifest("Strict", false), "apply", "-f", "-")
 		waitStatefullSet("default", stsName, 1)
 		Eventually(func(g Gomega) {
 			expectFiles(g, podName, []string{}, "false")
@@ -153,7 +163,7 @@ func testOpsWhitelist() {
 		By("check that the files are kept")
 		Consistently(func(g Gomega) {
 			expectFiles(g, podName, []string{"Notch"}, "true")
-		}).WithTimeout(30 * time.Second).Should(Succeed())
+		}).WithTimeout(30 * time.Second).WithPolling(2 * time.Second).Should(Succeed())
 
 		By(fmt.Sprintf("delete %s", name))
 		kubectlSafeWithInput(manifest, "delete", "-f", "-")
