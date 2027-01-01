@@ -93,7 +93,7 @@ func newTestService(conn *recordingConsole) agentService {
 		logger:                   zap.NewNop(),
 		conn:                     conn,
 		dataPath:                 "",
-		stopper:                  NewStopper(zap.NewNop(), conn),
+		stopper:                  NewStopper(zap.NewNop(), conn, false),
 		storageMu:                &sync.Mutex{},
 	}
 }

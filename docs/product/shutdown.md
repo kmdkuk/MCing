@@ -25,6 +25,18 @@ With a vanilla server, the log of the `minecraft` container shows the steps:
 [Server thread/INFO]: Stopping the server
 ```
 
+## With auto-pause
+
+With [auto-pause](auto-pause.md), lazymc runs the Minecraft server, and `mcing-agent run-lazymc` is the main process of the `minecraft` container. It makes lazymc exit when Kubernetes sends `SIGTERM`, which lazymc does not handle itself.
+
+| Server when the Pod is deleted | What happens |
+| ------------------------------ | ------------ |
+| Running | The `preStop` hook saves the world and stops the server as above, then lazymc exits |
+| Paused | The world was saved when the server was paused. The hook succeeds without doing anything, and lazymc exits at once |
+| Starting | The server does not accept RCON connections yet, so the hook succeeds without doing anything. lazymc then stops the server and exits |
+
+The `minecraft` container exits with code 0, usually within a few seconds.
+
 ## Termination grace period
 
 Kubernetes kills every container when `terminationGracePeriodSeconds` has passed since the deletion, even if the server is still saving. MCing sets it to 30 seconds unless you set it in the Pod template. Raise it for large worlds:
@@ -51,4 +63,4 @@ spec:
 
 - MCing replaces the `lifecycle` of the `minecraft` container with its own `preStop` hook
 - The `minecraft` image must be able to run a statically linked Linux binary, which most images can
-- If the hook fails, for example because the server is paused by [auto-pause](auto-pause.md) or the agent is not ready, Kubernetes records an event and sends `SIGTERM` as usual
+- If the hook fails, for example because RCON rejects the password or, without auto-pause, the agent is not ready, Kubernetes records an event and sends `SIGTERM` as usual

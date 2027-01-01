@@ -83,8 +83,16 @@ func TestListenAuthorization(t *testing.T) {
 	certDir := t.TempDir()
 	require.NoError(t, ca.WriteLeaf(certDir, 2, x509.ExtKeyUsageServerAuth, agentServerName))
 	core, logs := observer.New(zap.InfoLevel)
-	addresses := serveAgent(t,
-		flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: certDir}, zap.New(core))
+	addresses := serveAgent(
+		t,
+		flags{
+			address:      "127.0.0.1:0",
+			localAddress: "127.0.0.1:0",
+			tlsCertDir:   certDir,
+			autoPause:    false,
+		},
+		zap.New(core),
+	)
 	require.Len(t, addresses, 2)
 	tlsAddress, localAddress := addresses[0], addresses[1]
 
@@ -150,7 +158,11 @@ func TestListenWithoutTLS(t *testing.T) {
 	t.Parallel()
 
 	// Given: an agent without --tls-cert-dir
-	addresses := serveAgent(t, flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: ""}, zap.NewNop())
+	addresses := serveAgent(
+		t,
+		flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: "", autoPause: false},
+		zap.NewNop(),
+	)
 	require.Len(t, addresses, 1)
 
 	// When: Stop is called on the main listener

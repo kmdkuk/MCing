@@ -113,6 +113,41 @@ func TestClientStop(t *testing.T) {
 	}
 }
 
+func TestClientStopIgnoreUnavailable(t *testing.T) {
+	// Given: an address where no agent listens, and an agent that fails
+	var lc net.ListenConfig
+	lis, err := lc.Listen(context.Background(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unused := lis.Addr().String()
+	if err := lis.Close(); err != nil {
+		t.Fatal(err)
+	}
+	failing := startFakeAgent(t, newFakeAgent(errors.New("rcon is not available"), 0))
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr bool
+	}{
+		{name: "no agent", args: []string{"--address", unused}, wantErr: true},
+		{name: "no agent, ignored", args: []string{"--address", unused, "--ignore-unavailable"}, wantErr: false},
+		{name: "failed RPC", args: []string{"--address", failing, "--ignore-unavailable"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When: "client stop" is run
+			err := runRootCmd(append([]string{"client", "stop"}, tt.args...)...)
+
+			// Then: only a missing agent is ignored
+			if (err != nil) != tt.wantErr {
+				t.Errorf("client stop error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestClientDefaultAddress(t *testing.T) {
 	// Given: the client command, which has no client certificate
 	// When: its default address is read

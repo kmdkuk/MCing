@@ -21,7 +21,9 @@ import (
 type Stopper struct {
 	logger *zap.Logger
 	conn   rcon.Console
-	mu     sync.Mutex
+	// autoPause means that lazymc runs the server, so that it may be stopped at any time.
+	autoPause bool
+	mu        sync.Mutex
 	// latest is the run in progress, or the last one. It is nil before the first run.
 	latest *stopRun
 }
@@ -44,20 +46,21 @@ func (r *stopRun) finished() bool {
 	}
 }
 
-// NewStopper creates a new Stopper.
-func NewStopper(logger *zap.Logger, conn rcon.Console) *Stopper {
+// NewStopper creates a new Stopper. With autoPause, a server that refuses connections is taken for paused.
+func NewStopper(logger *zap.Logger, conn rcon.Console, autoPause bool) *Stopper {
 	return &Stopper{
-		logger: logger.With(zap.String("func", "stop")),
-		conn:   conn,
-		mu:     sync.Mutex{},
-		latest: nil,
+		logger:    logger.With(zap.String("func", "stop")),
+		conn:      conn,
+		autoPause: autoPause,
+		mu:        sync.Mutex{},
+		latest:    nil,
 	}
 }
 
 // Stop runs `save-all flush` and then `stop`, and waits until the server has stopped
 // or ctx is done. If the sequence is already running, Stop waits for its result.
 // If the previous run has stopped the server and RCON refuses connections since then,
-// Stop returns the result of that run.
+// Stop returns the result of that run. With autoPause, Stop succeeds also if no run has stopped the server.
 func (s *Stopper) Stop(ctx context.Context) error {
 	r := s.join()
 	select {
@@ -94,11 +97,17 @@ func (s *Stopper) run(prev *stopRun) (bool, error) {
 	if err := rcon.SaveAllFlush(s.conn); err != nil {
 		// The preStop hook and SIGTERM request the same shutdown, and one may come after the other
 		// has finished. A refused connection means that no server listens, so there is nothing to send.
-		// A server that is still starting again, or paused by lazymc, looks the same. It gets SIGTERM.
+		// A server that is still starting again looks the same. It gets SIGTERM.
 		// Other errors, such as a failed authentication, come from a server that listens.
 		if prev != nil && prev.stopped && errors.Is(err, syscall.ECONNREFUSED) {
 			s.logger.Info("no server accepts RCON since the previous stop, nothing to do")
 			return true, prev.err
+		}
+		// lazymc has stopped the server, which saved the world. Or the server is still starting,
+		// and lazymc stops it on the signal from "mcing-agent run-lazymc".
+		if s.autoPause && errors.Is(err, syscall.ECONNREFUSED) {
+			s.logger.Info("no server accepts RCON, it is paused or still starting, nothing to do")
+			return true, nil
 		}
 		saveErr = fmt.Errorf("failed to save the world: %w", err)
 		s.logger.Error("failed to save the world, stopping the server anyway", zap.Error(err))

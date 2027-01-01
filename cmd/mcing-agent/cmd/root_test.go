@@ -116,18 +116,28 @@ func TestListen(t *testing.T) {
 		wantErr       bool
 	}{
 		{
-			name:          "TLS and loopback listeners",
-			f:             flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: certDir},
+			name: "TLS and loopback listeners",
+			f: flags{
+				address:      "127.0.0.1:0",
+				localAddress: "127.0.0.1:0",
+				tlsCertDir:   certDir,
+				autoPause:    false,
+			},
 			wantListeners: 2,
 		},
 		{
 			name:          "loopback listener disabled",
-			f:             flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: certDir},
+			f:             flags{address: "127.0.0.1:0", localAddress: "", tlsCertDir: certDir, autoPause: false},
 			wantListeners: 1,
 		},
 		{
-			name:    "missing certificate",
-			f:       flags{address: "127.0.0.1:0", localAddress: "127.0.0.1:0", tlsCertDir: t.TempDir()},
+			name: "missing certificate",
+			f: flags{
+				address:      "127.0.0.1:0",
+				localAddress: "127.0.0.1:0",
+				tlsCertDir:   t.TempDir(),
+				autoPause:    false,
+			},
 			wantErr: true,
 		},
 	}

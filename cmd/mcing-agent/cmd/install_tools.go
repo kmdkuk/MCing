@@ -21,7 +21,8 @@ func newInstallToolsCmd() *cobra.Command {
 		Short: "Copy the mcing-agent binary to a directory",
 		Long: `Copy the binary of this command to a directory.
 The init container of a server Pod uses it to share mcing-agent with the minecraft container,
-which runs "mcing-agent client stop" as its preStop hook.`,
+which runs "mcing-agent client stop" as its preStop hook,
+and "mcing-agent run-lazymc" as its main process when auto-pause is enabled.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			src, err := os.Executable()

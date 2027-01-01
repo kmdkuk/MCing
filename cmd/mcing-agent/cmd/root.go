@@ -56,6 +56,7 @@ type flags struct {
 	address      string
 	localAddress string
 	tlsCertDir   string
+	autoPause    bool
 }
 
 // InterceptorLogger adapts zap logger to interceptor logger.
@@ -99,7 +100,7 @@ func InterceptorLogger(l *zap.Logger) logging.Logger {
 
 // NewRootCmd represents the base command when called without any subcommands.
 func NewRootCmd() *cobra.Command {
-	f := flags{address: "", localAddress: "", tlsCertDir: ""}
+	f := flags{address: "", localAddress: "", tlsCertDir: "", autoPause: false}
 	rootCmd := &cobra.Command{
 		Use:   "mcing-agent",
 		Short: "A brief description of your application",
@@ -125,10 +126,14 @@ to quickly create a Cobra application.`,
 	fs.StringVar(&f.tlsCertDir, "tls-cert-dir", "",
 		"Directory that contains tls.crt, tls.key and ca.crt. "+
 			"If set, the gRPC API on --address requires a client certificate signed by ca.crt.")
+	fs.BoolVar(&f.autoPause, "auto-pause", false,
+		"lazymc runs the Minecraft server, so the server may be stopped. "+
+			"If RCON refuses connections, the Stop RPC then succeeds because there is nothing to stop.")
 
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newClientCmd())
 	rootCmd.AddCommand(newInstallToolsCmd())
+	rootCmd.AddCommand(newRunLazymcCmd())
 	return rootCmd
 }
 
@@ -149,7 +154,7 @@ func runAgent(f flags) error {
 	// The connection is made by the first command, so that the agent serves without RCON.
 	// It is not closed at exit, because the stop sequence may still use it.
 	console := rcon.NewSyncConsole(rcon.NewReconnectingConsole(zapLogger, dialRcon))
-	stopper := server.NewStopper(zapLogger, console)
+	stopper := server.NewStopper(zapLogger, console, f.autoPause)
 	agentService := server.NewAgentService(zapLogger, console, stopper)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -244,6 +249,6 @@ func stopServerOnDone(
 // This is called by main.main(). It only needs to happen once to the rootCmd.
 func Execute() {
 	if err := NewRootCmd().Execute(); err != nil {
-		os.Exit(1)
+		os.Exit(exitCode(err))
 	}
 }

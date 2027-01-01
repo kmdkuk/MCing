@@ -82,7 +82,7 @@ Each Minecraft server pod contains the following containers:
 | Container     | Image                           | Description                                      |
 | ------------- | ------------------------------- | ------------------------------------------------ |
 | `mcing-init`  | `ghcr.io/kmdkuk/mcing-init`     | Init container that prepares config files        |
-| `mcing-install-tools` | `ghcr.io/kmdkuk/mcing-agent` | Init container that copies `mcing-agent` for the `preStop` hook. See [Graceful shutdown](shutdown.md) |
+| `mcing-install-tools` | `ghcr.io/kmdkuk/mcing-agent` | Init container that copies `mcing-agent` for the `preStop` hook and for running lazymc. See [Graceful shutdown](shutdown.md) |
 | `minecraft`   | User-specified (e.g., `itzg/minecraft-server`) | The actual Minecraft server       |
 | `mcing-agent` | `ghcr.io/kmdkuk/mcing-agent`    | Sidecar for RCON operations and server management |
 
