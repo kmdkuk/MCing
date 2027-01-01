@@ -17,36 +17,52 @@ import (
 // saveOnTimeout bounds the time spent re-enabling auto-save after the main context is cancelled.
 const saveOnTimeout = 30 * time.Second
 
-// setupBackup disables auto-save and flushes the world to disk through the agent.
-// It returns a cleanup function that re-enables auto-save and closes the connection.
-// If it fails after save-off was sent, it re-enables auto-save before returning.
-func (d *Downloader) setupBackup(ctx context.Context, mc *mcingv1alpha1.Minecraft) (func() error, error) {
-	podName := mc.PodName()
-
+// connectAgent connects to mcing-agent of the server.
+// It returns a function that closes the connection.
+func (d *Downloader) connectAgent(
+	ctx context.Context,
+	mc *mcingv1alpha1.Minecraft,
+) (agent.AgentClient, func(), error) {
 	// Port forward to the loopback listener of the agent, which does not require a client certificate.
 	// Kubernetes RBAC for pods/portforward authorizes this connection.
 	localPort, stopCh, err := d.kubeExecutor.PortForward(
 		ctx,
 		d.Options.Namespace,
-		podName,
+		mc.PodName(),
 		int(constants.AgentLocalPort),
 		nil,       // No stdout needed for portforward setup logs
 		os.Stderr, // Log errors to stderr
 	)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	agentClient, closeConn, err := d.agentFactory(localPort)
 	if err != nil {
 		close(stopCh)
-		return nil, err
+		return nil, nil, err
 	}
+
+	return agentClient, func() {
+		_ = closeConn()
+		close(stopCh)
+	}, nil
+}
+
+// setupBackup disables auto-save and flushes the world to disk through the agent.
+// It returns a cleanup function that re-enables auto-save and calls disconnect.
+// If it fails after save-off was sent, it re-enables auto-save before returning.
+func (d *Downloader) setupBackup(
+	ctx context.Context,
+	mc *mcingv1alpha1.Minecraft,
+	agentClient agent.AgentClient,
+	disconnect func(),
+) (func() error, error) {
+	podName := mc.PodName()
 
 	cleanup := func() error {
 		err := d.enableAutoSave(agentClient, podName)
-		_ = closeConn()
-		close(stopCh)
+		disconnect()
 		return err
 	}
 

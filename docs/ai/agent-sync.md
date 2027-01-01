@@ -6,6 +6,7 @@ related:
   - pkg/rcon/
   - pkg/proto/agentrpc.proto
   - pkg/tlsconfig/
+  - pkg/serverstate/
   - cmd/mcing-agent/
 update_when: the periodic sync, an agent RPC, the RCON connection, or the TLS of the gRPC connection changes
 ---
@@ -27,11 +28,12 @@ The agent serves the same gRPC service on two listeners ([Why?](../adr/0008-mutu
 
 | Caller | RPC | Purpose |
 | ------ | --- | ------- |
+| `MinecraftManager` (controller) | `GetServerState` | Whether auto-pause has stopped the server process, for the [`Sleeping` condition](reconcile.md#status). No RCON |
 | `MinecraftManager` (controller) | `SyncWhitelist`, `SyncOps` | Apply `spec.whitelist` and `spec.ops` |
 | `MinecraftManager` (controller) | `GetPlayerList` | Players online, from `/list`, for [metrics](#metrics) |
 | `MinecraftManager` (controller) | `GetTickRate` | Ticks per second, from `/tps` or `/tick query`, for [metrics](#metrics). `Unimplemented` if the server has neither |
 | `MinecraftManager` (controller) | `GetStorageUsage` | Bytes of the blocks used in `/data`, for [metrics](#metrics). No RCON |
-| `kubectl mcing download` | `SaveOff`, `SaveAllFlush`, `SaveOn` | Consistent backup |
+| `kubectl mcing download` | `GetServerState`, then `SaveOff`, `SaveAllFlush`, `SaveOn` unless the server sleeps | Consistent backup |
 | `mcing-agent client stop` (`preStop` hook of `minecraft`) | `Stop` | [Graceful shutdown](../product/shutdown.md) |
 
 Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow.md) executes `/reload` directly. Nothing in this repository calls `Kick`, `Say` or `Tell` either, except the end-to-end tests; they are for other clients of the agent. [Why one RPC for each operation?](../adr/0009-purpose-specific-agent-rpcs.md)
@@ -44,10 +46,16 @@ The controller copies the certificates of other clients to their namespaces, see
 
 ## Periodic sync
 
-`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0` over mutual TLS, updates the player and tick rate metrics, syncs the whitelist and then the operators, and updates the storage metric last, with a deadline of half of the interval, because reading a slow volume can take long. The connection is created and closed at every sync, not reused, so a renewed client certificate and a new Pod IP are used from the next interval. A failure of one metric does not skip the others or the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
+`MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0` over mutual TLS, [asks whether the server sleeps](#sleeping-servers), updates the player and tick rate metrics, syncs the whitelist and then the operators, and updates the storage metric last, with a deadline of half of the interval, because reading a slow volume can take long. The connection is created and closed at every sync, not reused, so a renewed client certificate and a new Pod IP are used from the next interval. A failure of one metric does not skip the others or the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
 
 - **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. If enabled, adds and removes the difference between the spec and `/whitelist list`.
 - **Operators**: adds and removes the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)
+
+### Sleeping servers
+
+With auto-pause, the sync first calls `GetServerState` and writes the `Sleeping` condition (`internal/minecraft/sleeping.go`). If the server sleeps, it removes the player and tick rate series and does everything that needs no RCON, that is, only the storage metric. Any other answer, including an error, runs the whole sync, and an unknown state is `Unknown`, never sleeping. `Unimplemented` of an older agent is not an error. [Why?](../adr/0016-ask-run-lazymc-whether-server-sleeps.md)
+
+The agent gets the state from `run-lazymc` on `127.0.0.1:9082` (`pkg/serverstate`), which answers whether lazymc has a child process. Without `--auto-pause`, it answers that the server runs.
 
 ## Metrics
 

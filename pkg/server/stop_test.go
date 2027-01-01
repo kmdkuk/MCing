@@ -88,11 +88,10 @@ func (c *recordingConsole) SetWriteErr(cmd string, err error) {
 }
 
 func newTestService(conn *recordingConsole) agentService {
-	return agentService{
+	return agentService{ //nolint:exhaustruct_v5 // unset fields are not used
 		UnimplementedAgentServer: proto.UnimplementedAgentServer{},
 		logger:                   zap.NewNop(),
 		conn:                     conn,
-		dataPath:                 "",
 		stopper:                  NewStopper(zap.NewNop(), conn, false),
 		storageMu:                &sync.Mutex{},
 	}

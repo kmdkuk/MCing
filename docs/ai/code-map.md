@@ -34,6 +34,7 @@ update_when: a package or binary is added, removed, renamed, or takes on another
 | `internal/cli/restart` | Logic of `kubectl mcing restart` |
 | `pkg/agent` | gRPC client for mcing-agent |
 | `pkg/server` | gRPC server implementation of mcing-agent |
+| `pkg/serverstate` | Tells mcing-agent on a loopback address of the Pod whether lazymc runs the server. Served by `run-lazymc` |
 | `pkg/watcher` | Detects changes of `server.properties` in the agent |
 | `pkg/rcon` | RCON commands |
 | `pkg/config` | Generates and parses `server.properties`, renders templates, hashes the generated config |

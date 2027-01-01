@@ -65,8 +65,8 @@ MCing does not restart the server when the configuration changes. Instead, the `
 
 ```console
 $ kubectl get minecraft
-NAME              READY   RESTART REQUIRED   AGE
-minecraft-sample  True    True               3d
+NAME              READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample  True    False      True               3d
 $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.type=="RestartRequired")].message}'
 ```
 

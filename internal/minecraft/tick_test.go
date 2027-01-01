@@ -196,6 +196,7 @@ func Test_managerProcess_do_updatesMetricsIndependently(t *testing.T) {
 			c := fake.NewClientBuilder().
 				WithScheme(newTestScheme(t)).
 				WithObjects(mc, newTestPod(mc, "10.0.0.1")).
+				WithStatusSubresource(mc).
 				Build()
 			p := newManagerProcess(
 				&mockAgentFactory{conn: conn, err: nil},

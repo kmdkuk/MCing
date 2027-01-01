@@ -15,7 +15,7 @@ import (
 // newStorageService returns the service built by NewAgentService, which reads dir.
 func newStorageService(t *testing.T, dir string) agentService {
 	t.Helper()
-	s, ok := NewAgentService(zap.NewNop(), nil, nil).(agentService)
+	s, ok := NewAgentService(zap.NewNop(), nil, nil, nil).(agentService)
 	if !ok {
 		t.Fatal("NewAgentService() is not an agentService")
 	}

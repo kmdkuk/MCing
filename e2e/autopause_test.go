@@ -106,6 +106,16 @@ func waitForAutoPauseServerPaused(podName string) {
 	}).Should(Succeed())
 }
 
+// waitForSleepingCondition waits until the Sleeping condition of the Minecraft has the status.
+func waitForSleepingCondition(name, status string) {
+	EventuallyWithOffset(1, func(g Gomega) {
+		stdout, _, err := kubectl("get", "minecrafts.mcing.kmdkuk.com", name, "-o",
+			`jsonpath={.status.conditions[?(@.type=="Sleeping")].status}`)
+		g.Expect(err).ShouldNot(HaveOccurred())
+		g.Expect(string(stdout)).To(Equal(status))
+	}).Should(Succeed())
+}
+
 // addOperatorToAutoPauseServer changes the operators of the server, to check that the agent reconnects RCON
 // when it is changed while the server is paused.
 // The whitelist cannot be used here: when it is enabled, lazymc refuses E2ETestPlayer
@@ -143,6 +153,9 @@ func testAutoPause() {
 		kubectlSafeWithInput(manifest, "apply", "-f", "-")
 		waitStatefullSet("default", stsName, 1)
 
+		By("Verifying the server is reported as sleeping before the first start")
+		waitForSleepingCondition("autopause", "True")
+
 		By("Connecting to trigger server start via port-forward")
 		localPort := forwardServerPort(podName)
 
@@ -153,9 +166,11 @@ func testAutoPause() {
 		}).Should(Succeed())
 
 		waitForAutoPauseServerOnline(podName, 1, false)
+		waitForSleepingCondition("autopause", "False")
 
 		By("Waiting for auto-pause and verifying server is paused")
 		waitForAutoPauseServerPaused(podName)
+		waitForSleepingCondition("autopause", "True")
 
 		By("Adding an operator while the server is paused")
 		addOperatorToAutoPauseServer()

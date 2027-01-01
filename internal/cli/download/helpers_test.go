@@ -22,11 +22,12 @@ func newMinecraft(excludes []string) *mcingv1alpha1.Minecraft {
 	}
 }
 
-func expectPgrep(mk *MockKubeExecutor, err error) {
-	mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
-		[]string{"pgrep", "java"},
-		mock.Anything, mock.Anything, mock.Anything).
-		Return(err)
+func expectServerState(ma *MockAgentClient, state agent.ServerState, err error) {
+	var resp *agent.GetServerStateResponse
+	if err == nil {
+		resp = &agent.GetServerStateResponse{State: state}
+	}
+	ma.On("GetServerState", mock.Anything, mock.Anything, mock.Anything).Return(resp, err)
 }
 
 func expectPortForward(mk *MockKubeExecutor, err error) {

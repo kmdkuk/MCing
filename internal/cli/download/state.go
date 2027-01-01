@@ -1,19 +1,19 @@
 package download
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	appsv1 "k8s.io/api/apps/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/klog/v2"
-	"k8s.io/utils/exec"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
-	"github.com/kmdkuk/mcing/pkg/constants"
+	agent "github.com/kmdkuk/mcing/pkg/proto"
 )
 
 // ErrSuspended is returned when the server is stopped on purpose and has no Pod to download from.
@@ -46,53 +46,24 @@ func (d *Downloader) checkSuspended(ctx context.Context, mc *mcingv1alpha1.Minec
 	return nil
 }
 
-func (d *Downloader) checkSleepingAndWarn(
-	ctx context.Context,
-	mc *mcingv1alpha1.Minecraft,
-) (bool, error) {
-	isSleeping, err := d.isServerSleeping(ctx, mc)
-	if err != nil {
-		return false, err
-	}
-	if isSleeping {
-		klog.Warningf(
-			"Server appears to be sleeping (AutoPause enabled). Skipping backup preparation (save-off/save-all).",
-		)
-		return true, nil
-	}
-	return false, nil
-}
-
-// isServerSleeping checks if the Minecraft server is sleeping loop.
-// TODO: This check should be performed by the controller and reflected in the resource status.
-// For example, Status.Phase should indicate "Sleeping" or similar.
-// Then, this CLI command can just check the status instead of executing pgrep.
-func (d *Downloader) isServerSleeping(ctx context.Context, mc *mcingv1alpha1.Minecraft) (bool, error) {
-	if mc.Spec.AutoPause.Enabled != nil && !*mc.Spec.AutoPause.Enabled {
+// isServerSleeping asks the agent whether auto-pause has stopped the server process.
+// It does not look at spec.autoPause, which may differ from that of the running Pod.
+func (d *Downloader) isServerSleeping(ctx context.Context, client agent.AgentClient) (bool, error) {
+	res, err := client.GetServerState(ctx, &agent.GetServerStateRequest{})
+	if status.Code(err) == codes.Unimplemented {
+		// If the server sleeps after all, save-off fails, so no inconsistent backup is made.
+		klog.Warning("mcing-agent is too old to tell whether the server is sleeping. Assuming that it is running.")
 		return false, nil
 	}
-
-	var stdout bytes.Buffer
-	// Check if java process exists. "pgrep java" exit code 1 means no process found.
-	err := d.kubeExecutor.Exec(
-		ctx,
-		d.Options.Namespace,
-		mc.PodName(),
-		constants.MinecraftContainerName,
-		[]string{"pgrep", "java"},
-		nil,
-		&stdout,
-		nil,
-	)
 	if err != nil {
-		// If command terminated with exit code 1, it implies process not found -> Sleeping
-		var exitErr exec.ExitError
-		if errors.As(err, &exitErr) && exitErr.ExitStatus() == 1 {
-			return true, nil
-		}
-		return false, err
+		return false, fmt.Errorf("failed to get the state of the server: %w", err)
 	}
-
-	// If err is nil, process found -> Not sleeping
-	return false, nil
+	switch res.GetState() {
+	case agent.ServerState_SERVER_STATE_SLEEPING:
+		return true, nil
+	case agent.ServerState_SERVER_STATE_RUNNING:
+		return false, nil
+	case agent.ServerState_SERVER_STATE_UNSPECIFIED:
+	}
+	return false, fmt.Errorf("unknown server state: %s", res.GetState())
 }

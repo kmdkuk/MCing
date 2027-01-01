@@ -18,6 +18,9 @@ spec:
     - jsonPath: .status.conditions[?(@.type=="Ready")].status
       name: Ready
       type: string
+    - jsonPath: .status.conditions[?(@.type=="Sleeping")].status
+      name: Sleeping
+      type: string
     - jsonPath: .status.conditions[?(@.type=="RestartRequired")].status
       name: Restart Required
       type: string
@@ -9604,6 +9607,7 @@ spec:
                   Conditions represent the latest available observations of the Minecraft server.
                   The RestartRequired condition is True when the configuration has changed since the server started.
                   The Ready condition is True when players can join the server.
+                  The Sleeping condition is True while auto-pause has stopped the server process.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.

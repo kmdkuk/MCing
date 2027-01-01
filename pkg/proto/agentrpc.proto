@@ -20,6 +20,7 @@ service Agent {
     rpc Kick(KickRequest) returns (KickResponse);
     rpc Say(SayRequest) returns (SayResponse);
     rpc Tell(TellRequest) returns (TellResponse);
+    rpc GetServerState(GetServerStateRequest) returns (GetServerStateResponse);
 }
 
 /**
@@ -196,4 +197,30 @@ message TellRequest {
 message TellResponse {
     // output is the output of the command, which is usually empty.
     string output = 1;
+}
+
+/**
+ * ServerState is the state of the Minecraft server process.
+*/
+enum ServerState {
+    SERVER_STATE_UNSPECIFIED = 0;
+    // The process exists. This includes a server that is starting or stopping.
+    SERVER_STATE_RUNNING = 1;
+    // lazymc has stopped the process. It starts when a player joins.
+    SERVER_STATE_SLEEPING = 2;
+}
+
+/**
+ * GetServerStateRequest is the request message to get the state of the server.
+ * It does not use rcon, so it is answered while the server sleeps.
+ * A request fails with Unavailable when the state cannot be determined.
+*/
+message GetServerStateRequest {}
+
+/**
+ * GetServerStateResponse is the response message of GetServerState.
+*/
+message GetServerStateResponse {
+    // state is the state of the server process.
+    ServerState state = 1;
 }

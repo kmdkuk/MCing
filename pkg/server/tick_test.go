@@ -35,7 +35,7 @@ func TestGetTickRate(t *testing.T) {
 					return tt.out, 1, nil
 				},
 			}
-			s := NewAgentService(zap.NewNop(), mock, nil)
+			s := NewAgentService(zap.NewNop(), mock, nil, nil)
 
 			// When: the tick rate is requested
 			res, err := s.GetTickRate(context.Background(), &proto.GetTickRateRequest{})

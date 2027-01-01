@@ -46,7 +46,7 @@ func TestNewAgentUsesPodDNSName(t *testing.T) {
 	p := newManagerProcess(f, c, client.ObjectKeyFromObject(mc), logr.Discard(), m, time.Minute, func() {})
 
 	// When: the process connects to the agent
-	_, err := p.newAgent(context.Background(), mc)
+	_, err := p.newAgent(context.Background(), mc, pod)
 
 	// Then: it dials the Pod IP and verifies the DNS name in the certificate of the agent
 	require.NoError(t, err)

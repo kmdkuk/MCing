@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -87,10 +88,19 @@ func (p *managerProcess) do(ctx context.Context) error {
 	}
 	p.log.Info("get Minecraft", ".spec.whitelist", mc.Spec.Whitelist, ".spec.ops", mc.Spec.Ops)
 
-	agent, err := p.newAgent(ctx, mc)
+	pod, err := p.getPod(ctx, mc)
 	if err != nil {
 		p.metrics.delete(p.name)
-		return err
+		// Reconcile reports a Pod that does not exist.
+		if apierrors.IsNotFound(err) {
+			return err
+		}
+		return errors.Join(err, p.setSleeping(ctx, mc, nil, sleepingUnknown()))
+	}
+	agent, err := p.newAgent(ctx, mc, pod)
+	if err != nil {
+		p.metrics.delete(p.name)
+		return errors.Join(err, p.setSleeping(ctx, mc, pod, sleepingUnknown()))
 	}
 	defer func() {
 		// Only log the failure, so that it does not hide or change the result of the sync.
@@ -99,7 +109,20 @@ func (p *managerProcess) do(ctx context.Context) error {
 		}
 	}()
 
+	var sleeping bool
+	var stateErr error
+	if mc.AutoPauseEnabled() {
+		sleeping, stateErr = p.checkServerState(ctx, mc, pod, agent)
+	}
+	if sleeping {
+		// The server process does not exist, so RCON cannot be used.
+		p.metrics.deletePlayers(p.name)
+		p.metrics.deleteTickRate(p.name)
+		return errors.Join(stateErr, p.updateStorageMetric(ctx, agent))
+	}
+
 	return errors.Join(
+		stateErr,
 		p.updatePlayerMetrics(ctx, agent),
 		p.updateTickRateMetric(ctx, agent),
 		p.sync(ctx, mc, agent),
@@ -196,12 +219,19 @@ func (p *managerProcess) Cancel() {
 	p.cancel()
 }
 
-func (p *managerProcess) newAgent(ctx context.Context, mc *mcingv1alpha1.Minecraft) (agent.Conn, error) {
+func (p *managerProcess) getPod(ctx context.Context, mc *mcingv1alpha1.Minecraft) (*corev1.Pod, error) {
 	pod := &corev1.Pod{}
-	err := p.k8sclient.Get(ctx, client.ObjectKey{Namespace: mc.Namespace, Name: mc.PodName()}, pod)
-	if err != nil {
+	if err := p.k8sclient.Get(ctx, client.ObjectKey{Namespace: mc.Namespace, Name: mc.PodName()}, pod); err != nil {
 		return nil, err
 	}
+	return pod, nil
+}
+
+func (p *managerProcess) newAgent(
+	ctx context.Context,
+	mc *mcingv1alpha1.Minecraft,
+	pod *corev1.Pod,
+) (agent.Conn, error) {
 	if pod.Status.PodIP == "" {
 		return nil, fmt.Errorf("pod %s/%s has no IP", pod.Namespace, pod.Name)
 	}

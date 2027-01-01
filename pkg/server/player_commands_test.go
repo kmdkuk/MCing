@@ -190,6 +190,7 @@ func newPlayerCommandService(logger *zap.Logger, output string, writeErr error) 
 		},
 		dataPath:  "",
 		stopper:   nil,
+		running:   nil,
 		storageMu: &sync.Mutex{},
 	}
 }

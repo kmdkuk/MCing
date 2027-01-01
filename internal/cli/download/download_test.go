@@ -70,8 +70,9 @@ func runDownloadCase(t *testing.T, tt downloadCase) {
 	}
 
 	d := NewDownloader(opts, newFakeClient(t, tt.minecraft, tt.replicas), mockKube)
+	closeCount := 0
 	d.agentFactory = func(_ int) (agent.AgentClient, func() error, error) {
-		return mockAgent, func() error { return nil }, nil
+		return mockAgent, func() error { closeCount++; return nil }, nil
 	}
 
 	err := d.Run(ctx)
@@ -94,6 +95,47 @@ func runDownloadCase(t *testing.T, tt downloadCase) {
 
 	mockKube.AssertExpectations(t)
 	mockAgent.AssertExpectations(t)
+	if stopCh := portForwardStopCh(mockKube); stopCh != nil {
+		require.Equal(t, 1, closeCount, "the connection to the agent must be closed once")
+		requireStopped(t, stopCh)
+	}
+}
+
+// portForwardStopCh returns the channel of the port-forward, or nil if none was made.
+func portForwardStopCh(mk *MockKubeExecutor) chan struct{} {
+	for _, c := range mk.ExpectedCalls {
+		if c.Method != "PortForward" {
+			continue
+		}
+		if stopCh, ok := c.ReturnArguments.Get(1).(chan struct{}); ok {
+			return stopCh
+		}
+	}
+	return nil
+}
+
+func requireStopped(t *testing.T, stopCh <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-stopCh:
+	default:
+		t.Error("the port-forward is not stopped")
+	}
+}
+
+func TestDownloader_AgentConnectionFailureStopsPortForward(t *testing.T) {
+	mockKube := new(MockKubeExecutor)
+	expectPortForward(mockKube, nil)
+	output := filepath.Join(t.TempDir(), "test-output.tar.gz")
+	d := NewDownloader(newTestOptions(output), newFakeClient(t, newMinecraft(nil), nil), mockKube)
+	d.agentFactory = func(_ int) (agent.AgentClient, func() error, error) {
+		return nil, nil, errFailed
+	}
+
+	require.ErrorIs(t, d.Run(context.Background()), errFailed)
+
+	requireStopped(t, portForwardStopCh(mockKube))
+	mockKube.AssertExpectations(t)
 }
 
 func newFakeClient(t *testing.T, mc *mcingv1alpha1.Minecraft, replicas *int32) client.Client {

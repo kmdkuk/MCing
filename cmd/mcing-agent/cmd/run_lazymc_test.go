@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -102,7 +103,7 @@ func waitForEvent(t *testing.T, event string) {
 }
 
 // startFakeLazymc runs TestFakeLazymc with runLazymc in a new working directory, and waits until it is ready.
-func startFakeLazymc(t *testing.T, server string) (chan<- os.Signal, <-chan error) {
+func startFakeLazymc(t *testing.T, server string, lis net.Listener) (chan<- os.Signal, <-chan error) {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
@@ -113,7 +114,7 @@ func startFakeLazymc(t *testing.T, server string) (chan<- os.Signal, <-chan erro
 	sig := make(chan os.Signal, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- runLazymc(sig, testStopInterval, self, "-test.run=^TestFakeLazymc$")
+		done <- runLazymc(sig, testStopInterval, lis, self, "-test.run=^TestFakeLazymc$")
 	}()
 	waitForEvent(t, "ready")
 	return sig, done
@@ -151,7 +152,7 @@ func TestRunLazymcStopsOnSignal(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given: lazymc is running
-			sig, done := startFakeLazymc(t, tt.server)
+			sig, done := startFakeLazymc(t, tt.server, nil)
 
 			// When: a termination signal is received
 			sig <- syscall.SIGTERM
@@ -167,7 +168,7 @@ func TestRunLazymcStopsOnSignal(t *testing.T) {
 
 func TestRunLazymcInterruptFromTerminal(t *testing.T) {
 	// Given: lazymc with a running server
-	sig, done := startFakeLazymc(t, serverRunning)
+	sig, done := startFakeLazymc(t, serverRunning, nil)
 
 	// When: runLazymc receives SIGINT
 	sig <- os.Interrupt

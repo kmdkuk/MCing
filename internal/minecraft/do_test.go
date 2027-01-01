@@ -87,7 +87,8 @@ func Test_managerProcess_do_removesMetricsOnFailure(t *testing.T) {
 			m.setPlayers(name, PlayerList{Online: 1, Max: 10, Players: []string{"a"}})
 			m.setTickRate(name, 20)
 			m.setStorageUsage(name, 1024)
-			c := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(tt.objects...).Build()
+			c := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(tt.objects...).
+				WithStatusSubresource(&mcingv1alpha1.Minecraft{}).Build()
 			p := newManagerProcess(tt.factory, c, name, logr.Discard(), m, time.Minute, func() {})
 
 			// When: the operation fails before calling the agent
@@ -140,6 +141,7 @@ func Test_managerProcess_do_syncsWhenPlayerListFails(t *testing.T) {
 	c := fake.NewClientBuilder().
 		WithScheme(newTestScheme(t)).
 		WithObjects(mc, newTestPod(mc, "10.0.0.1")).
+		WithStatusSubresource(mc).
 		Build()
 	p := newManagerProcess(&mockAgentFactory{conn: conn, err: nil}, c, name, logr.Discard(), m, time.Minute, func() {})
 
@@ -236,6 +238,7 @@ func Test_managerProcess_do_closesConnection(t *testing.T) {
 			c := fake.NewClientBuilder().
 				WithScheme(newTestScheme(t)).
 				WithObjects(mc, newTestPod(mc, "10.0.0.1")).
+				WithStatusSubresource(mc).
 				Build()
 			p := newManagerProcess(
 				&mockAgentFactory{conn: conn, err: nil},

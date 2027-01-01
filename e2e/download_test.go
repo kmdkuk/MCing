@@ -45,6 +45,10 @@ func testDownload() {
 
 			_, stderr := kubectlMcingSafe("download", name, "--namespace", ns, "--output", outputFile)
 			Expect(string(stderr)).To(ContainSubstring("Download completed successfully."))
+			if autoPause {
+				// No player has joined, so the server sleeps.
+				Expect(string(stderr)).To(ContainSubstring("Skipping backup preparation"))
+			}
 
 			By("Verifying the downloaded archive")
 			verifyArchive(outputFile, "./world/artifact.txt", dummyContent)
