@@ -78,9 +78,6 @@ var _ = Describe("Minecraft controller", func() {
 			Value: strconv.Itoa(int(constants.InternalServerPort)),
 		}))
 
-		Expect(s.Spec.Template.Spec.Containers[0].Lifecycle.PreStop.Exec.Command).To(
-			Equal([]string{"/mcing-tools/mcing-agent", "client", "stop", "--ignore-unavailable"}),
-		)
 		Expect(s.Spec.Template.Spec.Containers[1].Args).To(ContainElement("--auto-pause"))
 
 		// Verify Probes use tcpSocket

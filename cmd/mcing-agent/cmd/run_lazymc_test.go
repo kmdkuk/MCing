@@ -59,10 +59,11 @@ func TestFakeLazymc(t *testing.T) {
 		}
 		stopServer = func() {
 			time.Sleep(10 * testStopInterval) // saving the world
-			_ = stdin.Close()
-			_ = server.Wait()
+			// Before the process ends, because the next SIGINT can come right after that.
 			log("server stopped")
 			close(stopped)
+			_ = stdin.Close()
+			_ = server.Wait()
 		}
 	}
 	log("ready")
@@ -100,17 +101,26 @@ func TestRunLazymcStopsOnSignal(t *testing.T) {
 	tests := []struct {
 		name   string
 		server string
+		signal os.Signal
 		want   []string
 	}{
 		{
 			name:   "server is stopped",
 			server: serverStopped,
+			signal: syscall.SIGTERM,
 			want:   []string{"ready", "SIGINT"},
 		},
 		{
 			name:   "server is running",
 			server: serverRunning,
+			signal: syscall.SIGTERM,
 			want:   []string{"ready", "SIGINT", "server stopped", "SIGINT"},
+		},
+		{
+			name:   "SIGINT",
+			server: serverStopped,
+			signal: os.Interrupt,
+			want:   []string{"ready", "SIGINT"},
 		},
 	}
 	for _, tt := range tests {
@@ -130,7 +140,7 @@ func TestRunLazymcStopsOnSignal(t *testing.T) {
 			waitForEvent(t, "ready")
 
 			// When: a termination signal is received
-			sig <- syscall.SIGTERM
+			sig <- tt.signal
 
 			// Then: lazymc exits, and gets no second SIGINT while the server is stopping
 			select {

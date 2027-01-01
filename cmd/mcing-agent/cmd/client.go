@@ -9,9 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/status"
 
 	"github.com/kmdkuk/mcing/pkg/constants"
 	"github.com/kmdkuk/mcing/pkg/proto"
@@ -41,8 +39,7 @@ func newClientCmd() *cobra.Command {
 }
 
 func newClientStopCmd(f *clientFlags) *cobra.Command {
-	ignoreUnavailable := false
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "stop",
 		Short: "Save the world and stop the Minecraft server",
 		Long: `Save the world with "save-all flush" and stop the Minecraft server with "stop".
@@ -52,18 +49,10 @@ It is used as the preStop hook of the minecraft container.`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runClient(cmd.Context(), f, func(ctx context.Context, c proto.AgentClient) error {
 				_, err := c.Stop(ctx, &proto.StopRequest{})
-				if ignoreUnavailable && status.Code(err) == codes.Unavailable {
-					return nil
-				}
 				return err
 			})
 		},
 	}
-	// The agent gets SIGTERM together with the preStop hook. While the server is paused, it has
-	// nothing to stop and exits before the hook connects to it.
-	cmd.Flags().BoolVar(&ignoreUnavailable, "ignore-unavailable", ignoreUnavailable,
-		"Succeed if mcing-agent does not run. Use it only if something else stops the server, such as run-lazymc.")
-	return cmd
 }
 
 func runClient(

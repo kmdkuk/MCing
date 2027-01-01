@@ -97,8 +97,7 @@ func makeMinecraftContainer(
 	}
 
 	if *mc.Spec.AutoPause.Enabled {
-		// The agent exits before the hook connects if the server is paused. run-lazymc then stops lazymc.
-		c.Lifecycle.PreStop.Exec.Command = append(c.Lifecycle.PreStop.Exec.Command, "--ignore-unavailable")
+		// lazymc ignores SIGTERM, so mcing-agent runs it and translates the signal.
 		c.Command = []string{
 			filepath.Join(constants.ToolsPath, constants.AgentBinName), "run-lazymc", "--",
 			filepath.Join(constants.LazymcPath, constants.LazymcBinName),

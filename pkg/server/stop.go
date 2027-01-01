@@ -13,6 +13,9 @@ import (
 	"github.com/kmdkuk/mcing/pkg/rcon"
 )
 
+// pausedMessage is logged when lazymc runs the server and RCON refuses connections.
+const pausedMessage = "no server accepts RCON, it is paused or still starting, nothing to do"
+
 // Stopper saves the world and stops the Minecraft server.
 // Concurrent callers share one run of the sequence. A caller after the end of a run starts
 // a new one, because the minecraft container may have restarted while the agent kept running.
@@ -24,6 +27,9 @@ type Stopper struct {
 	// autoPause means that lazymc runs the server, so that it may be stopped at any time.
 	autoPause bool
 	mu        sync.Mutex
+	// requested is closed by the first Stop RPC.
+	requested   chan struct{}
+	requestOnce sync.Once
 	// latest is the run in progress, or the last one. It is nil before the first run.
 	latest *stopRun
 }
@@ -49,12 +55,19 @@ func (r *stopRun) finished() bool {
 // NewStopper creates a new Stopper. With autoPause, a server that refuses connections is taken for paused.
 func NewStopper(logger *zap.Logger, conn rcon.Console, autoPause bool) *Stopper {
 	return &Stopper{
-		logger:    logger.With(zap.String("func", "stop")),
-		conn:      conn,
-		autoPause: autoPause,
-		mu:        sync.Mutex{},
-		latest:    nil,
+		logger:      logger.With(zap.String("func", "stop")),
+		conn:        conn,
+		autoPause:   autoPause,
+		mu:          sync.Mutex{},
+		requested:   make(chan struct{}),
+		requestOnce: sync.Once{},
+		latest:      nil,
 	}
+}
+
+// Requested returns a channel that is closed when the Stop RPC has been called at least once.
+func (s *Stopper) Requested() <-chan struct{} {
+	return s.requested
 }
 
 // Stop runs `save-all flush` and then `stop`, and waits until the server has stopped
@@ -106,7 +119,7 @@ func (s *Stopper) run(prev *stopRun) (bool, error) {
 		// lazymc has stopped the server, which saved the world. Or the server is still starting,
 		// and lazymc stops it on the signal from "mcing-agent run-lazymc".
 		if s.autoPause && errors.Is(err, syscall.ECONNREFUSED) {
-			s.logger.Info("no server accepts RCON, it is paused or still starting, nothing to do")
+			s.logger.Info(pausedMessage)
 			return true, nil
 		}
 		saveErr = fmt.Errorf("failed to save the world: %w", err)
@@ -114,6 +127,11 @@ func (s *Stopper) run(prev *stopRun) (bool, error) {
 	}
 	s.logger.Info("stopping the server")
 	if err := rcon.Stop(s.conn); err != nil {
+		// The save failed on the connection to a server that lazymc has stopped since the last command.
+		if s.autoPause && errors.Is(err, syscall.ECONNREFUSED) {
+			s.logger.Info(pausedMessage)
+			return true, nil
+		}
 		s.logger.Error("failed to stop the server", zap.Error(err))
 		return false, errors.Join(saveErr, fmt.Errorf("failed to stop the server: %w", err))
 	}
@@ -122,6 +140,7 @@ func (s *Stopper) run(prev *stopRun) (bool, error) {
 }
 
 func (s agentService) Stop(ctx context.Context, _ *proto.StopRequest) (*proto.StopResponse, error) {
+	s.stopper.requestOnce.Do(func() { close(s.stopper.requested) })
 	if err := s.stopper.Stop(ctx); err != nil {
 		return nil, err
 	}

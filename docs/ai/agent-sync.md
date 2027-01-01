@@ -93,10 +93,10 @@ The `minecraft` container runs the agent binary from the `mcing-tools` emptyDir,
 
 lazymc ignores `SIGTERM`, so the main process of `minecraft` is `mcing-agent run-lazymc` (`cmd/mcing-agent/cmd/run_lazymc.go`) with lazymc as its child. On `SIGTERM` it sends `SIGINT` to lazymc, and sends it again only when lazymc has no child process, that is, when the server has ended. [Why?](../adr/0015-run-lazymc-under-mcing-agent.md)
 
-While the server is paused, RCON refuses connections. Two flags keep this normal shutdown from being reported as a failure:
+While the server is paused, RCON refuses connections. The flag `--auto-pause` of the agent keeps this normal shutdown from being reported as a failure:
 
-- `--auto-pause` of the agent: `Stop` succeeds if RCON refuses connections. Other errors still fail
-- `--ignore-unavailable` of `client stop`: the hook succeeds if the agent does not answer, because with nothing to stop the agent exits before the hook connects
+- `Stop` succeeds if RCON refuses connections. Other errors still fail
+- On `SIGTERM`, the agent keeps serving until the `Stop` RPC is called, up to 5 seconds. With nothing to stop, it would otherwise exit before the hook connects
 
 ## Adding an RPC
 

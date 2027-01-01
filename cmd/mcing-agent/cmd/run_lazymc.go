@@ -58,10 +58,13 @@ func runLazymc(sig <-chan os.Signal, interval time.Duration, name string, args .
 	select {
 	case err := <-done:
 		return err
-	case <-sig:
+	case s := <-sig:
+		// Ctrl-C in a terminal attached to the container sends SIGINT to lazymc too, so do not repeat it.
+		if s != os.Interrupt {
+			// An error means that lazymc has just exited, which done reports.
+			_ = cmd.Process.Signal(os.Interrupt)
+		}
 	}
-	// An error means that lazymc has just exited, which done reports.
-	_ = cmd.Process.Signal(os.Interrupt)
 
 	tick := time.NewTicker(interval)
 	defer tick.Stop()

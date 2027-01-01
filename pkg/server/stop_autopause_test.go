@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"syscall"
 	"testing"
@@ -18,25 +19,36 @@ func TestStopRPCAutoPause(t *testing.T) {
 	authErr := errors.New("authentication failed")
 	tests := []struct {
 		name         string
-		err          error
+		saveErr      error
+		stopErr      error
 		wantErr      error
 		wantCommands []string
 	}{
 		{
 			name:         "paused server",
-			err:          fmt.Errorf("%w: %w", rcon.ErrNotConnected, syscall.ECONNREFUSED),
+			saveErr:      fmt.Errorf("%w: %w", rcon.ErrNotConnected, syscall.ECONNREFUSED),
+			stopErr:      fmt.Errorf("%w: %w", rcon.ErrNotConnected, syscall.ECONNREFUSED),
 			wantErr:      nil,
 			wantCommands: []string{"save-all flush"},
 		},
 		{
+			name:         "server paused since the last command",
+			saveErr:      io.EOF,
+			stopErr:      fmt.Errorf("%w: %w", rcon.ErrNotConnected, syscall.ECONNREFUSED),
+			wantErr:      nil,
+			wantCommands: []string{"save-all flush", "stop"},
+		},
+		{
 			name:         "running server",
-			err:          nil,
+			saveErr:      nil,
+			stopErr:      nil,
 			wantErr:      nil,
 			wantCommands: []string{"save-all flush", "stop"},
 		},
 		{
 			name:         "running server that rejects the password",
-			err:          authErr,
+			saveErr:      authErr,
+			stopErr:      authErr,
 			wantErr:      authErr,
 			wantCommands: []string{"save-all flush", "stop"},
 		},
@@ -45,13 +57,19 @@ func TestStopRPCAutoPause(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given: a server run by lazymc
 			conn := newRecordingConsole()
-			conn.SetWriteErr("save-all flush", tt.err)
-			conn.SetWriteErr("stop", tt.err)
+			conn.SetWriteErr("save-all flush", tt.saveErr)
+			conn.SetWriteErr("stop", tt.stopErr)
 			s := newTestService(conn)
 			s.stopper = NewStopper(zap.NewNop(), conn, true)
 
 			// When: Stop is called
 			_, err := s.Stop(context.Background(), &proto.StopRequest{})
+
+			select {
+			case <-s.stopper.Requested():
+			default:
+				t.Error("Requested() is not closed after the Stop RPC")
+			}
 
 			// Then: only a refused connection is taken for a paused server
 			if !errors.Is(err, tt.wantErr) {

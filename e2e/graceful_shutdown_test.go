@@ -81,7 +81,8 @@ func testGracefulShutdown() {
 		manifest := renderTemplate(gracefulShutdownAutoPauseYAML, nil)
 		kubectlSafeWithInput(manifest, "apply", "-f", "-")
 		waitStatefullSet("default", stsName, 1)
-		Expect(mcTriggerServerStart(forwardServerPort(podName))).To(Succeed())
+		localPort := forwardServerPort(podName)
+		Eventually(func() error { return mcTriggerServerStart(localPort) }).Should(Succeed())
 		waitForAutoPauseServerOnline(podName, 1, false)
 		runningUID := string(kubectlSafe("get", "pod", podName, "-o", "jsonpath={.metadata.uid}"))
 		serverLogs, _ := followLogs(podName, constants.MinecraftContainerName)
@@ -97,7 +98,8 @@ func testGracefulShutdown() {
 		expectRunningExited()
 		waitPodReplaced("default", stsName, runningUID)
 
-		// Given: the new Pod, where the server is paused until a player joins.
+		// Given: the new Pod, where no player has joined yet. lazymc has no other state for a server
+		// that it has paused, so this saves waiting for the pause.
 		pausedUID := string(kubectlSafe("get", "pod", podName, "-o", "jsonpath={.metadata.uid}"))
 		agentLogs, _ := followLogs(podName, constants.AgentContainerName)
 		expectPausedExited := watchServerExit(podName, pausedUID)

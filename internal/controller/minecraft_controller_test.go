@@ -97,7 +97,6 @@ var _ = Describe("Minecraft controller", func() {
 							"/mcing-tools/mcing-agent",
 							"client",
 							"stop",
-							"--ignore-unavailable",
 						}),
 					})),
 				})),
