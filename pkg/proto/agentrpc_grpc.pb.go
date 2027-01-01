@@ -32,6 +32,7 @@ const (
 	Agent_Kick_FullMethodName            = "/mcing.Agent/Kick"
 	Agent_Say_FullMethodName             = "/mcing.Agent/Say"
 	Agent_Tell_FullMethodName            = "/mcing.Agent/Tell"
+	Agent_GetServerState_FullMethodName  = "/mcing.Agent/GetServerState"
 )
 
 // AgentClient is the client API for Agent service.
@@ -54,6 +55,7 @@ type AgentClient interface {
 	Kick(ctx context.Context, in *KickRequest, opts ...grpc.CallOption) (*KickResponse, error)
 	Say(ctx context.Context, in *SayRequest, opts ...grpc.CallOption) (*SayResponse, error)
 	Tell(ctx context.Context, in *TellRequest, opts ...grpc.CallOption) (*TellResponse, error)
+	GetServerState(ctx context.Context, in *GetServerStateRequest, opts ...grpc.CallOption) (*GetServerStateResponse, error)
 }
 
 type agentClient struct {
@@ -194,6 +196,16 @@ func (c *agentClient) Tell(ctx context.Context, in *TellRequest, opts ...grpc.Ca
 	return out, nil
 }
 
+func (c *agentClient) GetServerState(ctx context.Context, in *GetServerStateRequest, opts ...grpc.CallOption) (*GetServerStateResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetServerStateResponse)
+	err := c.cc.Invoke(ctx, Agent_GetServerState_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AgentServer is the server API for Agent service.
 // All implementations must embed UnimplementedAgentServer
 // for forward compatibility.
@@ -214,6 +226,7 @@ type AgentServer interface {
 	Kick(context.Context, *KickRequest) (*KickResponse, error)
 	Say(context.Context, *SayRequest) (*SayResponse, error)
 	Tell(context.Context, *TellRequest) (*TellResponse, error)
+	GetServerState(context.Context, *GetServerStateRequest) (*GetServerStateResponse, error)
 	mustEmbedUnimplementedAgentServer()
 }
 
@@ -262,6 +275,9 @@ func (UnimplementedAgentServer) Say(context.Context, *SayRequest) (*SayResponse,
 }
 func (UnimplementedAgentServer) Tell(context.Context, *TellRequest) (*TellResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Tell not implemented")
+}
+func (UnimplementedAgentServer) GetServerState(context.Context, *GetServerStateRequest) (*GetServerStateResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetServerState not implemented")
 }
 func (UnimplementedAgentServer) mustEmbedUnimplementedAgentServer() {}
 func (UnimplementedAgentServer) testEmbeddedByValue()               {}
@@ -518,6 +534,24 @@ func _Agent_Tell_Handler(srv interface{}, ctx context.Context, dec func(interfac
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Agent_GetServerState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetServerStateRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AgentServer).GetServerState(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Agent_GetServerState_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AgentServer).GetServerState(ctx, req.(*GetServerStateRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Agent_ServiceDesc is the grpc.ServiceDesc for Agent service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -576,6 +610,10 @@ var Agent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Tell",
 			Handler:    _Agent_Tell_Handler,
+		},
+		{
+			MethodName: "GetServerState",
+			Handler:    _Agent_GetServerState_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

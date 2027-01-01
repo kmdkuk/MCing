@@ -91,7 +91,7 @@ MinecraftStatus defines the observed state of Minecraft.
 
 | Field | Description | Scheme | Required |
 | ----- | ----------- | ------ | -------- |
-| conditions | Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server. | []metav1.Condition | false |
+| conditions | Conditions represent the latest available observations of the Minecraft server. The RestartRequired condition is True when the configuration has changed since the server started. The Ready condition is True when players can join the server. The Sleeping condition is True while auto-pause has stopped the server process. | []metav1.Condition | false |
 | address | Address is where players connect to the server. It is not set while the server cannot be reached from outside the cluster, for example because its `Service` is of type `ClusterIP`, or no address has been assigned yet. It stays set while the server is stopped. The Ready condition tells whether players can join. | *[ServerAddress](#serveraddress) | false |
 
 [Back to Custom Resources](#custom-resources)

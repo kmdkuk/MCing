@@ -81,3 +81,16 @@ func (m *MockAgentClient) SaveOn(
 	}
 	return args.Get(0).(*agent.SaveOnResponse), args.Error(1)
 }
+
+//nolint:errcheck // mock implementation
+func (m *MockAgentClient) GetServerState(
+	ctx context.Context,
+	in *agent.GetServerStateRequest,
+	opts ...grpc.CallOption,
+) (*agent.GetServerStateResponse, error) {
+	args := m.Called(ctx, in, opts)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*agent.GetServerStateResponse), args.Error(1)
+}

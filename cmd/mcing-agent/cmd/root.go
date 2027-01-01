@@ -43,6 +43,7 @@ import (
 	"github.com/kmdkuk/mcing/pkg/proto"
 	"github.com/kmdkuk/mcing/pkg/rcon"
 	"github.com/kmdkuk/mcing/pkg/server"
+	"github.com/kmdkuk/mcing/pkg/serverstate"
 	"github.com/kmdkuk/mcing/pkg/watcher"
 )
 
@@ -158,7 +159,11 @@ func runAgent(f flags) error {
 	// It is not closed at exit, because the stop sequence may still use it.
 	console := rcon.NewSyncConsole(rcon.NewReconnectingConsole(zapLogger, dialRcon))
 	stopper := server.NewStopper(zapLogger, console, f.autoPause)
-	agentService := server.NewAgentService(zapLogger, console, stopper)
+	var running func(context.Context) (bool, error)
+	if f.autoPause {
+		running = serverstate.NewClient(constants.ServerStateAddress).Running
+	}
+	agentService := server.NewAgentService(zapLogger, console, stopper, running)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

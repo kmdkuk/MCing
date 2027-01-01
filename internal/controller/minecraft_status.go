@@ -39,10 +39,14 @@ func (r *MinecraftReconciler) reconcileStatus(
 
 	orig := mc.DeepCopy()
 	var changed []metav1.Condition
-	for _, cond := range []metav1.Condition{
+	conditions := []metav1.Condition{
 		restartRequiredCondition(mc, pod, props),
 		readyCondition(mc, pod),
-	} {
+	}
+	if cond, ok := sleepingCondition(mc, pod); ok {
+		conditions = append(conditions, cond)
+	}
+	for _, cond := range conditions {
 		cond.ObservedGeneration = mc.Generation
 		if meta.SetStatusCondition(&mc.Status.Conditions, cond) {
 			changed = append(changed, cond)
@@ -104,6 +108,44 @@ func readyCondition(mc *mcingv1alpha1.Minecraft, pod *corev1.Pod) metav1.Conditi
 		cond.Status, cond.Reason, cond.Message = podReadiness(pod)
 	}
 	return cond
+}
+
+// sleepingCondition returns the Sleeping condition that follows from mc and its Pod, which is nil
+// if it does not exist. The bool is false if the condition must be left as it is, because the periodic
+// sync has written, or will write, what mcing-agent told it.
+func sleepingCondition(mc *mcingv1alpha1.Minecraft, pod *corev1.Pod) (metav1.Condition, bool) {
+	cond := metav1.Condition{
+		Type: mcingv1alpha1.ConditionSleeping,
+	}
+	unknown := func(message string) (metav1.Condition, bool) {
+		cond.Status = metav1.ConditionUnknown
+		cond.Reason = mcingv1alpha1.SleepingReasonAgentUnavailable
+		cond.Message = message
+		return cond, true
+	}
+	switch _, suspended := suspendReason(mc); {
+	case suspended:
+		cond.Status = metav1.ConditionFalse
+		cond.Reason = mcingv1alpha1.SleepingReasonSuspended
+		cond.Message = "The server is suspended"
+		return cond, true
+	case !mc.AutoPauseEnabled():
+		cond.Status = metav1.ConditionFalse
+		cond.Reason = mcingv1alpha1.SleepingReasonAutoPauseDisabled
+		cond.Message = "AutoPause is disabled"
+		return cond, true
+	case pod == nil:
+		return unknown(fmt.Sprintf("Pod %s does not exist", mc.PodName()))
+	case pod.DeletionTimestamp != nil:
+		return unknown(fmt.Sprintf("Pod %s is stopping", mc.PodName()))
+	}
+	current := meta.FindStatusCondition(mc.Status.Conditions, mcingv1alpha1.ConditionSleeping)
+	if current == nil ||
+		current.Reason == mcingv1alpha1.SleepingReasonSuspended ||
+		current.Reason == mcingv1alpha1.SleepingReasonAutoPauseDisabled {
+		return unknown("mcing-agent has not been asked for the state of the server yet")
+	}
+	return cond, false
 }
 
 // podReadiness returns the status, reason and message of the Ready condition that follow from the Pod.

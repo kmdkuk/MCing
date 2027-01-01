@@ -28,8 +28,24 @@ type mockAgentConn struct {
 		in *proto.GetStorageUsageRequest,
 		opts ...grpc.CallOption,
 	) (*proto.GetStorageUsageResponse, error)
+	getServerStateFunc func(
+		ctx context.Context,
+		in *proto.GetServerStateRequest,
+		opts ...grpc.CallOption,
+	) (*proto.GetServerStateResponse, error)
 	closeErr   error
 	closeCount int
+}
+
+func (m *mockAgentConn) GetServerState(
+	ctx context.Context,
+	in *proto.GetServerStateRequest,
+	opts ...grpc.CallOption,
+) (*proto.GetServerStateResponse, error) {
+	if m.getServerStateFunc != nil {
+		return m.getServerStateFunc(ctx, in, opts...)
+	}
+	return &proto.GetServerStateResponse{State: proto.ServerState_SERVER_STATE_RUNNING}, nil
 }
 
 func (m *mockAgentConn) GetPlayerList(

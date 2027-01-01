@@ -6,6 +6,8 @@
 - [pkg/proto/agentrpc.proto](#pkg_proto_agentrpc-proto)
     - [GetPlayerListRequest](#mcing-GetPlayerListRequest)
     - [GetPlayerListResponse](#mcing-GetPlayerListResponse)
+    - [GetServerStateRequest](#mcing-GetServerStateRequest)
+    - [GetServerStateResponse](#mcing-GetServerStateResponse)
     - [GetStorageUsageRequest](#mcing-GetStorageUsageRequest)
     - [GetStorageUsageResponse](#mcing-GetStorageUsageResponse)
     - [GetTickRateRequest](#mcing-GetTickRateRequest)
@@ -30,6 +32,8 @@
     - [SyncWhitelistResponse](#mcing-SyncWhitelistResponse)
     - [TellRequest](#mcing-TellRequest)
     - [TellResponse](#mcing-TellResponse)
+  
+    - [ServerState](#mcing-ServerState)
   
     - [Agent](#mcing-Agent)
   
@@ -65,6 +69,33 @@ GetPlayerListResponse is the response message of GetPlayerList.
 | online | [int32](#int32) |  | online is the number of players online. |
 | max | [int32](#int32) |  | max is the maximum number of players. |
 | players | [string](#string) | repeated | players is the names of the players online. |
+
+
+
+
+
+
+<a name="mcing-GetServerStateRequest"></a>
+
+### GetServerStateRequest
+GetServerStateRequest is the request message to get the state of the server.
+It does not use rcon, so it is answered while the server sleeps.
+A request fails with Unavailable when the state cannot be determined.
+
+
+
+
+
+
+<a name="mcing-GetServerStateResponse"></a>
+
+### GetServerStateResponse
+GetServerStateResponse is the response message of GetServerState.
+
+
+| Field | Type | Label | Description |
+| ----- | ---- | ----- | ----------- |
+| state | [ServerState](#mcing-ServerState) |  | state is the state of the server process. |
 
 
 
@@ -387,6 +418,19 @@ TellResponse is the response message of Tell.
 
  
 
+
+<a name="mcing-ServerState"></a>
+
+### ServerState
+ServerState is the state of the Minecraft server process.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| SERVER_STATE_UNSPECIFIED | 0 |  |
+| SERVER_STATE_RUNNING | 1 | The process exists. This includes a server that is starting or stopping. |
+| SERVER_STATE_SLEEPING | 2 | lazymc has stopped the process. It starts when a player joins. |
+
+
  
 
  
@@ -412,6 +456,7 @@ Agent provides services for MCing.
 | Kick | [KickRequest](#mcing-KickRequest) | [KickResponse](#mcing-KickResponse) |  |
 | Say | [SayRequest](#mcing-SayRequest) | [SayResponse](#mcing-SayResponse) |  |
 | Tell | [TellRequest](#mcing-TellRequest) | [TellResponse](#mcing-TellResponse) |  |
+| GetServerState | [GetServerStateRequest](#mcing-GetServerStateRequest) | [GetServerStateResponse](#mcing-GetServerStateResponse) |  |
 
  
 

@@ -10,10 +10,11 @@ related:
   - internal/controller/minecraft_status.go
   - api/v1alpha1/minecraft_conditions.go
   - internal/minecraft/process.go
+  - internal/minecraft/sleeping.go
   - pkg/rcon/rcon.go
   - pkg/rcon/tick.go
   - pkg/server/storage.go
-update_when: the probes of the minecraft container, the Ready condition, the metrics exported by the controller, or the way to read them, change
+update_when: the probes of the minecraft container, the Ready or Sleeping condition, the metrics exported by the controller, or the way to read them, change
 -->
 
 # Health checks and metrics
@@ -59,8 +60,8 @@ The `Ready` condition of the `Minecraft` resource is `True` when players can joi
 
 ```console
 $ kubectl get minecraft
-NAME               READY   RESTART REQUIRED   AGE
-minecraft-sample   True    False              3d
+NAME               READY   SLEEPING   RESTART REQUIRED   AGE
+minecraft-sample   True    False      False              3d
 $ kubectl wait minecraft/minecraft-sample --for=condition=Ready --timeout=15m
 ```
 
@@ -82,6 +83,21 @@ While a container crash loops, the reason alternates between `PodFailed` and `Po
 With [auto-pause](auto-pause.md), the server stays `Ready` while it sleeps, because a player who joins wakes it.
 The condition follows the readiness of the Pod, so a probe that you set yourself decides it.
 
+## Checking whether a server is sleeping
+
+The `Sleeping` condition is `True` while [auto-pause](auto-pause.md) has stopped the server process. A player who joins starts it.
+
+| Status | Reason | Meaning |
+| ------ | ------ | ------- |
+| `True` | `AutoPaused` | The server process is stopped |
+| `False` | `ServerRunning` | The server process exists, including while it starts or stops |
+| `False` | `AutoPauseDisabled` | Auto-pause is disabled |
+| `False` | `Suspended` | The server is [suspended](suspend.md) |
+| `Unknown` | `AgentUnavailable` | mcing-agent has not told the state, for example because the Pod does not exist or is stopping, or the agent cannot be reached or is older than the controller |
+
+The controller asks mcing-agent at every `--check-interval`, so the condition can be that old.
+While the server sleeps, the controller does not use RCON, and applies changes of the whitelist and the operators after the server has started.
+
 ## Metrics
 
 The controller exports the following metrics on its metrics endpoint (`--metrics-bind-address`, `/metrics`), see [Reading the metrics](#reading-the-metrics).
@@ -95,7 +111,8 @@ They are updated at every `--check-interval` by the periodic sync, which asks th
 | `mcing_storage_used_bytes` | Gauge | `name`, `namespace` | Storage [used by the files](#storage-usage) in the data volume, in bytes |
 
 The labels are the name and namespace of the `Minecraft` resource.
-The players come from `/list`. Each metric is removed on its own when the controller cannot get its value, for example while the server starts or is paused by auto-pause.
+The players come from `/list`. Each metric is removed on its own when the controller cannot get its value, for example while the server starts.
+While the server sleeps with auto-pause, there are no series of the players and the tick rate.
 All series of a server are removed when the `Minecraft` resource is deleted.
 
 ### Tick rate

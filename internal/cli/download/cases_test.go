@@ -5,7 +5,8 @@ import (
 	"errors"
 
 	"github.com/stretchr/testify/mock"
-	"k8s.io/client-go/util/exec"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	agent "github.com/kmdkuk/mcing/pkg/proto"
 )
@@ -19,8 +20,8 @@ func downloadCases() []downloadCase {
 			name:      "Success",
 			minecraft: newMinecraft([]string{"logs"}),
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				expectSaveOffAndFlush(ma)
 				expectTar(mk, []string{"session.lock", "logs"}, nil)
 				expectSaveOn(ma, nil)
@@ -36,7 +37,6 @@ func downloadCases() []downloadCase {
 			name:      "PortForward Failure",
 			minecraft: newMinecraft([]string{"logs"}),
 			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, errFailed)
 			},
 			expectedErr:      true,
@@ -49,10 +49,10 @@ func downloadCases() []downloadCase {
 		{
 			name:      "Sleeping Server (AutoPause Enabled)",
 			minecraft: withAutoPause(newMinecraft([]string{"logs"})),
-			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				// "pgrep java" exits with 1 when no process is found.
-				expectPgrep(mk, &exec.CodeExitError{Err: errFailed, Code: 1})
-				// No port-forward: only tar runs.
+			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
+				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_SLEEPING, nil)
+				// No save-off or save-on: only tar runs.
 				expectTar(mk, []string{"session.lock", "logs"}, nil)
 			},
 			fileExists:       true,
@@ -66,8 +66,53 @@ func downloadCases() []downloadCase {
 			name:      "Not Sleeping Server (Connection Error)",
 			minecraft: withAutoPause(newMinecraft([]string{"logs"})),
 			setupMocks: func(mk *MockKubeExecutor, _ *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, errFailed)
+			},
+			expectedErr:      true,
+			replicas:         nil,
+			options:          nil,
+			cancelAfterFlush: false,
+			errIs:            nil,
+			fileExists:       false,
+		},
+		{
+			name:      "Older Agent Is Treated As Running",
+			minecraft: withAutoPause(newMinecraft(nil)),
+			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
+				expectPortForward(mk, nil)
+				expectServerState(ma, 0, status.Error(codes.Unimplemented, "unknown method"))
+				expectSaveOffAndFlush(ma)
+				expectTar(mk, []string{"session.lock"}, nil)
+				expectSaveOn(ma, nil)
+			},
+			fileExists:       true,
+			replicas:         nil,
+			options:          nil,
+			cancelAfterFlush: false,
+			expectedErr:      false,
+			errIs:            nil,
+		},
+		{
+			name:      "Unknown Server State",
+			minecraft: withAutoPause(newMinecraft(nil)),
+			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
+				expectPortForward(mk, nil)
+				// Neither save-off nor tar runs.
+				expectServerState(ma, 0, status.Error(codes.Unavailable, "connection refused"))
+			},
+			expectedErr:      true,
+			replicas:         nil,
+			options:          nil,
+			cancelAfterFlush: false,
+			errIs:            nil,
+			fileExists:       false,
+		},
+		{
+			name:      "Unspecified Server State",
+			minecraft: newMinecraft(nil),
+			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
+				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_UNSPECIFIED, nil)
 			},
 			expectedErr:      true,
 			replicas:         nil,
@@ -93,8 +138,8 @@ func downloadCases() []downloadCase {
 			name:      "SaveOff Failure Re-enables Auto-save",
 			minecraft: newMinecraft(nil),
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				ma.On("SaveOff", mock.Anything, mock.Anything, mock.Anything).Return(nil, errFailed)
 				// save-off may have reached the server, so save-on is sent anyway.
 				expectSaveOn(ma, nil)
@@ -110,8 +155,8 @@ func downloadCases() []downloadCase {
 			name:      "SaveAllFlush Failure Re-enables Auto-save",
 			minecraft: newMinecraft(nil),
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				ma.On("SaveOff", mock.Anything, mock.Anything, mock.Anything).
 					Return(&agent.SaveOffResponse{}, nil)
 				ma.On("SaveAllFlush", mock.Anything, mock.Anything, mock.Anything).Return(nil, errFailed)
@@ -128,8 +173,8 @@ func downloadCases() []downloadCase {
 			name:      "Tar Failure Re-enables Auto-save",
 			minecraft: newMinecraft([]string{"logs"}),
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				expectSaveOffAndFlush(ma)
 				expectTar(mk, []string{"session.lock", "logs"}, errFailed)
 				expectSaveOn(ma, nil)
@@ -145,8 +190,8 @@ func downloadCases() []downloadCase {
 			name:      "SaveOn Failure Is Reported",
 			minecraft: newMinecraft(nil),
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				expectSaveOffAndFlush(ma)
 				expectTar(mk, []string{"session.lock"}, nil)
 				expectSaveOn(ma, errFailed)
@@ -166,9 +211,8 @@ func downloadCases() []downloadCase {
 				o.Excludes = []string{"cache", "*.jar"}
 			},
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				// pgrep always runs in the server container.
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				expectSaveOffAndFlush(ma)
 				mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "backup",
 					[]string{
@@ -190,8 +234,8 @@ func downloadCases() []downloadCase {
 			name:      "Interrupted Download Re-enables Auto-save",
 			minecraft: newMinecraft(nil),
 			setupMocks: func(mk *MockKubeExecutor, ma *MockAgentClient) {
-				expectPgrep(mk, nil)
 				expectPortForward(mk, nil)
+				expectServerState(ma, agent.ServerState_SERVER_STATE_RUNNING, nil)
 				expectSaveOffAndFlush(ma)
 				// tar is cut off by the signal.
 				expectTar(mk, []string{"session.lock"}, context.Canceled)

@@ -81,6 +81,9 @@ const (
 	// AgentLocalPort is the port of the gRPC API without TLS on the loopback address, for
 	// kubectl port-forward and the preStop hook of the minecraft container.
 	AgentLocalPort = int32(9081)
+	// ServerStateAddress is the address in the Pod where run-lazymc tells mcing-agent
+	// whether the server process exists.
+	ServerStateAddress = "127.0.0.1:9082"
 	// AgentTLSVolumeName and AgentTLSPath are the volume and the mount path of the certificate of mcing-agent.
 	AgentTLSVolumeName = "agent-tls"
 	AgentTLSPath       = "/etc/mcing-agent/tls"

@@ -109,12 +109,23 @@ func (d *Downloader) Run(ctx context.Context) (retErr error) {
 		return err
 	}
 
-	shouldSkipSetup, err := d.checkSleepingAndWarn(ctx, &mc)
+	agentClient, disconnect, err := d.connectAgent(ctx, &mc)
 	if err != nil {
 		return err
 	}
-	if !shouldSkipSetup {
-		cleanup, err := d.setupBackup(ctx, &mc)
+	// The status of the resource can be out of date, so ask the agent itself.
+	sleeping, err := d.isServerSleeping(ctx, agentClient)
+	if err != nil {
+		disconnect()
+		return err
+	}
+	if sleeping {
+		klog.Warningf(
+			"Server appears to be sleeping (AutoPause enabled). Skipping backup preparation (save-off/save-all).",
+		)
+		disconnect()
+	} else {
+		cleanup, err := d.setupBackup(ctx, &mc, agentClient, disconnect)
 		if err != nil {
 			return err
 		}

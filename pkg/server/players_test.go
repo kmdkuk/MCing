@@ -20,7 +20,7 @@ func TestGetPlayerList(t *testing.T) {
 			return "There are 2 of a max of 20 players online: alice, bob", 1, nil
 		},
 	}
-	s := NewAgentService(zap.NewNop(), mock, nil)
+	s := NewAgentService(zap.NewNop(), mock, nil, nil)
 
 	res, err := s.GetPlayerList(context.Background(), &proto.GetPlayerListRequest{})
 	if err != nil {
@@ -38,7 +38,7 @@ func TestGetPlayerListError(t *testing.T) {
 		},
 		ReadFunc: nil,
 	}
-	s := NewAgentService(zap.NewNop(), mock, nil)
+	s := NewAgentService(zap.NewNop(), mock, nil, nil)
 
 	if _, err := s.GetPlayerList(context.Background(), &proto.GetPlayerListRequest{}); err == nil {
 		t.Error("GetPlayerList() error = nil, want error")

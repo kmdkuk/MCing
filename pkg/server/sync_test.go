@@ -76,6 +76,7 @@ func TestSyncWhitelist(t *testing.T) {
 				conn:                     tt.mock,
 				dataPath:                 tempDir,
 				stopper:                  nil,
+				running:                  nil,
 				storageMu:                &sync.Mutex{},
 			}
 			_, err := s.SyncWhitelist(context.Background(), tt.req)
@@ -131,6 +132,7 @@ func TestSyncOps(t *testing.T) {
 				conn:                     tt.mock,
 				dataPath:                 tempDir,
 				stopper:                  nil,
+				running:                  nil,
 				storageMu:                &sync.Mutex{},
 			}
 			_, err := s.SyncOps(context.Background(), tt.req)

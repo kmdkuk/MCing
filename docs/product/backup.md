@@ -30,7 +30,7 @@ kubectl mcing download <minecraft-name> [flags]
 | `-c`, `--container` | `minecraft` | Container that runs `tar`. It must mount `/data` |
 | `-e`, `--exclude` | None | Pattern to exclude. Can be repeated, for example `-e logs -e "*.jar"` |
 
-This command:
+The command first asks mcing-agent whether [auto-pause](auto-pause.md) has stopped the server. It does not rely on the status of the `Minecraft` resource, which can be out of date. If the agent cannot tell, the command fails. For a running server, it:
 
 1. Executes `save-off` to disable auto-save
 2. Executes `save-all flush` to ensure all data is written
@@ -41,7 +41,7 @@ The command sends the commands to mcing-agent through a port-forward to the port
 
 Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.
 
-If the server is paused by [auto-pause](auto-pause.md), only step 3 is executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
+If the server is paused by auto-pause, only step 3 is executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
 
 The plugin also has the `suspend` and `resume` commands. See [Suspend and resume](suspend.md).
 

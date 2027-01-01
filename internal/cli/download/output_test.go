@@ -11,10 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/client-go/util/exec"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	agent "github.com/kmdkuk/mcing/pkg/proto"
 )
 
 func newTestOptions(output string) *Options {
@@ -35,10 +35,15 @@ func requireNoTempFiles(t *testing.T, dir, keep string) {
 	}
 }
 
-// expectSleepingTar makes the server look paused by auto-pause, so that only tar runs,
+// expectSleepingTar makes d see a server paused by auto-pause, so that only tar runs,
 // and makes tar write content to its stdout and return err.
-func expectSleepingTar(mk *MockKubeExecutor, content string, err error) {
-	expectPgrep(mk, &exec.CodeExitError{Err: errFailed, Code: 1})
+func expectSleepingTar(d *Downloader, mk *MockKubeExecutor, content string, err error) {
+	ma := new(MockAgentClient)
+	expectServerState(ma, agent.ServerState_SERVER_STATE_SLEEPING, nil)
+	d.agentFactory = func(_ int) (agent.AgentClient, func() error, error) {
+		return ma, func() error { return nil }, nil
+	}
+	expectPortForward(mk, nil)
 	mk.On("Exec", mock.Anything, "default", "mcing-test-mc-0", "minecraft",
 		[]string{"tar", "czf", "-", "-C", "/data", "--exclude", "session.lock", "."},
 		mock.Anything, mock.Anything, mock.Anything).
@@ -57,9 +62,8 @@ func TestDownloader_FailedDownloadKeepsExistingFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(output, []byte("old"), 0o600))
 
 	mockKube := new(MockKubeExecutor)
-	expectSleepingTar(mockKube, "partial", errFailed)
-
 	d := NewDownloader(newTestOptions(output), newFakeClient(t, withAutoPause(newMinecraft(nil)), nil), mockKube)
+	expectSleepingTar(d, mockKube, "partial", errFailed)
 	require.ErrorIs(t, d.Run(context.Background()), errFailed)
 
 	got, err := os.ReadFile(output)
@@ -75,9 +79,8 @@ func TestDownloader_SuccessfulDownloadReplacesExistingFile(t *testing.T) {
 	require.NoError(t, os.WriteFile(output, []byte("old"), 0o600))
 
 	mockKube := new(MockKubeExecutor)
-	expectSleepingTar(mockKube, "new", nil)
-
 	d := NewDownloader(newTestOptions(output), newFakeClient(t, withAutoPause(newMinecraft(nil)), nil), mockKube)
+	expectSleepingTar(d, mockKube, "new", nil)
 	require.NoError(t, d.Run(context.Background()))
 
 	got, err := os.ReadFile(output)

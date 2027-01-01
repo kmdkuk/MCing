@@ -11,6 +11,8 @@ const (
 	// ConditionReady tells whether players can join the server.
 	// It stays True while AutoPause has put the server to sleep, because a player who joins wakes it.
 	ConditionReady = "Ready"
+	// ConditionSleeping is True while AutoPause has stopped the server process. A player who joins starts it.
+	ConditionSleeping = "Sleeping"
 )
 
 // Reasons of the RestartRequired condition.
@@ -55,4 +57,18 @@ const (
 	ReadyReasonPodStarting = "PodStarting"
 	// ReadyReasonContainerNotReady means that the containers have started but the Pod is not ready.
 	ReadyReasonContainerNotReady = "ContainerNotReady"
+)
+
+// Reasons of the Sleeping condition.
+const (
+	// SleepingReasonAutoPaused means that AutoPause has stopped the server process.
+	SleepingReasonAutoPaused = "AutoPaused"
+	// SleepingReasonServerRunning means that the server process exists, including while it starts or stops.
+	SleepingReasonServerRunning = "ServerRunning"
+	// SleepingReasonAutoPauseDisabled means that AutoPause is disabled, so the server never sleeps.
+	SleepingReasonAutoPauseDisabled = "AutoPauseDisabled"
+	// SleepingReasonSuspended means that the server is suspended.
+	SleepingReasonSuspended = "Suspended"
+	// SleepingReasonAgentUnavailable means that mcing-agent has not told the state of the server.
+	SleepingReasonAgentUnavailable = "AgentUnavailable"
 )

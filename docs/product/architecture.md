@@ -103,6 +103,7 @@ Each Minecraft server pod contains the following containers:
 | 25575 | `rcon-port`   | TCP      | RCON management port  |
 | 9080  | `agent-port`  | TCP      | mcing-agent gRPC port with mutual TLS. See [Agent RPC](agentrpc.md) |
 | 9081  | -             | TCP      | mcing-agent gRPC port without TLS on `127.0.0.1` only, for `kubectl mcing download` and the `preStop` hook of [graceful shutdown](shutdown.md) |
+| 9082  | -             | TCP      | With [auto-pause](auto-pause.md), tells mcing-agent whether the server process exists, on `127.0.0.1` only |
 
 With [auto-pause](auto-pause.md), lazymc listens on 25565 and the Minecraft server on 25566 inside the Pod.
 

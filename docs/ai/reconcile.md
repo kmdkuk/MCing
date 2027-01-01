@@ -41,7 +41,7 @@ Validation requires:
 | 4 | `minecraft_agent_cert.go` | cert-manager Certificate `mcing-agent.<namespace>.<name>` in the controller namespace, and its issued Secret copied to `mcing-<name>-agent-tls`. Until cert-manager issues it, `Reconcile` writes the status of steps 6 and 7, stops here and requeues after 10 seconds |
 | 5 | `minecraft_statefulset.go`, `minecraft_containers.go` | StatefulSet `mcing-<name>` with one replica, or zero if [suspended](#suspend) or [restarting](#restart). Mounts `mcing-<name>-agent-tls` into mcing-agent |
 | 6 | `minecraft_suspend.go` | `Suspended` condition in `status.conditions`. It is `True` only when the Pod is gone |
-| 7 | `minecraft_status.go`, `minecraft_address.go` | Conditions `RestartRequired` and `Ready` in `status.conditions`, and [`status.address`](#address), patched together through the status subresource |
+| 7 | `minecraft_status.go`, `minecraft_address.go` | Conditions `RestartRequired`, `Ready` and `Sleeping` in `status.conditions`, and [`status.address`](#address), patched together through the status subresource |
 | 8 | `internal/minecraft/manager.go` | Starts the [periodic sync](agent-sync.md) if it is not running yet, or stops it if suspended |
 
 Steps 1 to 5 use `ctrl.CreateOrUpdate`. Except for the Certificate and its Secret in the controller namespace, they set the `Minecraft` resource as the owner. With `--zap-log-level=debug`, steps 3 and 5 log a diff of the changed spec.
@@ -96,6 +96,20 @@ The StatefulSet is built from `spec.podTemplate`. Only the container named `mine
 
 The message never includes the message of the kubelet, which keeps changing during a back-off.
 
+`Sleeping` tells whether auto-pause has stopped the server process. It has two writers: `sleepingCondition` here, and the [periodic sync](agent-sync.md#sleeping-servers), which writes what mcing-agent tells. The rows are checked from the top. [Why?](../adr/0016-ask-run-lazymc-whether-server-sleeps.md)
+
+| Status | Reason | When | Writer |
+| ------ | ------ | ---- | ------ |
+| `False` | `Suspended` | `suspendReason` asks to stop the server | `Reconcile` |
+| `False` | `AutoPauseDisabled` | `spec.autoPause.enabled` is `false` | `Reconcile` |
+| `Unknown` | `AgentUnavailable` | The Pod does not exist or is being deleted | `Reconcile` |
+| `Unknown` | `AgentUnavailable` | There is no condition yet, or its reason is `Suspended` or `AutoPauseDisabled` | `Reconcile` |
+| `True` | `AutoPaused` | The agent says that the server sleeps | Periodic sync |
+| `False` | `ServerRunning` | The agent says that the server process exists | Periodic sync |
+| `Unknown` | `AgentUnavailable` | The agent cannot be asked, or cannot tell | Periodic sync |
+
+Otherwise `Reconcile` leaves the condition as it is, including its `observedGeneration`.
+
 ### Address
 
 `serverAddress` in `minecraft_address.go` sets `status.address` to where players connect, whether the server is running or not.
@@ -127,4 +141,4 @@ It copies the issued Secret to the namespace in the label, under the same name, 
 
 ## Pitfall
 
-The code dereferences `spec.autoPause.enabled` without a nil check, relying on the CRD default. Set it explicitly in unit tests that do not go through the API server.
+Some code dereferences `spec.autoPause.enabled` without a nil check, relying on the CRD default. Set it explicitly in unit tests that do not go through the API server. New code uses `Minecraft.AutoPauseEnabled`, which treats nil as enabled.
