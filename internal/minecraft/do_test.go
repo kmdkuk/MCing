@@ -46,6 +46,10 @@ func newTestScheme(t *testing.T) *runtime.Scheme {
 func newTestMinecraft(name types.NamespacedName) *mcingv1alpha1.Minecraft {
 	return &mcingv1alpha1.Minecraft{
 		ObjectMeta: metav1.ObjectMeta{Name: name.Name, Namespace: name.Namespace},
+		Spec: mcingv1alpha1.MinecraftSpec{
+			Ops:       &mcingv1alpha1.Ops{},
+			Whitelist: &mcingv1alpha1.Whitelist{},
+		},
 	}
 }
 

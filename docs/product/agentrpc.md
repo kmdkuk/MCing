@@ -34,6 +34,7 @@
     - [TellResponse](#mcing-TellResponse)
   
     - [ServerState](#mcing-ServerState)
+    - [SyncMode](#mcing-SyncMode)
   
     - [Agent](#mcing-Agent)
   
@@ -338,6 +339,7 @@ SyncOpsRequest is the request message to exec /op or /deop via rcon
 | Field | Type | Label | Description |
 | ----- | ---- | ----- | ----------- |
 | users | [string](#string) | repeated |  |
+| mode | [SyncMode](#mcing-SyncMode) |  |  |
 
 
 
@@ -364,6 +366,7 @@ SyncWhitelistRequest is the request message to exec /whitelist via rcon
 | ----- | ---- | ----- | ----------- |
 | enabled | [bool](#bool) |  |  |
 | users | [string](#string) | repeated |  |
+| mode | [SyncMode](#mcing-SyncMode) |  |  |
 
 
 
@@ -429,6 +432,18 @@ ServerState is the state of the Minecraft server process.
 | SERVER_STATE_UNSPECIFIED | 0 |  |
 | SERVER_STATE_RUNNING | 1 | The process exists. This includes a server that is starting or stopping. |
 | SERVER_STATE_SLEEPING | 2 | lazymc has stopped the process. It starts when a player joins. |
+
+
+
+<a name="mcing-SyncMode"></a>
+
+### SyncMode
+SyncMode tells how a list of users is applied to the server.
+
+| Name | Number | Description |
+| ---- | ------ | ----------- |
+| SYNC_MODE_MERGE | 0 | Only add the users of the list. It is 0 on purpose: a controller that does not know the field must not remove users. |
+| SYNC_MODE_STRICT | 1 | Also remove the users who are not in the list. |
 
 
  

@@ -192,9 +192,13 @@ func (p *managerProcess) sync(ctx context.Context, mc *mcingv1alpha1.Minecraft, 
 }
 
 func (p *managerProcess) syncWhitelist(ctx context.Context, mc *mcingv1alpha1.Minecraft, agent agent.Conn) error {
+	if mc.Spec.Whitelist == nil {
+		return nil
+	}
 	in := &proto.SyncWhitelistRequest{
 		Enabled: mc.Spec.Whitelist.Enabled,
 		Users:   mc.Spec.Whitelist.Users,
+		Mode:    syncModeToProto(mc.Spec.Whitelist.Mode),
 	}
 	p.log.Info("syncWhitelist", "in", in)
 	_, err := agent.SyncWhitelist(ctx, in)
@@ -205,14 +209,26 @@ func (p *managerProcess) syncWhitelist(ctx context.Context, mc *mcingv1alpha1.Mi
 }
 
 func (p *managerProcess) syncOps(ctx context.Context, mc *mcingv1alpha1.Minecraft, agent agent.Conn) error {
+	if mc.Spec.Ops == nil {
+		return nil
+	}
 	in := &proto.SyncOpsRequest{
 		Users: mc.Spec.Ops.Users,
+		Mode:  syncModeToProto(mc.Spec.Ops.Mode),
 	}
 	_, err := agent.SyncOps(ctx, in)
 	if err != nil {
 		return err
 	}
 	return nil
+}
+
+// syncModeToProto returns MERGE for anything but Strict, so that an empty mode removes nobody.
+func syncModeToProto(mode mcingv1alpha1.SyncMode) proto.SyncMode {
+	if mode == mcingv1alpha1.SyncModeStrict {
+		return proto.SyncMode_SYNC_MODE_STRICT
+	}
+	return proto.SyncMode_SYNC_MODE_MERGE
 }
 
 func (p *managerProcess) Cancel() {

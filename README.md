@@ -35,10 +35,12 @@ metadata:
   name: minecraft-sample
 spec:
   # whitelist:
+  #   mode: Merge # or Strict, to also remove the players who are not listed
   #   enabled: true
   #   users:
   #     - <invite player name>
   # ops:
+  #   mode: Merge # or Strict, to also remove the players who are not listed
   #   users:
   #     - <operator player name>
   podTemplate:

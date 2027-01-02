@@ -29,7 +29,7 @@ The agent serves the same gRPC service on two listeners ([Why?](../adr/0008-mutu
 | Caller | RPC | Purpose |
 | ------ | --- | ------- |
 | `MinecraftManager` (controller) | `GetServerState` | Whether auto-pause has stopped the server process, for the [`Sleeping` condition](reconcile.md#status). No RCON |
-| `MinecraftManager` (controller) | `SyncWhitelist`, `SyncOps` | Apply `spec.whitelist` and `spec.ops` |
+| `MinecraftManager` (controller) | `SyncWhitelist`, `SyncOps` | Apply `spec.whitelist` and `spec.ops` with their mode. Not called for a field that is not set |
 | `MinecraftManager` (controller) | `GetPlayerList` | Players online, from `/list`, for [metrics](#metrics) |
 | `MinecraftManager` (controller) | `GetTickRate` | Ticks per second, from `/tps` or `/tick query`, for [metrics](#metrics). `Unimplemented` if the server has neither |
 | `MinecraftManager` (controller) | `GetStorageUsage` | Bytes of the blocks used in `/data`, for [metrics](#metrics). No RCON |
@@ -48,8 +48,10 @@ The controller copies the certificates of other clients to their namespaces, see
 
 `MinecraftManager.Update` starts one goroutine per `Minecraft` resource, and `MinecraftManager.Stop` cancels it. At every `--check-interval` the goroutine reads the latest resource, connects to the IP of Pod `mcing-<name>-0` over mutual TLS, [asks whether the server sleeps](#sleeping-servers), updates the player and tick rate metrics, syncs the whitelist and then the operators, and updates the storage metric last, with a deadline of half of the interval, because reading a slow volume can take long. The connection is created and closed at every sync, not reused, so a renewed client certificate and a new Pod IP are used from the next interval. A failure of one metric does not skip the others or the sync. An error is logged and retried at the next interval. `Reconcile` calls `Stop` when the resource is not found or is being deleted, which ends the goroutine and removes the metrics of the server. It also calls `Stop` while the server is [suspended](reconcile.md#suspend), because there is no Pod to connect to. [Why not in `Reconcile`?](../adr/0001-sync-players-outside-reconcile.md)
 
-- **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. If enabled, adds and removes the difference between the spec and `/whitelist list`.
-- **Operators**: adds and removes the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)
+- **Whitelist** (`pkg/server/sync.go`): switches the whitelist on or off if `white-list` in `/data/server.properties` differs from the spec. This does not depend on the mode. If enabled, applies the difference between the spec and `/whitelist list`.
+- **Operators**: applies the difference between the spec and `/data/ops.json`. [Why read the file?](../adr/0002-read-ops-json-for-operators.md)
+
+The agent computes the difference, so the request has the mode: `Merge` only adds users, `Strict` also removes them. Anything else, including no value, is `Merge`. If `spec.ops` or `spec.whitelist` is nil, MCing does not manage that list and sends no RPC. The sync reads no ConfigMap: `ops.json` and `whitelist.json` of `otherConfigMapName` are only copied at Pod start ([Config flow](config-flow.md)). [Why?](../adr/0017-spec-is-the-only-desired-state-of-players.md)
 
 ### Sleeping servers
 

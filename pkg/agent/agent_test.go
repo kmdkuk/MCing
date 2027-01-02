@@ -63,7 +63,11 @@ func callSyncOps(t *testing.T, f Factory, serverName string) error {
 	conn, err := f.New(ctx, "127.0.0.1", serverName)
 	require.NoError(t, err)
 	defer conn.Close()
-	_, err = conn.SyncOps(ctx, &proto.SyncOpsRequest{Users: nil}, grpc.WaitForReady(false))
+	_, err = conn.SyncOps(
+		ctx,
+		&proto.SyncOpsRequest{Users: nil, Mode: proto.SyncMode_SYNC_MODE_MERGE},
+		grpc.WaitForReady(false),
+	)
 	return err
 }
 

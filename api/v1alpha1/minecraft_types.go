@@ -1,8 +1,6 @@
 package v1alpha1
 
 import (
-	"maps"
-
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -38,12 +36,17 @@ type MinecraftSpec struct {
 	// +optional
 	ServiceTemplate *ServiceTemplate `json:"serviceTemplate,omitempty"`
 
-	// operators on server. exec /op or /deop
+	// Ops is the operators of the server. MCing runs `/op` and `/deop`.
+	// If not set, MCing does not manage the operators.
+	// +nullable
 	// +optional
-	Ops Ops `json:"ops,omitempty"`
+	Ops *Ops `json:"ops,omitempty"`
 
-	// whitelist
-	Whitelist Whitelist `json:"whitelist,omitempty"`
+	// Whitelist is the whitelist of the server. MCing runs `/whitelist`.
+	// If not set, MCing does not manage the whitelist.
+	// +nullable
+	// +optional
+	Whitelist *Whitelist `json:"whitelist,omitempty"`
 
 	// ServerPropertiesConfigMapName is a `ConfigMap` name of `server.properties`.
 	// +nullable
@@ -112,8 +115,26 @@ type AutoPause struct {
 	TimeoutSeconds int `json:"timeoutSeconds,omitempty"`
 }
 
+// SyncMode tells how a list of users is applied to the server.
+// +kubebuilder:validation:Enum=Merge;Strict
+type SyncMode string
+
+const (
+	// SyncModeMerge only adds the users of the list.
+	SyncModeMerge SyncMode = "Merge"
+	// SyncModeStrict also removes the users who are not in the list.
+	SyncModeStrict SyncMode = "Strict"
+)
+
 // Ops represents the ops.json file.
 type Ops struct {
+	// Mode tells how the list is applied. `Merge` only adds the users of the list.
+	// `Strict` also removes the users who are not in the list.
+	// With `Strict`, an empty list removes every operator.
+	// +optional
+	// +kubebuilder:default=Merge
+	Mode SyncMode `json:"mode,omitempty"`
+
 	// user name exec /op or /deop
 	// +optional
 	Users []string `json:"users,omitempty"`
@@ -121,6 +142,13 @@ type Ops struct {
 
 // Whitelist represents the whitelist.json file.
 type Whitelist struct {
+	// Mode tells how the list is applied. `Merge` only adds the users of the list.
+	// `Strict` also removes the users who are not in the list.
+	// `enabled` is applied in both modes.
+	// +optional
+	// +kubebuilder:default=Merge
+	Mode SyncMode `json:"mode,omitempty"`
+
 	// exec /whitelist on
 	Enabled bool `json:"enabled"`
 
@@ -144,22 +172,6 @@ type PodTemplateSpec struct {
 	Spec corev1.PodSpec `json:"spec"`
 }
 
-// ToCoreV1 converts the PodTemplateSpec to corev1.PodTemplateSpec.
-func (p *PodTemplateSpec) ToCoreV1() corev1.PodTemplateSpec {
-	podTemplateSpec := corev1.PodTemplateSpec{}
-	podTemplateSpec.Name = p.Name
-	if len(p.Labels) > 0 {
-		podTemplateSpec.Labels = make(map[string]string)
-		maps.Copy(podTemplateSpec.Labels, p.Labels)
-	}
-	if len(p.Annotations) > 0 {
-		podTemplateSpec.Annotations = make(map[string]string)
-		maps.Copy(podTemplateSpec.Annotations, p.Annotations)
-	}
-	podTemplateSpec.Spec = *p.Spec.DeepCopy()
-	return podTemplateSpec
-}
-
 // PersistentVolumeClaim is a user's request for and claim to a persistent volume.
 // This is slightly modified from corev1.PersistentVolumeClaim.
 type PersistentVolumeClaim struct {
@@ -168,27 +180,6 @@ type PersistentVolumeClaim struct {
 
 	// Spec defines the desired characteristics of a volume requested by a pod author.
 	Spec corev1.PersistentVolumeClaimSpec `json:"spec"`
-}
-
-// ToCoreV1 converts the PersistentVolumeClaim to corev1.PersistentVolumeClaim.
-func (p *PersistentVolumeClaim) ToCoreV1() corev1.PersistentVolumeClaim {
-	claim := corev1.PersistentVolumeClaim{}
-	claim.Name = p.Name
-	if len(p.Labels) > 0 {
-		claim.Labels = make(map[string]string)
-		maps.Copy(claim.Labels, p.Labels)
-	}
-	if len(p.Annotations) > 0 {
-		claim.Annotations = make(map[string]string)
-		maps.Copy(claim.Annotations, p.Annotations)
-	}
-	claim.Spec = *p.Spec.DeepCopy()
-	if claim.Spec.VolumeMode == nil {
-		modeFilesystem := corev1.PersistentVolumeFilesystem
-		claim.Spec.VolumeMode = &modeFilesystem
-	}
-	claim.Status.Phase = corev1.ClaimPending
-	return claim
 }
 
 // ServiceTemplate define the desired spec and annotations of Service.

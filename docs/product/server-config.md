@@ -52,6 +52,9 @@ data:
 
 These files are copied only when the Pod starts. Editing this ConfigMap does not reload a running server.
 
+`ops.json` and `whitelist.json` are only the initial lists of the Pod. If you set `spec.ops` or `spec.whitelist`, MCing applies it on top of them, and with the mode `Strict` it removes the players who are only in the file.
+To manage a list with these files or in game, do not set the field. See [Operators and whitelist](players.md).
+
 This ConfigMap must exist. Until MCing can read it, MCing does not create or update the generated ConfigMap and the rest of the resources, and retries with backoff. MCing does not watch this ConfigMap, so creating it later takes effect only at the next retry.
 
 > [!WARNING]
