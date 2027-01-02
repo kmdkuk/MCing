@@ -1,11 +1,16 @@
 package download
 
 import (
+	"archive/tar"
+	"bufio"
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -94,6 +99,7 @@ func NewDownloader(
 // Run executes the download workflow.
 // Once save-off may have been sent, save-on is always sent before Run returns,
 // even when the download fails or ctx is cancelled.
+// It is sent as soon as tar has ended, before the downloaded archive is validated.
 func (d *Downloader) Run(ctx context.Context) (retErr error) {
 	var mc mcingv1alpha1.Minecraft
 	err := d.k8sClient.Get(
@@ -119,6 +125,7 @@ func (d *Downloader) Run(ctx context.Context) (retErr error) {
 		disconnect()
 		return err
 	}
+	restoreAutoSave := func() error { return nil }
 	if sleeping {
 		klog.Warningf(
 			"Server appears to be sleeping (AutoPause enabled). Skipping backup preparation (save-off/save-all).",
@@ -129,15 +136,26 @@ func (d *Downloader) Run(ctx context.Context) (retErr error) {
 		if err != nil {
 			return err
 		}
+		// The deferred call reports the error of save-on, which is sent only once.
+		restoreAutoSave = sync.OnceValue(cleanup)
 		defer func() {
-			retErr = errors.Join(retErr, cleanup())
+			retErr = errors.Join(retErr, restoreAutoSave())
 		}()
 	}
 
-	return d.performDownload(ctx, mc.PodName(), BuildExcludes(mc.Spec.Backup.Excludes, d.Options.Excludes))
+	excludes := BuildExcludes(mc.Spec.Backup.Excludes, d.Options.Excludes)
+	tmpName, downloadErr := d.downloadArchive(ctx, mc.PodName(), excludes)
+	if downloadErr != nil {
+		return downloadErr
+	}
+	// Validating a large archive takes long and needs only the local file, so do not keep auto-save disabled.
+	_ = restoreAutoSave()
+	return d.publishArchive(ctx, tmpName)
 }
 
-func (d *Downloader) performDownload(ctx context.Context, podName string, excludes []string) error {
+// downloadArchive writes the archive of /data to a temporary file next to the output file and returns its name.
+// It leaves no file behind when it fails.
+func (d *Downloader) downloadArchive(ctx context.Context, podName string, excludes []string) (string, error) {
 	klog.Infof("Downloading data to %s...", d.Options.Output)
 	tarCmd := []string{"tar", "czf", "-", "-C", "/data"}
 	for _, ex := range excludes {
@@ -149,7 +167,7 @@ func (d *Downloader) performDownload(ctx context.Context, podName string, exclud
 	// so that a failed download neither leaves a partial archive nor destroys an existing file.
 	outFile, err := os.CreateTemp(filepath.Dir(d.Options.Output), "."+filepath.Base(d.Options.Output)+".*.tmp")
 	if err != nil {
-		return fmt.Errorf("failed to create a temporary file: %w", err)
+		return "", fmt.Errorf("failed to create a temporary file: %w", err)
 	}
 	tmpName := outFile.Name()
 
@@ -167,14 +185,99 @@ func (d *Downloader) performDownload(ctx context.Context, podName string, exclud
 	if err == nil {
 		err = closeErr
 	}
-	if err == nil {
-		err = os.Rename(tmpName, d.Options.Output)
-	}
 	if err != nil {
 		_ = os.Remove(tmpName)
+		return "", fmt.Errorf("failed to download data: %w", err)
+	}
+	return tmpName, nil
+}
+
+// publishArchive renames the temporary file to the output file if it holds a complete archive.
+// Otherwise it removes the temporary file.
+func (d *Downloader) publishArchive(ctx context.Context, tmpName string) error {
+	// After a successful rename, there is nothing left to remove.
+	defer func() { _ = os.Remove(tmpName) }()
+
+	// Exec can return nil although the end of the output was lost (kubernetes/kubernetes#142376).
+	klog.Info("Validating the downloaded archive...")
+	if err := validateArchive(ctx, tmpName); err != nil {
+		return fmt.Errorf("failed to validate the downloaded archive: %w", err)
+	}
+	if err := os.Rename(tmpName, d.Options.Output); err != nil {
 		return fmt.Errorf("failed to download data: %w", err)
 	}
 
 	klog.Info("Download completed successfully.")
 	return nil
+}
+
+// validateArchive reads the gzip compressed tar archive at path to its end and returns an error if it is incomplete.
+// It extracts nothing, and the memory that it needs does not grow with the size of the archive.
+func validateArchive(ctx context.Context, path string) (retErr error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		retErr = errors.Join(retErr, f.Close())
+	}()
+
+	// gzip takes no more than its stream from a bufio.Reader, so what follows the stream stays in br.
+	br := bufio.NewReader(&contextReader{ctx: ctx, r: f})
+	zr, err := gzip.NewReader(br)
+	if err != nil {
+		return fmt.Errorf("failed to read the gzip header: %w", err)
+	}
+	zr.Multistream(false)
+
+	tr := tar.NewReader(zr)
+	for {
+		// Next also reads the content of the previous entry, so it finds a truncated one.
+		_, err = tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("failed to read a tar entry: %w", err)
+		}
+	}
+	// The tar reader stops before the end of the gzip stream, and gzip checks the checksum and the size only there.
+	//nolint:gosec // G110: the data is discarded, and a size limit would reject large backups.
+	if _, err = io.Copy(io.Discard, zr); err != nil {
+		return fmt.Errorf("failed to read the gzip stream: %w", err)
+	}
+	if err = zr.Close(); err != nil {
+		return fmt.Errorf("failed to close the gzip stream: %w", err)
+	}
+	return checkPadding(br)
+}
+
+// checkPadding returns an error unless r holds nothing but zeros.
+// Some tar commands, such as bsdtar, pad the compressed output with zeros.
+func checkPadding(r io.ByteReader) error {
+	for {
+		b, err := r.ReadByte()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if b != 0 {
+			return errors.New("unexpected data after the gzip stream")
+		}
+	}
+}
+
+// contextReader reads from r until ctx is done, so that an interrupt also stops a long validation.
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c *contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
 }

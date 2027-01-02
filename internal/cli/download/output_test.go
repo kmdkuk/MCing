@@ -74,20 +74,35 @@ func TestDownloader_FailedDownloadKeepsExistingFile(t *testing.T) {
 }
 
 func TestDownloader_SuccessfulDownloadReplacesExistingFile(t *testing.T) {
-	dir := t.TempDir()
-	output := filepath.Join(dir, "test-output.tar.gz")
-	require.NoError(t, os.WriteFile(output, []byte("old"), 0o600))
+	tests := []struct {
+		name    string
+		archive []byte
+	}{
+		{name: "archive", archive: newArchive(t)},
+		{name: "archive of no files", archive: gzipBytes(t, make([]byte, tarRecordSize))},
+		// bsdtar pads the compressed output that it writes to a pipe.
+		{name: "zeros after the gzip stream", archive: append(newArchive(t), make([]byte, tarRecordSize)...)},
+		{name: "one zero after the gzip stream", archive: append(newArchive(t), 0)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			output := filepath.Join(dir, "test-output.tar.gz")
+			require.NoError(t, os.WriteFile(output, []byte("old"), 0o600))
 
-	mockKube := new(MockKubeExecutor)
-	d := NewDownloader(newTestOptions(output), newFakeClient(t, withAutoPause(newMinecraft(nil)), nil), mockKube)
-	expectSleepingTar(d, mockKube, "new", nil)
-	require.NoError(t, d.Run(context.Background()))
+			mockKube := new(MockKubeExecutor)
+			mc := withAutoPause(newMinecraft(nil))
+			d := NewDownloader(newTestOptions(output), newFakeClient(t, mc, nil), mockKube)
+			expectSleepingTar(d, mockKube, string(tt.archive), nil)
+			require.NoError(t, d.Run(context.Background()))
 
-	got, err := os.ReadFile(output)
-	require.NoError(t, err)
-	require.Equal(t, "new", string(got))
-	requireNoTempFiles(t, dir, "test-output.tar.gz")
-	mockKube.AssertExpectations(t)
+			got, err := os.ReadFile(output)
+			require.NoError(t, err)
+			require.Equal(t, tt.archive, got, "the downloaded bytes must be kept as they are")
+			requireNoTempFiles(t, dir, "test-output.tar.gz")
+			mockKube.AssertExpectations(t)
+		})
+	}
 }
 
 func TestDownloader_StatefulSetNotFound(t *testing.T) {
