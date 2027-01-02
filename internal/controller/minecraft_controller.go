@@ -35,8 +35,10 @@ type MinecraftReconciler struct {
 }
 
 // NewMinecraftReconciler returns a new MinecraftReconciler.
+// apiReader reads the Secrets that are not in the cache of client. See NewCacheOptions.
 func NewMinecraftReconciler(
 	client client.Client,
+	apiReader client.Reader,
 	log logr.Logger,
 	scheme *runtime.Scheme,
 	initImageName, agentImageName string,
@@ -46,7 +48,7 @@ func NewMinecraftReconciler(
 ) *MinecraftReconciler {
 	l := log.WithName("Minecraft")
 	return &MinecraftReconciler{
-		Client:           client,
+		Client:           &secretClient{Client: client, live: apiReader},
 		log:              l,
 		scheme:           scheme,
 		initImageName:    initImageName,
@@ -64,7 +66,7 @@ func NewMinecraftReconciler(
 //+kubebuilder:rbac:groups=core,resources=pods,verbs=get;list;watch
 //+kubebuilder:rbac:groups=core,resources=services,verbs=get;list;watch;create;update;patch;delete
 //+kubebuilder:rbac:groups=core,resources=configmaps,verbs=get;list;watch;create;update;patch;delete
-//+kubebuilder:rbac:groups=core,resources=secrets,verbs=get;list;watch;create;update;patch;delete
+//+kubebuilder:rbac:groups=core,resources=secrets,verbs=get;list;watch;create;update;delete
 //+kubebuilder:rbac:groups=cert-manager.io,namespace=system,roleName=agent-cert-role,resources=certificates,verbs=get;create;update;patch;delete
 
 // Reconcile implements Reconciler interface.

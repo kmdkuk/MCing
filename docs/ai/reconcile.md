@@ -12,6 +12,7 @@ related:
   - internal/controller/minecraft_address.go
   - internal/controller/minecraft_agent_cert.go
   - internal/controller/agent_client_controller.go
+  - internal/controller/secret_cache.go
   - api/v1alpha1/minecraft_validation.go
   - api/v1alpha1/minecraft_webhook.go
 update_when: the order of reconciliation, created resources, watched objects, validation rules, or webhook behavior change
@@ -129,6 +130,12 @@ The address is not set for a `ClusterIP` Service without mc-router, or while the
 - With mc-router enabled, changes of the Service `mc-router`, mapped to every `Minecraft` resource. An update passes only if the port that players connect to changes
 - Changes of a Secret in the controller namespace with the labels `mcing.kmdkuk.com/minecraft-namespace` and `mcing.kmdkuk.com/minecraft-name`, which cert-manager issues for mcing-agent
 - Changes of the ConfigMap named in `serverPropertiesConfigMapName`. The one named in `otherConfigMapName` is not watched
+
+## Cache of Secrets
+
+`NewCacheOptions` in `secret_cache.go` limits the Secrets in the cache of the manager: all of them in the controller namespace, and elsewhere only those with the label `app.kubernetes.io/created-by=mcing-controller`. Put this label on every Secret that the controller creates in another namespace, or its changes trigger nothing.
+
+Both reconcilers of Secrets use `secretClient`, whose `Get` reads from the API server when the Secret is not in the cache. `List` reads only the cache. [Why?](../adr/0021-cache-only-managed-secrets.md)
 
 ## Clients of mcing-agent
 

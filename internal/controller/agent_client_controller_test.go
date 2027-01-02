@@ -41,11 +41,13 @@ var _ = Describe("AgentClientReconciler", func() {
 			Scheme:         scheme,
 			LeaderElection: false,
 			Metrics:        metricsserver.Options{BindAddress: "0"},
-			Cache:          cache.Options{DefaultNamespaces: cacheNamespaces},
+			Cache:          cache.Options{ByObject: secretCacheByObject(cacheNamespaces, certNS)},
 			Controller:     config.Controller{SkipNameValidation: new(true)},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(NewAgentClientReconciler(mgr.GetClient(), ctrl.Log, certNS).SetupWithManager(mgr)).To(Succeed())
+		Expect(
+			NewAgentClientReconciler(mgr.GetClient(), mgr.GetAPIReader(), ctrl.Log, certNS).SetupWithManager(mgr),
+		).To(Succeed())
 
 		mgrCtx, mgrCancel := context.WithCancel(context.Background())
 		DeferCleanup(func() {
@@ -129,6 +131,25 @@ var _ = Describe("AgentClientReconciler", func() {
 
 		// Then: the copy is deleted
 		expectNoSecret(ctx, clientA, source)
+	})
+
+	It("should label a copy again after it left the cache", func() {
+		// Given: a copy
+		source := createSource()
+		expectCopy(ctx, clientA, source)
+
+		// When: the label that the cache selects is removed
+		s, err := getSecret(ctx, clientA, name)
+		Expect(err).NotTo(HaveOccurred())
+		delete(s.Labels, constants.LabelAppCreatedBy)
+		Expect(k8sClient.Update(ctx, s)).To(Succeed())
+
+		// Then: the controller finds the copy in the API server and adds the label
+		Eventually(func(g Gomega) {
+			s, err := getSecret(ctx, clientA, name)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(s.Labels).To(HaveKeyWithValue(constants.LabelAppCreatedBy, constants.ControllerName))
+		}).Should(Succeed())
 	})
 
 	It("should restore a deleted or changed copy", func() {
@@ -256,7 +277,7 @@ var _ = Describe("AgentClientReconciler without the namespace of the client", fu
 		ensureNamespace(ctx, certNS)
 		source := makeIssuedSecret(certNS, name, target, clientCertificateOptions("sabawner"))
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
-		r := NewAgentClientReconciler(k8sClient, ctrl.Log, certNS)
+		r := NewAgentClientReconciler(k8sClient, k8sClient, ctrl.Log, certNS)
 		req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: certNS, Name: name}}
 
 		// When: it is reconciled

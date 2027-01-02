@@ -9,6 +9,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	"github.com/kmdkuk/mcing/pkg/config"
 	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
@@ -25,6 +26,7 @@ func (r *MinecraftReconciler) reconcileRconSecret(ctx context.Context, mc *mcing
 	secret.Namespace = mc.Namespace
 	secret.Name = secretName
 	result, err := ctrl.CreateOrUpdate(ctx, r.Client, secret, func() error {
+		secret.Labels = config.MergeMap(secret.Labels, labelSet(mc, constants.AppComponentServer))
 		if secret.Data == nil {
 			secret.Data = make(map[string][]byte)
 		}

@@ -142,7 +142,7 @@ func TestValidateClientCertificate(t *testing.T) {
 func TestMapAgentClientSecret(t *testing.T) {
 	t.Parallel()
 
-	r := NewAgentClientReconciler(nil, ctrl.Log, "mcing-system")
+	r := NewAgentClientReconciler(nil, nil, ctrl.Log, "mcing-system")
 	want := []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: "mcing-system", Name: "secret"}}}
 	source := map[string]string{constants.LabelAgentClientNamespace: "user-ns"}
 	copied := map[string]string{constants.LabelAgentClientCopy: "true"}
