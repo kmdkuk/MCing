@@ -36,6 +36,8 @@ The agent serves the same gRPC service on two listeners ([Why?](../adr/0008-mutu
 | `kubectl mcing download` | `GetServerState`, then `SaveOff`, `SaveAllFlush`, `SaveOn` unless the server sleeps | Consistent backup |
 | `mcing-agent client stop` (`preStop` hook of `minecraft`) | `Stop` | [Graceful shutdown](../product/shutdown.md) |
 
+`SaveOff` returns `FailedPrecondition` only if it did not send `save-off`, because there is no RCON connection. `kubectl mcing download` then sends no `save-on`. After any other error of `SaveOff`, it sends `save-on`, because the server may have received `save-off`. [Why this code?](../adr/0018-failed-precondition-when-save-off-is-not-sent.md)
+
 Nothing in this repository calls `Reload`; the agent's own [watcher](config-flow.md) executes `/reload` directly. Nothing in this repository calls `Kick`, `Say` or `Tell` either, except the end-to-end tests; they are for other clients of the agent. [Why one RPC for each operation?](../adr/0009-purpose-specific-agent-rpcs.md)
 
 ## Authorization

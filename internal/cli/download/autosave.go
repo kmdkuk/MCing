@@ -7,6 +7,8 @@ import (
 	"os"
 	"time"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"k8s.io/klog/v2"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
@@ -16,6 +18,9 @@ import (
 
 // saveOnTimeout bounds the time spent re-enabling auto-save after the main context is cancelled.
 const saveOnTimeout = 30 * time.Second
+
+// ErrNotAcceptingCommands is returned when save-off was not sent, because the server does not accept commands.
+var ErrNotAcceptingCommands = errors.New("server does not accept commands")
 
 // connectAgent connects to mcing-agent of the server.
 // It returns a function that closes the connection.
@@ -51,7 +56,7 @@ func (d *Downloader) connectAgent(
 
 // setupBackup disables auto-save and flushes the world to disk through the agent.
 // It returns a cleanup function that re-enables auto-save and calls disconnect.
-// If it fails after save-off was sent, it re-enables auto-save before returning.
+// If it fails, it re-enables auto-save before returning, unless save-off was certainly not sent.
 func (d *Downloader) setupBackup(
 	ctx context.Context,
 	mc *mcingv1alpha1.Minecraft,
@@ -66,9 +71,14 @@ func (d *Downloader) setupBackup(
 		return err
 	}
 
-	// From here on, the server may have received save-off even if the call returns an error,
-	// for example when ctx is cancelled. So every failure re-enables auto-save.
 	if err := d.prepareBackup(ctx, agentClient); err != nil {
+		if errors.Is(err, ErrNotAcceptingCommands) {
+			// Auto-save is unchanged, so there is nothing to re-enable.
+			disconnect()
+			return nil, err
+		}
+		// The server may have received save-off even if the call returned an error,
+		// for example when ctx is cancelled. So every other failure re-enables auto-save.
 		return nil, errors.Join(err, cleanup())
 	}
 
@@ -78,6 +88,14 @@ func (d *Downloader) setupBackup(
 func (d *Downloader) prepareBackup(ctx context.Context, client agent.AgentClient) error {
 	klog.Info("Disabling auto-save...")
 	if _, err := client.SaveOff(ctx, &agent.SaveOffRequest{}); err != nil {
+		// The agent returns this code only if it did not send save-off. An older agent returns Unknown.
+		if status.Code(err) == codes.FailedPrecondition {
+			return fmt.Errorf(
+				"%w, so auto-save is unchanged and nothing was downloaded; "+
+					"the server may still be starting, try again later: %w",
+				ErrNotAcceptingCommands, err,
+			)
+		}
 		return fmt.Errorf("failed to execute save-off: %w", err)
 	}
 
