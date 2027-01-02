@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"fmt"
 
 	. "github.com/onsi/ginkgo/v2" //nolint:revive // dot imports for tests
 	. "github.com/onsi/gomega"    //nolint:revive // dot imports for tests
@@ -79,22 +78,16 @@ var _ = Describe("Minecraft status", func() {
 		mc *mcingv1alpha1.Minecraft, condType string, status metav1.ConditionStatus, reason string,
 	) {
 		GinkgoHelper()
-		Eventually(func() error {
+		Eventually(func(g Gomega) {
 			got := &mcingv1alpha1.Minecraft{}
-			if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got); err != nil {
-				return err
-			}
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got)).To(Succeed())
 			cond := meta.FindStatusCondition(got.Status.Conditions, condType)
-			if cond == nil {
-				return fmt.Errorf("condition %s is not set", condType)
-			}
-			if cond.Status != status || cond.Reason != reason {
-				return fmt.Errorf("condition is %s/%s, want %s/%s", cond.Status, cond.Reason, status, reason)
-			}
-			if cond.ObservedGeneration != got.Generation {
-				return fmt.Errorf("observedGeneration is %d, want %d", cond.ObservedGeneration, got.Generation)
-			}
-			return nil
+			g.Expect(cond).NotTo(BeNil(), "condition %s is not set", condType)
+			g.Expect(cond).To(And(
+				HaveField("Status", status),
+				HaveField("Reason", reason),
+				HaveField("ObservedGeneration", got.Generation),
+			), "actual condition: %+v", cond)
 		}).Should(Succeed())
 	}
 
