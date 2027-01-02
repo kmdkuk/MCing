@@ -389,6 +389,14 @@ linters:
       # Default: 30
       max-func-lines: 0
 
+    nestif:
+      # Minimal complexity of nested if statements to report.
+      # Set explicitly so that the threshold does not depend on the upstream default.
+      # 1 was measured and rejected: it reported 41 blocks, most of them idiomatic error handling.
+      # See docs/ai/go-style.md for what this does not catch.
+      # Default: 5
+      min-complexity: 4
+
     nolintlint:
       # Exclude following linters from requiring an explanation.
       # Default: []
@@ -420,6 +428,9 @@ linters:
         - name: file-length-limit
           arguments:
             - max: 300
+        # Report `if c { ... } else { ...; return }`, which reads better with the condition inverted.
+        # Not one of the default rules.
+        - name: early-return
 
     rowserrcheck:
       # database/sql is always checked.

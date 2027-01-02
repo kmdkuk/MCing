@@ -20,6 +20,7 @@
 # Rules
 
 - Write docs, code comments, commits and PRs in English
+- When writing Go, even in one file, follow [Go style](docs/ai/go-style.md)
 - Do not edit generated files by hand or read them in full. See the list in [Generated files](docs/ai/codegen.md)
 - If a Git hook fails, fix the cause (for example `PATH`). Do not skip it with `--no-verify`
 - Install tools with aqua (`aqua.yaml`)
