@@ -67,7 +67,22 @@ $ kubectl get minecraft minecraft-sample -o jsonpath='{.status.conditions[?(@.ty
 | Status | Reason | Meaning |
 | ------ | ------ | ------- |
 | `True` | `Manual` | `spec.suspend` is `true` and the Pod has stopped |
-| `False` | `Suspending` | `spec.suspend` is `true` and the Pod is still stopping |
+| `True` | `Restore` | The annotation `mcing.kmdkuk.com/suspend` is `"true"` and the Pod has stopped. See [The restore lock](#the-restore-lock) |
+| `False` | `Suspending` | The server is asked to stop and its Pod is still stopping. The message tells whether `spec.suspend` or the annotation asked for it |
 | `False` | `NotSuspended` | The server runs |
 
-The controller never changes `spec.suspend`. Future features that stop a server by themselves will report their own reason in this condition, and will not resume a server that you suspended.
+The controller never changes `spec.suspend` or the annotation.
+
+## The restore lock
+
+The annotation `mcing.kmdkuk.com/suspend: "true"` on the `Minecraft` resource also stops the server. It is a lock for restoring a backup: it keeps the server stopped while something writes to the volume, without changing `spec.suspend`. Use `spec.suspend` to stop a server for any other purpose.
+
+Set it before you write to the volume by hand, and remove it when you have finished:
+
+```console
+$ kubectl annotate minecraft minecraft-sample -n default mcing.kmdkuk.com/suspend=true
+$ kubectl wait minecraft/minecraft-sample -n default --for=condition=Suspended
+$ kubectl annotate minecraft minecraft-sample -n default mcing.kmdkuk.com/suspend-
+```
+
+The server stays stopped while either the annotation or `spec.suspend` asks for it. If both do, the reason is `Restore`, and it becomes `Manual` when the annotation is removed.

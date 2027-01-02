@@ -8,6 +8,10 @@ const (
 	// AnnotationRestartRequestedAt records on a server Pod the restart request that it started with.
 	AnnotationRestartRequestedAt = MetaPrefix + "restart-requested-at"
 
+	// AnnotationSuspend on a Minecraft resource stops its server while the value is "true".
+	// It is the lock of a restore. The controller only reads it.
+	AnnotationSuspend = MetaPrefix + "suspend"
+
 	LabelAppInstance  = "app.kubernetes.io/instance"
 	LabelAppName      = "app.kubernetes.io/name"
 	LabelAppComponent = "app.kubernetes.io/component"

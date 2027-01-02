@@ -1,6 +1,10 @@
 package v1alpha1
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/kmdkuk/mcing/pkg/constants"
+)
 
 // PrefixedName returns the prefixed name.
 func (m *Minecraft) PrefixedName() string {
@@ -10,6 +14,15 @@ func (m *Minecraft) PrefixedName() string {
 // PodName returns the pod name.
 func (m *Minecraft) PodName() string {
 	return m.PrefixedName() + "-0"
+}
+
+// DataClaimName returns the name of the PersistentVolumeClaim that the server mounts at /data.
+// Unless the user names an existing claim, the StatefulSet creates it and names it after its claim template and Pod.
+func (m *Minecraft) DataClaimName() string {
+	if m.Spec.ExistingDataClaimName != nil {
+		return *m.Spec.ExistingDataClaimName
+	}
+	return constants.DataVolumeName + "-" + m.PodName()
 }
 
 // HeadlessServiceName returns the headless service name.

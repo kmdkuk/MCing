@@ -32,6 +32,28 @@ func TestMinecraft_PodName(t *testing.T) {
 	}
 }
 
+func TestMinecraft_DataClaimName(t *testing.T) {
+	tests := []struct {
+		name          string
+		existingClaim *string
+		want          string
+	}{
+		{name: "claim template", existingClaim: nil, want: "minecraft-data-mcing-test-0"},
+		{name: "existing claim", existingClaim: new("world-data"), want: "world-data"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := &Minecraft{
+				ObjectMeta: metav1.ObjectMeta{Name: "test"},
+				Spec:       MinecraftSpec{ExistingDataClaimName: tt.existingClaim},
+			}
+			if got := m.DataClaimName(); got != tt.want {
+				t.Errorf("Minecraft.DataClaimName() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestMinecraft_HeadlessServiceName(t *testing.T) {
 	m := &Minecraft{
 		ObjectMeta: metav1.ObjectMeta{

@@ -24,7 +24,7 @@ Each actor records its request in its own place:
 | Controller, for idle servers | `status`, written only by the controller | `Idle` |
 | `kubectl mcing restore` | Annotation `mcing.kmdkuk.com/suspend`, removed when the restore ends | `Restore` |
 
-The controller stops the server if any of them asks for it, and only these actors change their own place. The `Suspended` condition in `status.conditions` reports whether the server is suspended and which request wins. Only `spec.suspend` and the reason `Manual` exist now; the others are added with their features.
+The controller stops the server if any of them asks for it, and only these actors change their own place. The `Suspended` condition in `status.conditions` reports whether the server is suspended and which request wins. The annotation wins over `spec.suspend`, so that a lock, even one left behind, is visible. While the Pod is still stopping, the reason is `Suspending` and the message names the request ([#1172](https://github.com/kmdkuk/MCing/issues/1172)). The reason `Idle` does not exist yet; it is added with its feature.
 
 ## Reason
 
