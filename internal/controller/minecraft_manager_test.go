@@ -19,8 +19,10 @@ var _ = Describe("Stopping the periodic sync", func() {
 		for _, o := range objs {
 			builder = builder.WithObjects(o)
 		}
+		c := builder.Build()
 		return NewMinecraftReconciler(
-			builder.Build(),
+			c,
+			c,
 			ctrl.Log.WithName("controllers"),
 			scheme,
 			"init",

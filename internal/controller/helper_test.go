@@ -29,6 +29,16 @@ func runMinecraftController(namespace string, gatewayConfig GatewayConfig) *mock
 	return runMinecraftControllerWith(namespace, namespace, gatewayConfig, true)
 }
 
+// secretCacheByObject caches Secrets as NewCacheOptions does, but only in namespaces.
+func secretCacheByObject(namespaces map[string]cache.Config, certNamespace string) map[client.Object]cache.ByObject {
+	secrets := make(map[string]cache.Config, len(namespaces))
+	for ns := range namespaces {
+		secrets[ns] = cache.Config{LabelSelector: managedSecretSelector()}
+	}
+	secrets[certNamespace] = cache.Config{}
+	return map[client.Object]cache.ByObject{&corev1.Secret{}: {Namespaces: secrets}}
+}
+
 // runMinecraftControllerWith is runMinecraftController with the namespace of the controller, certNamespace,
 // where the Certificates and the issued Secrets are. It can also leave out the fake issuer,
 // to test what happens before cert-manager issues the certificate of mcing-agent.
@@ -66,6 +76,7 @@ func runMinecraftControllerWith(
 			// Ignore objects left in other namespaces by specs that use a different GatewayConfig.
 			Cache: cache.Options{
 				DefaultNamespaces: cacheNamespaces,
+				ByObject:          secretCacheByObject(cacheNamespaces, certNamespace),
 			},
 			Controller: config.Controller{
 				SkipNameValidation: new(true),
@@ -77,6 +88,7 @@ func runMinecraftControllerWith(
 
 		r := NewMinecraftReconciler(
 			mgr.GetClient(),
+			mgr.GetAPIReader(),
 			ctrl.Log.WithName("controllers"),
 			mgr.GetScheme(),
 			"ghcr.io/kmdkuk/mcing-init:"+strings.TrimPrefix(version.Version, "v"),

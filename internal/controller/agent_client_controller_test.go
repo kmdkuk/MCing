@@ -41,11 +41,13 @@ var _ = Describe("AgentClientReconciler", func() {
 			Scheme:         scheme,
 			LeaderElection: false,
 			Metrics:        metricsserver.Options{BindAddress: "0"},
-			Cache:          cache.Options{DefaultNamespaces: cacheNamespaces},
+			Cache:          cache.Options{ByObject: secretCacheByObject(cacheNamespaces, certNS)},
 			Controller:     config.Controller{SkipNameValidation: new(true)},
 		})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(NewAgentClientReconciler(mgr.GetClient(), ctrl.Log, certNS).SetupWithManager(mgr)).To(Succeed())
+		Expect(
+			NewAgentClientReconciler(mgr.GetClient(), mgr.GetAPIReader(), ctrl.Log, certNS).SetupWithManager(mgr),
+		).To(Succeed())
 
 		mgrCtx, mgrCancel := context.WithCancel(context.Background())
 		DeferCleanup(func() {
@@ -256,7 +258,7 @@ var _ = Describe("AgentClientReconciler without the namespace of the client", fu
 		ensureNamespace(ctx, certNS)
 		source := makeIssuedSecret(certNS, name, target, clientCertificateOptions("sabawner"))
 		Expect(k8sClient.Create(ctx, source)).To(Succeed())
-		r := NewAgentClientReconciler(k8sClient, ctrl.Log, certNS)
+		r := NewAgentClientReconciler(k8sClient, k8sClient, ctrl.Log, certNS)
 		req := ctrl.Request{NamespacedName: types.NamespacedName{Namespace: certNS, Name: name}}
 
 		// When: it is reconciled

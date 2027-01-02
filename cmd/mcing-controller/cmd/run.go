@@ -76,8 +76,15 @@ func subMain(config Config) error {
 		TLSOpts: webhookTLSOpts,
 	})
 
+	af, agentCertNamespace, err := setupAgentTLS(config)
+	if err != nil {
+		setupLog.Error(err, "unable to set up TLS for mcing-agent")
+		return err
+	}
+
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:                 scheme,
+		Cache:                  controller.NewCacheOptions(agentCertNamespace),
 		Metrics:                metricsOptions,
 		WebhookServer:          webhookServer,
 		HealthProbeBindAddress: config.probeAddr,
@@ -86,12 +93,6 @@ func subMain(config Config) error {
 	})
 	if err != nil {
 		setupLog.Error(err, "unable to start manager")
-		return err
-	}
-
-	af, agentCertNamespace, err := setupAgentTLS(config)
-	if err != nil {
-		setupLog.Error(err, "unable to set up TLS for mcing-agent")
 		return err
 	}
 
@@ -108,6 +109,7 @@ func subMain(config Config) error {
 
 	if err = controller.NewMinecraftReconciler(
 		mgr.GetClient(),
+		mgr.GetAPIReader(),
 		ctrl.Log.WithName("controllers"),
 		mgr.GetScheme(),
 		config.initImageName,
@@ -125,6 +127,7 @@ func subMain(config Config) error {
 
 	if err = controller.NewAgentClientReconciler(
 		mgr.GetClient(),
+		mgr.GetAPIReader(),
 		ctrl.Log.WithName("controllers"),
 		agentCertNamespace,
 	).SetupWithManager(mgr); err != nil {

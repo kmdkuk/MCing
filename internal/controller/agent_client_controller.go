@@ -45,14 +45,16 @@ type AgentClientReconciler struct {
 }
 
 // NewAgentClientReconciler returns a new AgentClientReconciler.
+// apiReader reads the Secrets that are not in the cache of client. See NewCacheOptions.
 // certNamespace is the namespace where the Certificates and the issued Secrets are.
 func NewAgentClientReconciler(
 	client client.Client,
+	apiReader client.Reader,
 	log logr.Logger,
 	certNamespace string,
 ) *AgentClientReconciler {
 	return &AgentClientReconciler{
-		Client:        client,
+		Client:        &secretClient{Client: client, live: apiReader},
 		log:           log.WithName("AgentClient"),
 		certNamespace: certNamespace,
 	}

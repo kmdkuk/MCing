@@ -2,8 +2,9 @@
 related:
   - internal/controller/
   - pkg/constants/constants.go
+  - config/rbac/role.yaml
   - Dockerfile
-update_when: containers, images, ports, or the resources created by the controller change
+update_when: containers, images, ports, the resources created by the controller, or its permission for Secrets change
 -->
 
 # Architecture
@@ -133,6 +134,20 @@ A finalizer on the `Minecraft` deletes the Certificate and its Secret in `mcing-
 - `kubectl mcing download` uses port-forward to the port 9081 without TLS, which listens only on `127.0.0.1`
   inside the Pod. Kubernetes RBAC for `pods/portforward` authorizes it.
   The `preStop` hook of the `minecraft` container uses the same port
+
+## Access to Secrets
+
+The controller can read, create, update and delete Secrets in every namespace, through the ClusterRole `mcing-manager-role` (`<fullname>-manager-role` with Helm).
+It needs this because a `Minecraft` can be in any namespace, and the controller writes these Secrets:
+
+| Secret | Namespace |
+| ------ | --------- |
+| `mcing-<name>-rcon-password` | That of the `Minecraft`. See [RCON](rcon.md) |
+| `mcing-<name>-agent-tls` | That of the `Minecraft` |
+| Copies of the certificates of [clients](agent-clients.md) | Those of the clients |
+
+Outside its own namespace, the controller keeps only the Secrets with the label `app.kubernetes.io/created-by=mcing-controller` in memory, and not those of other applications.
+This does not limit its permission, because Kubernetes RBAC cannot restrict access by label. Whoever can use the ServiceAccount of the controller can read and change every Secret in the cluster, so protect its namespace.
 
 [cert-manager]: https://cert-manager.io/
 [lazymc]: https://github.com/timvisee/lazymc
