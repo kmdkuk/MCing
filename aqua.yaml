@@ -8,7 +8,7 @@ registries:
 packages:
   # Use the middle of the supported Kubernetes versions: kubectl supports servers within one minor version.
   - name: kubernetes/kubectl@v1.36.8
-  - name: kubernetes-sigs/kubebuilder@v4.16.0
+  - name: kubernetes-sigs/kubebuilder@v4.17.0
   - name: kubernetes-sigs/kustomize@kustomize/v5.8.3
   - name: kubernetes-sigs/kind@v0.33.0
   - name: tilt-dev/tilt@v0.38.0
