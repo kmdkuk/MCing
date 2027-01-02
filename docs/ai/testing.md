@@ -48,6 +48,8 @@ go test ./internal/controller/ -ginkgo.focus 'RCON Secret'
 - Cover failure cases as well as successes
 - Describe each step with `// Given:`, `// When:` and `// Then:` comments
 - Put mocks in `mock_test.go` of the package
+- When a function polled by `Eventually` or `Consistently` checks something, take `g Gomega` and assert with matchers. Do not compare by hand and build an error
+- When it yields a single value, such as an error or a bool, return the value and match it: `Eventually(func() error { return k8sClient.Get(...) }).Should(Succeed())`
 
 ### Specs for MinecraftReconciler
 
