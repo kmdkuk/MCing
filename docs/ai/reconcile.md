@@ -54,9 +54,9 @@ With `volumeClaimTemplates`, the StatefulSet creates the claim `minecraft-data-m
 
 ## Suspend
 
-`suspendReason` in `minecraft_suspend.go` decides whether the server must be stopped and the reason of the `Suspended` condition. Only `spec.suspend` (reason `Manual`) exists now. Automatic suspension and the lock of restore will add their own sources there, without writing the spec. [Why split by actor?](../adr/0003-split-suspend-by-actor.md)
+`suspendReason` in `minecraft_suspend.go` decides whether the server must be stopped and the reason of the `Suspended` condition. It checks the annotation `mcing.kmdkuk.com/suspend: "true"`, the lock of a restore (reason `Restore`), and then `spec.suspend` (reason `Manual`). The controller writes neither. Automatic suspension will add its own source there. [Why split by actor?](../adr/0003-split-suspend-by-actor.md)
 
-The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`. The deletion of the Pod triggers the reconcile that sets it to `True`, through the Pod watch.
+The condition is `True` only when Pod `mcing-<name>-0` is gone. Until then the reason is `Suspending`, and the message names the source. The deletion of the Pod triggers the reconcile that sets it to `True`, through the Pod watch.
 
 The condition is written with a merge patch of the status subresource, only when it changes. `status.conditions` is a list of `metav1.Condition` keyed by `type`; add other conditions to it.
 

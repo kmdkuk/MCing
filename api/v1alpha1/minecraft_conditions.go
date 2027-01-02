@@ -33,7 +33,11 @@ const (
 const (
 	// SuspendedReasonManual means that spec.suspend is true and the server has stopped.
 	SuspendedReasonManual = "Manual"
+	// SuspendedReasonRestore means that the annotation mcing.kmdkuk.com/suspend, the lock of a restore,
+	// is "true" and the server has stopped. It takes precedence over SuspendedReasonManual.
+	SuspendedReasonRestore = "Restore"
 	// SuspendedReasonSuspending means that the server is asked to stop and its Pod still exists.
+	// The message tells what asked for it.
 	SuspendedReasonSuspending = "Suspending"
 	// SuspendedReasonNotSuspended means that nothing suspends the server.
 	SuspendedReasonNotSuspended = "NotSuspended"

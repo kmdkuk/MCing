@@ -93,7 +93,8 @@ func (p *managerProcess) setSleeping(
 	pod *corev1.Pod,
 	state sleepingState,
 ) error {
-	if mc.Spec.Suspend || !mc.AutoPauseEnabled() || (pod != nil && pod.DeletionTimestamp != nil) {
+	suspended := mc.RestoreLocked() || mc.Spec.Suspend
+	if suspended || !mc.AutoPauseEnabled() || (pod != nil && pod.DeletionTimestamp != nil) {
 		return nil
 	}
 	updated := mc.DeepCopy()

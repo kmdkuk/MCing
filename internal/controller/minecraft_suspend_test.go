@@ -15,58 +15,6 @@ import (
 	"github.com/kmdkuk/mcing/pkg/constants"
 )
 
-var _ = DescribeTable(
-	"suspendedCondition",
-	func(suspend, podExists bool, wantStatus metav1.ConditionStatus, wantReason string, wantReplicas int32) {
-		// Given: a Minecraft resource with spec.suspend set
-		mc := makeMinecraft("test", "default")
-		mc.Generation = 3
-		mc.Spec.Suspend = suspend
-
-		// When: the condition and the replicas are computed
-		cond := suspendedCondition(mc, podExists)
-
-		// Then: they follow spec.suspend
-		Expect(cond.Type).To(Equal(mcingv1alpha1.ConditionSuspended))
-		Expect(cond.Status).To(Equal(wantStatus))
-		Expect(cond.Reason).To(Equal(wantReason))
-		Expect(cond.ObservedGeneration).To(Equal(int64(3)))
-		Expect(desiredReplicas(mc, nil)).To(Equal(wantReplicas))
-	},
-	Entry(
-		"not suspended, pod exists",
-		false,
-		true,
-		metav1.ConditionFalse,
-		mcingv1alpha1.SuspendedReasonNotSuspended,
-		int32(1),
-	),
-	Entry(
-		"not suspended, no pod",
-		false,
-		false,
-		metav1.ConditionFalse,
-		mcingv1alpha1.SuspendedReasonNotSuspended,
-		int32(1),
-	),
-	Entry(
-		"suspended by spec, pod exists",
-		true,
-		true,
-		metav1.ConditionFalse,
-		mcingv1alpha1.SuspendedReasonSuspending,
-		int32(0),
-	),
-	Entry(
-		"suspended by spec, no pod",
-		true,
-		false,
-		metav1.ConditionTrue,
-		mcingv1alpha1.SuspendedReasonManual,
-		int32(0),
-	),
-)
-
 var _ = Describe("Minecraft suspend", func() {
 	const namespace = "test-suspend"
 
@@ -98,6 +46,19 @@ var _ = Describe("Minecraft suspend", func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got)).To(Succeed())
 		base := got.DeepCopy()
 		got.Spec.Suspend = suspend
+		Expect(k8sClient.Patch(ctx, got, client.MergeFrom(base))).To(Succeed())
+	}
+
+	setAnnotation := func(mc *mcingv1alpha1.Minecraft, locked bool) {
+		GinkgoHelper()
+		got := &mcingv1alpha1.Minecraft{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(mc), got)).To(Succeed())
+		base := got.DeepCopy()
+		if locked {
+			metav1.SetMetaDataAnnotation(&got.ObjectMeta, constants.AnnotationSuspend, "true")
+		} else {
+			delete(got.Annotations, constants.AnnotationSuspend)
+		}
 		Expect(k8sClient.Patch(ctx, got, client.MergeFrom(base))).To(Succeed())
 	}
 
@@ -230,6 +191,56 @@ var _ = Describe("Minecraft suspend", func() {
 		))
 		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
 		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeTrue())
+	})
+
+	It("should stop a running server while the annotation is set", func() {
+		// Given: a running server
+		mc := makeMinecraft("restore", namespace)
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
+
+		// When: only the annotation is set
+		setAnnotation(mc, true)
+
+		// Then: the server is scaled down with reason Restore and the sync stops
+		Eventually(getReplicas(mc)).Should(Equal(int32(0)))
+		Eventually(getCondition(mc)).Should(And(
+			Not(BeNil()),
+			HaveField("Status", metav1.ConditionTrue),
+			HaveField("Reason", mcingv1alpha1.SuspendedReasonRestore),
+		))
+		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeFalse())
+
+		// When: the annotation is removed
+		setAnnotation(mc, false)
+
+		// Then: the server is scaled up and the sync starts again
+		Eventually(getReplicas(mc)).Should(Equal(int32(1)))
+		Eventually(getCondition(mc)).Should(HaveField("Reason", mcingv1alpha1.SuspendedReasonNotSuspended))
+		Eventually(func() bool { return mockMgr.has(client.ObjectKeyFromObject(mc)) }).Should(BeTrue())
+	})
+
+	It("should keep a server that the user suspended stopped after the annotation is removed", func() {
+		// Given: a server suspended by both the user and the annotation
+		mc := makeMinecraft("restore-manual", namespace)
+		mc.Spec.Suspend = true
+		mc.Annotations = map[string]string{constants.AnnotationSuspend: "true"}
+		Expect(k8sClient.Create(ctx, mc)).To(Succeed())
+		Eventually(getCondition(mc)).Should(And(
+			Not(BeNil()),
+			HaveField("Status", metav1.ConditionTrue),
+			HaveField("Reason", mcingv1alpha1.SuspendedReasonRestore),
+		))
+
+		// When: the annotation is removed
+		setAnnotation(mc, false)
+
+		// Then: the reason becomes Manual and the server stays stopped
+		Eventually(getCondition(mc)).Should(And(
+			HaveField("Status", metav1.ConditionTrue),
+			HaveField("Reason", mcingv1alpha1.SuspendedReasonManual),
+		))
+		Consistently(getReplicas(mc), "2s").Should(Equal(int32(0)))
 	})
 
 	It("should scale a StatefulSet changed by hand back to zero", func() {
