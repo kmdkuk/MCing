@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-27c30052.js";
+            window.path_to_searchindex_js = "searchindex-4b2c342d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -236,6 +236,8 @@ data:
     []
 </code></pre>
 <p>These files are copied only when the Pod starts. Editing this ConfigMap does not reload a running server.</p>
+<p><code>ops.json</code> and <code>whitelist.json</code> are only the initial lists of the Pod. If you set <code>spec.ops</code> or <code>spec.whitelist</code>, MCing applies it on top of them, and with the mode <code>Strict</code> it removes the players who are only in the file.
+To manage a list with these files or in game, do not set the field. See <a href="players.html">Operators and whitelist</a>.</p>
 <p>This ConfigMap must exist. Until MCing can read it, MCing does not create or update the generated ConfigMap and the rest of the resources, and retries with backoff. MCing does not watch this ConfigMap, so creating it later takes effect only at the next retry.</p>
 <blockquote class="blockquote-tag blockquote-tag-warning">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>

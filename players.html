@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-27c30052.js";
+            window.path_to_searchindex_js = "searchindex-4b2c342d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -203,7 +203,8 @@ related:
 update_when: the ops or whitelist fields, or the way they are synced, change
 -->
 <h1 id="operators-and-whitelist"><a class="header" href="#operators-and-whitelist">Operators and whitelist</a></h1>
-<p>MCing can manage operators and whitelist through the Minecraft CR spec.</p>
+<p>MCing can manage the operators and the whitelist through <code>spec.ops</code> and <code>spec.whitelist</code> of the <code>Minecraft</code> resource.
+Each of them is optional. If you do not set one, MCing does not touch that list: players added in game, over RCON or with the <a href="server-config.html#other-configuration-files">JSON files of a ConfigMap</a> stay.</p>
 <h2 id="operators"><a class="header" href="#operators">Operators</a></h2>
 <pre><code class="language-yaml">spec:
   ops:
@@ -211,8 +212,8 @@ update_when: the ops or whitelist fields, or the way they are synced, change
       - player1
       - player2
 </code></pre>
-<p>MCing executes <code>/op</code> or <code>/deop</code> via RCON until the server’s operators match this list.
-Operators who are not in the list, such as those added in game, are removed.</p>
+<p>MCing executes <code>/op</code> via RCON for the players in this list who are not operators yet.
+By default, it does not remove anyone. See <a href="#modes">Modes</a>.</p>
 <h2 id="whitelist"><a class="header" href="#whitelist">Whitelist</a></h2>
 <pre><code class="language-yaml">spec:
   whitelist:
@@ -221,8 +222,34 @@ Operators who are not in the list, such as those added in game, are removed.</p>
       - allowed_player1
       - allowed_player2
 </code></pre>
-<p>When <code>whitelist.enabled</code> is <code>true</code>, MCing executes <code>/whitelist on</code> and manages the whitelist via <code>/whitelist add</code> and <code>/whitelist remove</code>.
-When it is <code>false</code>, the whitelist is turned off and its entries are left as they are.</p>
+<p>When <code>whitelist.enabled</code> is <code>true</code>, MCing executes <code>/whitelist on</code> and adds the players in this list with <code>/whitelist add</code>.
+When it is <code>false</code>, the whitelist is turned off and its entries are left as they are.
+This switch is applied in both <a href="#modes">modes</a>. To turn the whitelist on or off yourself, do not set <code>spec.whitelist</code>.</p>
+<h2 id="modes"><a class="header" href="#modes">Modes</a></h2>
+<p><code>spec.ops.mode</code> and <code>spec.whitelist.mode</code> tell what happens to players who are not in the list, such as those added in game.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mode</th><th>Players in the list</th><th>Players not in the list</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Merge</code> (default)</td><td>Added</td><td>Kept</td></tr>
+<tr><td><code>Strict</code></td><td>Added</td><td>Removed with <code>/deop</code> or <code>/whitelist remove</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>With <code>Merge</code>, removing a player from the list does not remove the player from the server. Use <code>/deop</code> or <code>/whitelist remove</code> for that.</p>
+<p>Use <code>Strict</code> to keep the complete list in the manifest:</p>
+<pre><code class="language-yaml">spec:
+  ops:
+    mode: Strict
+    users:
+      - player1
+</code></pre>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>With <code>Strict</code>, an empty <code>users</code> removes everyone from the list.</p>
+</blockquote>
 <h2 id="when-changes-are-applied"><a class="header" href="#when-changes-are-applied">When changes are applied</a></h2>
 <p>The lists are synced at the interval set by the controller flag <a href="setup.html#controller-flags"><code>--check-interval</code></a>, 1 minute by default.</p>
 

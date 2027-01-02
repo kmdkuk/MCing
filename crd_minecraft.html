@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-27c30052.js";
+            window.path_to_searchindex_js = "searchindex-4b2c342d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -282,8 +282,8 @@
 <tr><td>volumeClaimTemplates</td><td>PersistentVolumeClaimSpec is a specification of <code>PersistentVolumeClaim</code> for persisting data in minecraft. A claim named "minecraft-data" must be included in the list unless <code>existingDataClaimName</code> is set. It must be empty when <code>existingDataClaimName</code> is set. It cannot be changed after creation.</td><td>[]<a href="#persistentvolumeclaim">PersistentVolumeClaim</a></td><td>false</td></tr>
 <tr><td>existingDataClaimName</td><td>ExistingDataClaimName is the name of an existing <code>PersistentVolumeClaim</code> in the same namespace. It is mounted at /data instead of a claim created from <code>volumeClaimTemplates</code>. Use it to bring existing world data into MCing. MCing does not own or delete this claim. It cannot be set, changed or removed after creation.</td><td>*string</td><td>false</td></tr>
 <tr><td>serviceTemplate</td><td>ServiceTemplate is a <code>Service</code> template.</td><td>*<a href="#servicetemplate">ServiceTemplate</a></td><td>false</td></tr>
-<tr><td>ops</td><td>operators on server. exec /op or /deop</td><td><a href="#ops">Ops</a></td><td>false</td></tr>
-<tr><td>whitelist</td><td>whitelist</td><td><a href="#whitelist">Whitelist</a></td><td>false</td></tr>
+<tr><td>ops</td><td>Ops is the operators of the server. MCing runs <code>/op</code> and <code>/deop</code>. If not set, MCing does not manage the operators.</td><td>*<a href="#ops">Ops</a></td><td>false</td></tr>
+<tr><td>whitelist</td><td>Whitelist is the whitelist of the server. MCing runs <code>/whitelist</code>. If not set, MCing does not manage the whitelist.</td><td>*<a href="#whitelist">Whitelist</a></td><td>false</td></tr>
 <tr><td>serverPropertiesConfigMapName</td><td>ServerPropertiesConfigMapName is a <code>ConfigMap</code> name of <code>server.properties</code>.</td><td>*string</td><td>false</td></tr>
 <tr><td>otherConfigMapName</td><td>OtherConfigMapName is a <code>ConfigMap</code> name of other configurations file(eg. banned-ips.json, ops.json etc)</td><td>*string</td><td>false</td></tr>
 <tr><td>rconPasswordSecretName</td><td>RconPasswordSecretName is a <code>Secret</code> name for RCON password.</td><td>*string</td><td>false</td></tr>
@@ -333,6 +333,7 @@
 <tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
 </thead>
 <tbody>
+<tr><td>mode</td><td>Mode tells how the list is applied. <code>Merge</code> only adds the users of the list. <code>Strict</code> also removes the users who are not in the list. With <code>Strict</code>, an empty list removes every operator.</td><td>SyncMode</td><td>false</td></tr>
 <tr><td>users</td><td>user name exec /op or /deop</td><td>[]string</td><td>false</td></tr>
 </tbody>
 </table>
@@ -403,6 +404,7 @@
 <tr><th>Field</th><th>Description</th><th>Scheme</th><th>Required</th></tr>
 </thead>
 <tbody>
+<tr><td>mode</td><td>Mode tells how the list is applied. <code>Merge</code> only adds the users of the list. <code>Strict</code> also removes the users who are not in the list. <code>enabled</code> is applied in both modes.</td><td>SyncMode</td><td>false</td></tr>
 <tr><td>enabled</td><td>exec /whitelist on</td><td>bool</td><td>true</td></tr>
 <tr><td>users</td><td>user name exec /whitelist add or /whitelist remove</td><td>[]string</td><td>false</td></tr>
 </tbody>

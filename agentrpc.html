@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-27c30052.js";
+            window.path_to_searchindex_js = "searchindex-4b2c342d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -290,6 +290,9 @@
 <p><a href="#mcing-ServerState">ServerState</a></p>
 </li>
 <li>
+<p><a href="#mcing-SyncMode">SyncMode</a></p>
+</li>
+<li>
 <p><a href="#mcing-Agent">Agent</a></p>
 </li>
 </ul>
@@ -473,6 +476,7 @@ has closed the rcon connection, that is, after it has stopped.</p>
 </thead>
 <tbody>
 <tr><td>users</td><td><a href="#string">string</a></td><td>repeated</td><td></td></tr>
+<tr><td>mode</td><td><a href="#mcing-SyncMode">SyncMode</a></td><td></td><td></td></tr>
 </tbody>
 </table>
 </div>
@@ -490,6 +494,7 @@ has closed the rcon connection, that is, after it has stopped.</p>
 <tbody>
 <tr><td>enabled</td><td><a href="#bool">bool</a></td><td></td><td></td></tr>
 <tr><td>users</td><td><a href="#string">string</a></td><td>repeated</td><td></td></tr>
+<tr><td>mode</td><td><a href="#mcing-SyncMode">SyncMode</a></td><td></td><td></td></tr>
 </tbody>
 </table>
 </div>
@@ -541,6 +546,20 @@ A request that breaks these limits fails with InvalidArgument, and a player who 
 <tr><td>SERVER_STATE_UNSPECIFIED</td><td>0</td><td></td></tr>
 <tr><td>SERVER_STATE_RUNNING</td><td>1</td><td>The process exists. This includes a server that is starting or stopping.</td></tr>
 <tr><td>SERVER_STATE_SLEEPING</td><td>2</td><td>lazymc has stopped the process. It starts when a player joins.</td></tr>
+</tbody>
+</table>
+</div>
+<p><a name="mcing-SyncMode"></a></p>
+<h3 id="syncmode"><a class="header" href="#syncmode">SyncMode</a></h3>
+<p>SyncMode tells how a list of users is applied to the server.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Name</th><th>Number</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>SYNC_MODE_MERGE</td><td>0</td><td>Only add the users of the list. It is 0 on purpose: a controller that does not know the field must not remove users.</td></tr>
+<tr><td>SYNC_MODE_STRICT</td><td>1</td><td>Also remove the users who are not in the list.</td></tr>
 </tbody>
 </table>
 </div>

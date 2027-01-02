@@ -50,7 +50,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-27c30052.js";
+            window.path_to_searchindex_js = "searchindex-4b2c342d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-f7a62e1b.js"></script>
@@ -433,6 +433,26 @@ The account that runs <code>helm upgrade</code> needs the permission to create t
 <p>From this version, the controller can manage cert-manager Certificates only in its own namespace, not in the whole cluster.
 If you set <code>--agent-cert-namespace</code> to another namespace, create the <a href="#another-namespace-for-the-agent-certificates">Role and RoleBinding</a> there before you upgrade.
 Otherwise the controller can no longer manage the Certificates of mcing-agent, and it fails to reconcile and delete every <code>Minecraft</code>, including existing ones. With the default namespace, you do not have to do anything.</p>
+<h2 id="upgrading-to-the-version-with-modes-for-operators-and-the-whitelist"><a class="header" href="#upgrading-to-the-version-with-modes-for-operators-and-the-whitelist">Upgrading to the version with modes for operators and the whitelist</a></h2>
+<p>From this version, <code>spec.ops</code> and <code>spec.whitelist</code> have a <a href="players.html#modes">mode</a>, and the default <code>Merge</code> does not remove anyone.
+Previous versions removed the players who were not in the list. To keep that, set the mode:</p>
+<pre><code class="language-yaml">spec:
+  ops:
+    mode: Strict
+    users:
+      - player1
+  whitelist:
+    mode: Strict
+    enabled: true
+    users:
+      - player1
+</code></pre>
+<p>A field that is not set is not managed any more. However, previous versions stored <code>whitelist.enabled: false</code> in every <code>Minecraft</code> resource that did not set <code>spec.whitelist</code>, so MCing keeps turning the whitelist of these servers off.
+To manage the whitelist yourself, remove the field once from each of them:</p>
+<pre><code class="language-console">$ kubectl patch minecraft &lt;name&gt; --type=merge -p '{"spec":{"whitelist":null}}'
+</code></pre>
+<p>They also stored an empty <code>ops</code>. With <code>Merge</code> it changes nothing, so you can leave it.</p>
+<p>The controller restarts the Pods with the new mcing-agent. Until the Pod of a server has restarted, its previous agent still removes players who are not in the list.</p>
 <h2 id="replacing-the-ca"><a class="header" href="#replacing-the-ca">Replacing the CA</a></h2>
 <p>cert-manager renews the CA before it expires, but the certificates issued from the old CA are used until they are renewed.
 To use a new CA at once, delete the issued Secrets in <code>mcing-system</code> after the CA Secret <code>mcing-agent-ca</code> is renewed:</p>
