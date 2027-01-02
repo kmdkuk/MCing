@@ -34,16 +34,19 @@ The command first asks mcing-agent whether [auto-pause](auto-pause.md) has stopp
 
 1. Executes `save-off` to disable auto-save
 2. Executes `save-all flush` to ensure all data is written
-3. Compresses and downloads the `/data` directory with `tar` in the Pod
+3. Compresses and downloads the `/data` directory with `tar` in the Pod, into a temporary file next to the output file
 4. Executes `save-on` to re-enable auto-save
+5. Reads the whole downloaded archive, without extracting it, and renames it to the output file if it is complete
 
 The command sends the commands to mcing-agent through a port-forward to the port 9081 on the loopback address of the Pod, which needs no client certificate, so the user needs permission to create `pods/portforward` and `pods/exec`, and to get `minecrafts` and `statefulsets`.
 
 If the server does not accept commands, for example while it is starting, the command fails at step 1 without changing auto-save. Try again later.
 
-Once step 1 may have reached the server, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.
+Once step 1 may have reached the server, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. Step 5 still runs then, so a complete archive is kept.
 
-If the server is paused by auto-pause, only step 3 is executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
+Step 5 fails if the archive is incomplete or broken, for example because its end was lost on the way. Run the command again in that case. It does not keep auto-save disabled. If the download or step 5 fails or is interrupted, no partial archive is left and an existing file at the output path is not changed.
+
+If the server is paused by auto-pause, only steps 3 and 5 are executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
 
 The plugin also has the `suspend` and `resume` commands. See [Suspend and resume](suspend.md).
 

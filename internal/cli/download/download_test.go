@@ -49,6 +49,12 @@ func runDownloadCase(t *testing.T, tt downloadCase) {
 	mockKube := new(MockKubeExecutor)
 	mockAgent := new(MockAgentClient)
 	tt.setupMocks(mockKube, mockAgent)
+	// Every tar of the cases writes a complete archive, also the ones that fail.
+	for _, c := range mockKube.ExpectedCalls {
+		if c.Method == "Exec" {
+			c.Run(writeStdout(newArchive(t)))
+		}
+	}
 
 	output := filepath.Join(t.TempDir(), "test-output.tar.gz")
 	opts := NewOptions()

@@ -242,7 +242,7 @@ func downloadCases() []downloadCase {
 				// save-on gets its own context, not the cancelled one.
 				ma.On("SaveOn", mock.MatchedBy(func(ctx context.Context) bool { return ctx.Err() == nil }),
 					mock.Anything, mock.Anything).
-					Return(&agent.SaveOnResponse{}, nil)
+					Return(&agent.SaveOnResponse{}, nil).Once()
 			},
 			cancelAfterFlush: true,
 			expectedErr:      true,
