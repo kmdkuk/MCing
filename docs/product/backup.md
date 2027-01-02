@@ -39,7 +39,9 @@ The command first asks mcing-agent whether [auto-pause](auto-pause.md) has stopp
 
 The command sends the commands to mcing-agent through a port-forward to the port 9081 on the loopback address of the Pod, which needs no client certificate, so the user needs permission to create `pods/portforward` and `pods/exec`, and to get `minecrafts` and `statefulsets`.
 
-Once step 1 has been sent, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.
+If the server does not accept commands, for example while it is starting, the command fails at step 1 without changing auto-save. Try again later.
+
+Once step 1 may have reached the server, step 4 always runs, even when a step fails or the command is interrupted with Ctrl+C or `SIGTERM`. An interrupt also stops the command while it is still connecting to mcing-agent. If step 4 itself fails, the command exits with an error that shows how to run `save-on` by hand. The archive is written to a temporary file next to the output file and renamed when the download succeeds. A failed download leaves no partial archive and does not change an existing file at the output path.
 
 If the server is paused by auto-pause, only step 3 is executed. If the server is [suspended](suspend.md), that is, its StatefulSet has zero replicas, it has no Pod and the command fails without doing anything. Resume the server first.
 

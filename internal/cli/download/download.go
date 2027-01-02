@@ -92,7 +92,7 @@ func NewDownloader(
 }
 
 // Run executes the download workflow.
-// Once save-off has been sent, save-on is always sent before Run returns,
+// Once save-off may have been sent, save-on is always sent before Run returns,
 // even when the download fails or ctx is cancelled.
 func (d *Downloader) Run(ctx context.Context) (retErr error) {
 	var mc mcingv1alpha1.Minecraft
