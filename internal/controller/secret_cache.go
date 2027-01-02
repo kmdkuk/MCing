@@ -16,7 +16,8 @@ import (
 // out of the memory of the controller.
 //
 // In certNamespace, the namespace of the controller, every Secret is cached, because cert-manager and
-// administrators create Secrets there. In the other namespaces, only those with the labels of the controller are.
+// administrators create Secrets there. In the other namespaces, only those with the label of the controller are.
+// certNamespace must not be empty, because that means all namespaces.
 func NewCacheOptions(certNamespace string) cache.Options {
 	return cache.Options{
 		ByObject: map[client.Object]cache.ByObject{

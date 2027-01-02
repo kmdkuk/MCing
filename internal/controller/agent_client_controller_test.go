@@ -133,6 +133,25 @@ var _ = Describe("AgentClientReconciler", func() {
 		expectNoSecret(ctx, clientA, source)
 	})
 
+	It("should label a copy again after it left the cache", func() {
+		// Given: a copy
+		source := createSource()
+		expectCopy(ctx, clientA, source)
+
+		// When: the label that the cache selects is removed
+		s, err := getSecret(ctx, clientA, name)
+		Expect(err).NotTo(HaveOccurred())
+		delete(s.Labels, constants.LabelAppCreatedBy)
+		Expect(k8sClient.Update(ctx, s)).To(Succeed())
+
+		// Then: the controller finds the copy in the API server and adds the label
+		Eventually(func(g Gomega) {
+			s, err := getSecret(ctx, clientA, name)
+			g.Expect(err).NotTo(HaveOccurred())
+			g.Expect(s.Labels).To(HaveKeyWithValue(constants.LabelAppCreatedBy, constants.ControllerName))
+		}).Should(Succeed())
+	})
+
 	It("should restore a deleted or changed copy", func() {
 		// Given: a copy
 		source := createSource()
