@@ -14,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	mcingv1alpha1 "github.com/kmdkuk/mcing/api/v1alpha1"
+	"github.com/kmdkuk/mcing/pkg/constants"
 	"github.com/kmdkuk/mcing/pkg/proto"
 )
 
@@ -35,6 +36,14 @@ func Test_managerProcess_do_leavesSleepingToReconcile(t *testing.T) {
 		{
 			name:      "suspended",
 			modify:    func(mc *mcingv1alpha1.Minecraft) { mc.Spec.Suspend = true },
+			podIP:     "10.0.0.1",
+			wantAsked: true,
+		},
+		{
+			name: "locked by a restore",
+			modify: func(mc *mcingv1alpha1.Minecraft) {
+				mc.Annotations = map[string]string{constants.AnnotationSuspend: "true"}
+			},
 			podIP:     "10.0.0.1",
 			wantAsked: true,
 		},
